@@ -78,11 +78,9 @@ func TestDryRun(t *testing.T) {
 
 	fmt.Printf("Article %d: %q\n", article.ID, article.Title)
 	fmt.Printf("  source        %s\n", article.SourceName)
-	fmt.Printf("  full text     %d characters", len([]rune(article.FullText)))
-	if len([]rune(article.FullText)) > maxArticleRunes {
-		fmt.Printf("  (truncated to %d before sending)", maxArticleRunes)
-	}
-	fmt.Println()
+	fmt.Printf("  full text     %d characters; assessment receives %d (safety cap %d)\n",
+		len([]rune(article.FullText)), min(len([]rune(article.FullText)), maxArticleRunes), maxArticleRunes)
+	fmt.Println("  summary       same text; mismatched/unavailable bodies are excluded")
 	if len(declared) > 0 {
 		fmt.Printf("  declared      %s — the categories are given, not asked for\n",
 			strings.Join(declared, ", "))

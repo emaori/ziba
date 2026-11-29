@@ -317,6 +317,49 @@ func TestReaderRendersParagraphs(t *testing.T) {
 	}
 }
 
+func TestReaderReportsAITextLimit(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		characters int
+		summary    bool
+		wantNotice bool
+	}{
+		{"at limit", domain.AnalysisTextLimit, true, false},
+		{"above limit", domain.AnalysisTextLimit + 1, true, true},
+		{"without summary", domain.AnalysisTextLimit + 1, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			article := sampleArticle()
+			article.FullText = strings.Repeat("界", tc.characters-4) + "END!"
+			if !tc.summary {
+				article.Summary = ""
+			}
+			handler := newTestServer(t, &fakeStore{article: article})
+			code, body := get(t, handler, "/article/42")
+			if code != http.StatusOK {
+				t.Fatalf("status = %d, want 200", code)
+			}
+			if strings.Contains(body, "AI text limit exceeded") != tc.wantNotice {
+				t.Errorf("AI text limit notice present = %v, want %v", !tc.wantNotice, tc.wantNotice)
+			}
+			if tc.wantNotice {
+				for _, want := range []string{
+					`role="note" aria-label="AI text limit exceeded"`,
+					thousands(int64(tc.characters)), thousands(domain.AnalysisTextLimit),
+					"summaries may miss later sections",
+				} {
+					if !strings.Contains(body, want) {
+						t.Errorf("reader notice is missing %q", want)
+					}
+				}
+			}
+			if !strings.Contains(body, "END!") {
+				t.Error("reader clipped the stored text along with the AI input")
+			}
+		})
+	}
+}
+
 func TestLimitedOverviewIsClearlyLabelledAndHidesMismatchedText(t *testing.T) {
 	article := sampleArticle()
 	article.ContentQuality = domain.ContentMismatched
@@ -332,17 +375,17 @@ func TestLimitedOverviewIsClearlyLabelledAndHidesMismatchedText(t *testing.T) {
 	if !strings.Contains(card, "Limited overview") || !strings.Contains(card, `role="note"`) {
 		t.Error("card does not expose the limited overview with visible, semantic status")
 	}
-	if !strings.Contains(card, `title="The complete article text was not available`) {
+	if !strings.Contains(card, `title="This overview uses partial article text`) {
 		t.Error("card limited-overview label has no explanatory tooltip")
 	}
 
 	_, reader := get(t, handler, "/article/42")
-	for _, want := range []string{"Limited overview", "complete article text was not available", "Reliable article text could not be retrieved"} {
+	for _, want := range []string{"Limited overview", "overview uses partial article text", "Reliable article text could not be retrieved"} {
 		if !strings.Contains(reader, want) {
 			t.Errorf("reader is missing %q", want)
 		}
 	}
-	if !strings.Contains(reader, `title="The complete article text was not available`) {
+	if !strings.Contains(reader, `title="This overview uses partial article text`) {
 		t.Error("reader limited-overview heading has no explanatory tooltip")
 	}
 	if strings.Contains(reader, article.FullText) {

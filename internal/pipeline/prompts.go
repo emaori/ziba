@@ -3,9 +3,50 @@ package pipeline
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/emaori/ziba/internal/config"
+	"github.com/emaori/ziba/internal/domain"
 )
+
+// maxArticleRunes bounds the cost of unusually large or malformed extractions.
+// Ordinary articles reach both models in full; clipped input is marked limited.
+const maxArticleRunes = domain.AnalysisTextLimit
+
+// articlePrompt preserves later findings and conclusions within the safety cap.
+func articlePrompt(a domain.Article) string {
+	text := a.FullText
+	if count := utf8.RuneCountInString(text); count > maxArticleRunes {
+		text = string([]rune(text)[:maxArticleRunes]) + "\n[truncated]"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "Title: %s\n", a.Title)
+	if a.Author != "" {
+		fmt.Fprintf(&b, "Author: %s\n", a.Author)
+	}
+	fmt.Fprintf(&b, "URL: %s\n\n%s", a.URL, text)
+	return b.String()
+}
+
+// summaryArticlePrompt excludes bodies assessment found untrustworthy. The
+// title and metadata can still support a cautious overview of a mismatched page.
+func summaryArticlePrompt(a domain.Article, quality domain.ContentQuality) string {
+	if quality == domain.ContentMismatched || quality == domain.ContentUnavailable {
+		a.FullText = ""
+	}
+	return articlePrompt(a)
+}
+
+// markTruncatedContent keeps prompt clipping distinct from the model's opinion
+// of the excerpt. Known mismatched or unusable bodies retain their stronger state.
+func markTruncatedContent(a domain.Article, as Assessment) Assessment {
+	count := utf8.RuneCountInString(a.FullText)
+	if count > maxArticleRunes && as.ContentQuality != domain.ContentMismatched && as.ContentQuality != domain.ContentUnavailable {
+		as.ContentQuality = domain.ContentLimited
+		as.ContentReason = fmt.Sprintf("Analysis used only the first %d of %d stored characters.", maxArticleRunes, count)
+	}
+	return as
+}
 
 // The instructions given to a model, shared by every provider.
 //

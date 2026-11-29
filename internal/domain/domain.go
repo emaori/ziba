@@ -210,6 +210,10 @@ type Collection struct {
 // interests, from 0 to 100.
 type RelevanceScore int
 
+// AnalysisTextLimit is the maximum article body sent to an AI model, measured
+// in Unicode code points. The reader also uses it to explain input clipping.
+const AnalysisTextLimit = 64_000
+
 // ContentQuality records whether the text retrieved for an article can support
 // an ordinary summary. It is deliberately separate from Summary: display code
 // must not guess reliability from prose written by a model.

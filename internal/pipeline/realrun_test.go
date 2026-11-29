@@ -83,8 +83,9 @@ func TestRealRun(t *testing.T) {
 
 	fmt.Printf("Article %d — %s\n", article.ID, article.Title)
 	fmt.Printf("  %s\n", article.URL)
-	fmt.Printf("  %d characters, %d sent\n\n",
-		len([]rune(article.FullText)), min(len([]rune(article.FullText)), maxArticleRunes))
+	fmt.Printf("  %d characters; assessment receives %d (safety cap %d)\n",
+		len([]rune(article.FullText)), min(len([]rune(article.FullText)), maxArticleRunes), maxArticleRunes)
+	fmt.Println("  summary excludes mismatched/unavailable bodies")
 	fmt.Printf("  fast     %s (effort %s)\n", cfg.FastModel, orProviderDefault(cfg.FastEffort))
 	fmt.Printf("  capable  %s (effort %s)\n\n", cfg.CapableModel, orProviderDefault(cfg.CapableEffort))
 
@@ -142,7 +143,7 @@ func realRunLogger() *slog.Logger {
 
 // articleID is the longest article unless one is named, because length is what
 // makes a call expensive and the longest is the worst case for both the cost
-// and the truncation.
+// and the provider's context limit.
 func articleID(t *testing.T, ctx context.Context, db *store.Store) int64 {
 	t.Helper()
 

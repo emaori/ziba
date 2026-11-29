@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/emaori/ziba/internal/config"
 	"github.com/emaori/ziba/internal/domain"
@@ -31,11 +32,12 @@ var assets embed.FS
 
 // templateFuncs are the helpers available inside every template.
 var templateFuncs = template.FuncMap{
-	"paragraphs": paragraphs,
-	"shortDate":  shortDate,
-	"join":       strings.Join,
-	"add":        func(a, b int) int { return a + b },
-	"card":       articleCard,
+	"paragraphs":        paragraphs,
+	"shortDate":         shortDate,
+	"join":              strings.Join,
+	"add":               func(a, b int) int { return a + b },
+	"card":              articleCard,
+	"analysisTextLimit": analysisTextLimit,
 
 	// Token counts run to seven figures, and an unbroken run of digits cannot
 	// be read at a glance — the difference between 1904322 and 190432 is the
@@ -56,6 +58,19 @@ var templateFuncs = template.FuncMap{
 	// halves are escaped the way each needs — and so a link cannot be built
 	// with only one of them remembered.
 	"dayLink": dayLink,
+}
+
+type textLimitNotice struct {
+	Total int64
+	Limit int64
+}
+
+func analysisTextLimit(text string) *textLimitNotice {
+	count := utf8.RuneCountInString(text)
+	if count <= domain.AnalysisTextLimit {
+		return nil
+	}
+	return &textLimitNotice{Total: int64(count), Limit: domain.AnalysisTextLimit}
 }
 
 type cardView struct {
