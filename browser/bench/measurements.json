@@ -1,0 +1,288 @@
+{
+  "date": "2026-11-29",
+  "platform": "Linux amd64, cgroup v2, Playwright 1.62.0",
+  "memory_limit_bytes": 1610612736,
+  "shared_memory_bytes": 134217728,
+  "before": {
+    "image_id": "sha256:a5fa95e3fca2a8fb051c1456ae60c3e63e90d25ea8d19ea70c6209279d75e04f",
+    "memory_limit_bytes": 805306368,
+    "workload": "four requests for 1048659-byte XML, two active",
+    "baseline_bytes": 239783936,
+    "peak_bytes": 805306368,
+    "idle_bytes": 125435904,
+    "statuses": {
+      "502": 4
+    },
+    "oom_kills": 3,
+    "browser_connected_after": false
+  },
+  "after": [
+    {
+      "phase": "baseline",
+      "current": 212340736,
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+    },
+    {
+      "path": "/feed",
+      "count": 4,
+      "rounds": 16,
+      "peak": 684277760,
+      "idle": 508395520,
+      "cgroupPeak": "691847168",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "200": 64
+      },
+      "max_duration_ms": 1339
+    },
+    {
+      "path": "/feed?mib=7.99",
+      "count": 4,
+      "rounds": 16,
+      "peak": 1233453056,
+      "idle": 502935552,
+      "cgroupPeak": "1233920000",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "200": 64
+      },
+      "max_duration_ms": 4092
+    },
+    {
+      "path": "/challenge",
+      "count": 4,
+      "rounds": 2,
+      "peak": 672534528,
+      "idle": 496885760,
+      "cgroupPeak": "1233920000",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "200": 8
+      },
+      "max_duration_ms": 2880
+    },
+    {
+      "path": "/feed?mib=10",
+      "count": 1,
+      "rounds": 1,
+      "peak": 863571968,
+      "idle": 458997760,
+      "cgroupPeak": "1233920000",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "502": 1
+      },
+      "max_duration_ms": 117
+    },
+    {
+      "path": "/gzip?mib=64",
+      "count": 1,
+      "rounds": 1,
+      "peak": 499367936,
+      "idle": 450936832,
+      "cgroupPeak": "1233920000",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "502": 1
+      },
+      "max_duration_ms": 185
+    },
+    {
+      "phase": "settled",
+      "current": 438366208,
+      "cgroupPeak": "1233920000",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+    }
+  ],
+  "recovery": {
+    "killed_firefox_during": "stalled navigation",
+    "health_sequence": "200 -> 503 -> 200",
+    "concurrent_requests": 6,
+    "concurrent_statuses": {
+      "503": 6
+    },
+    "subsequent_feed_status": 200,
+    "node_restarted": false
+  },
+  "exhausted_recovery": {
+    "injected_launch_failures": 3,
+    "restart_policy": "unless-stopped",
+    "docker_restart_count": 1,
+    "subsequent_health_status": 200,
+    "subsequent_feed_status": 200
+  },
+  "live_feed": {
+    "url": "https://cacm.acm.org/section/artificial-intelligence/feed/",
+    "status": 200,
+    "format": "RSS"
+  },
+  "final_image_recovery": {
+    "killedFirefox": "244",
+    "health": [
+      200,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      503,
+      200
+    ],
+    "concurrent": [
+      {
+        "status": 503,
+        "bytes": 54
+      },
+      {
+        "status": 503,
+        "bytes": 33
+      },
+      {
+        "status": 503,
+        "bytes": 33
+      },
+      {
+        "status": 503,
+        "bytes": 33
+      },
+      {
+        "status": 503,
+        "bytes": 33
+      },
+      {
+        "status": 503,
+        "bytes": 54
+      }
+    ],
+    "subsequentFetch": "ok"
+  },
+  "final_image_probe": [
+    {
+      "phase": "baseline",
+      "current": 242249728,
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+    },
+    {
+      "path": "/feed",
+      "count": 4,
+      "rounds": 16,
+      "peak": 687181824,
+      "idle": 491548672,
+      "cgroupPeak": "687443968",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "200": 64
+      },
+      "max_duration_ms": 1337
+    },
+    {
+      "path": "/feed?mib=7.99",
+      "count": 4,
+      "rounds": 16,
+      "peak": 1172783104,
+      "idle": 480874496,
+      "cgroupPeak": "1172783104",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "200": 64
+      },
+      "max_duration_ms": 4155
+    },
+    {
+      "path": "/challenge",
+      "count": 4,
+      "rounds": 2,
+      "peak": 666337280,
+      "idle": 497344512,
+      "cgroupPeak": "1172783104",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "200": 8
+      },
+      "max_duration_ms": 2935
+    },
+    {
+      "path": "/assets",
+      "count": 1,
+      "rounds": 1,
+      "peak": 641880064,
+      "idle": 464576512,
+      "cgroupPeak": "1172783104",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "502": 1
+      },
+      "max_duration_ms": 10125
+    },
+    {
+      "path": "/feed?mib=10",
+      "count": 1,
+      "rounds": 1,
+      "peak": 834686976,
+      "idle": 466104320,
+      "cgroupPeak": "1172783104",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "502": 1
+      },
+      "max_duration_ms": 115
+    },
+    {
+      "path": "/gzip?mib=64",
+      "count": 1,
+      "rounds": 1,
+      "peak": 506851328,
+      "idle": 433295360,
+      "cgroupPeak": "1172783104",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "502": 1
+      },
+      "max_duration_ms": 378
+    },
+    {
+      "path": "/slow",
+      "count": 6,
+      "rounds": 1,
+      "peak": 495935488,
+      "idle": 445050880,
+      "cgroupPeak": "1172783104",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "502": 1,
+        "503": 5
+      },
+      "max_duration_ms": 45091
+    },
+    {
+      "path": "/feed",
+      "count": 4,
+      "rounds": 1,
+      "peak": 583794688,
+      "idle": 474144768,
+      "cgroupPeak": "1172783104",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0",
+      "statuses": {
+        "200": 4
+      },
+      "max_duration_ms": 795
+    },
+    {
+      "phase": "settled",
+      "current": 445071360,
+      "cgroupPeak": "1172783104",
+      "events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0"
+    }
+  ]
+}

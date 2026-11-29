@@ -1,202 +1,128 @@
 import http from "node:http";
+import { readFileSync } from "node:fs";
 import { firefox } from "playwright";
+import { BrowserManager } from "./browser-manager.mjs";
+import { FeedFetcher } from "./feed.mjs";
+import { cancellable, failure, limits } from "./limits.mjs";
 
-import { requirePublicURL } from "./public-url.mjs";
-import { createSafeProxy } from "./safe-proxy.mjs";
-
-const port = 3000;
-const requestBodyLimit = 16 * 1024;
-const feedBodyLimit = 8 * 1024 * 1024;
-const navigationTimeout = 45_000;
-const challengeWait = 10_000;
-const maxConcurrentPages = 2;
-
-class Semaphore {
-  constructor(limit) {
-    this.available = limit;
-    this.waiters = [];
-  }
-
-  async acquire() {
-    if (this.available > 0) {
-      this.available -= 1;
-      return;
-    }
-    await new Promise((resolve) => this.waiters.push(resolve));
-  }
-
-  release() {
-    const next = this.waiters.shift();
-    if (next) {
-      next();
-      return;
-    }
-    this.available += 1;
-  }
-}
-
-const pages = new Semaphore(maxConcurrentPages);
-let browser;
-let proxy;
+const log = (event, fields = {}) => console.log(JSON.stringify({ event, ...fields }));
+const manager = new BrowserManager({ launch: (options) => firefox.launch(options), log });
+const fetcher = new FeedFetcher(manager, { log });
+let clients = 0;
+let stopping = false;
 
 function json(response, status, value) {
+  if (response.destroyed) return;
   const body = Buffer.from(JSON.stringify(value));
-  response.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Content-Length": body.length,
-  });
+  response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": body.length });
   response.end(body);
 }
 
-async function readJSON(request) {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of request) {
-    size += chunk.length;
-    if (size > requestBodyLimit) {
-      throw new Error("request body is too large");
+async function readJSON(request, signal) {
+  const reading = (async () => {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > limits.requestBody) throw failure("request body is too large", 413);
+      chunks.push(chunk);
     }
-    chunks.push(chunk);
-  }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-}
-
-function isFeed(body) {
-  const head = body.subarray(0, Math.min(body.length, 8192)).toString("utf8");
-  return /<rss(?:\s|>)/i.test(head) || /<feed(?:\s|>)/i.test(head);
-}
-
-async function fetchFeed(rawURL) {
-  const target = await requirePublicURL(rawURL);
-  await pages.acquire();
-  const context = await browser.newContext({
-    locale: "en-US",
-    proxy: { server: proxy.url },
-  });
-
-  try {
-    await context.route("**/*", async (route) => {
-      try {
-        await requirePublicURL(route.request().url());
-        await route.continue();
-      } catch {
-        await route.abort("blockedbyclient");
-      }
-    });
-
-    const page = await context.newPage();
-    const navigations = [];
-    page.on("response", (response) => {
-      const request = response.request();
-      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
-        navigations.push(response);
-      }
-    });
-
-    try {
-      await page.goto(target.href, {
-        waitUntil: "domcontentloaded",
-        timeout: navigationTimeout,
-      });
-    } catch (error) {
-      // Firefox treats RSS as a download. The captured response below is the
-      // authority; this navigation error alone is not a failed fetch.
-      if (!String(error.message).includes("Download is starting")) {
-        throw error;
-      }
-    }
-
-    let response = navigations.at(-1);
-    if (!response) {
-      throw new Error("browser captured no navigation response");
-    }
-
-    await response.finished().catch(() => {});
-    const declaredLength = Number(response.headers()["content-length"]);
-    if (Number.isFinite(declaredLength) && declaredLength > feedBodyLimit) {
-      throw new Error(`feed exceeds ${feedBodyLimit} bytes`);
-    }
-    let body = await response.body();
-
-    // A managed challenge may navigate again after its JavaScript runs.
-    if (response.status() !== 200 || !isFeed(body)) {
-      await page.waitForTimeout(challengeWait);
-      response = navigations.at(-1) ?? response;
-      await response.finished().catch(() => {});
-      body = await response.body();
-    }
-
-    if (body.length > feedBodyLimit) {
-      throw new Error(`feed exceeds ${feedBodyLimit} bytes`);
-    }
-    if (response.status() !== 200) {
-      throw new Error(`upstream returned ${response.status()} ${response.statusText()}`);
-    }
-    if (!isFeed(body)) {
-      throw new Error("upstream response is not an RSS or Atom feed");
-    }
-
-    return {
-      body,
-      contentType: response.headers()["content-type"] ?? "application/xml",
-      finalURL: response.url(),
-    };
-  } finally {
-    await context.close();
-    pages.release();
-  }
+    try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+    catch { throw failure("invalid JSON request", 400); }
+  })();
+  return cancellable(reading, signal);
 }
 
 async function handle(request, response) {
   if (request.method === "GET" && request.url === "/health") {
-    json(response, browser?.isConnected() ? 200 : 503, {
-      status: browser?.isConnected() ? "ok" : "unavailable",
-    });
+    const ready = manager.ready() && !stopping;
+    json(response, ready ? 200 : 503, { status: ready ? "ok" : "unavailable" });
     return;
   }
   if (request.method !== "POST" || request.url !== "/fetch") {
     json(response, 404, { error: "not found" });
     return;
   }
-
+  if (stopping || !manager.ready() || clients >= limits.concurrency + limits.queue) {
+    response.setHeader("Connection", "close");
+    json(response, 503, { error: "browser unavailable or fetch queue is full" });
+    return;
+  }
+  clients++;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(failure("total request deadline exceeded", 504)), limits.fetchTimeout);
+  const disconnected = () => { if (!response.writableFinished) controller.abort(failure("client disconnected")); };
+  response.once("close", disconnected);
   try {
-    const input = await readJSON(request);
-    if (typeof input.url !== "string" || input.url.trim() === "") {
-      json(response, 400, { error: "url is required" });
-      return;
-    }
-    const result = await fetchFeed(input.url);
-    response.writeHead(200, {
-      "Content-Type": result.contentType,
-      "Content-Length": result.body.length,
-      "X-Ziba-Final-URL": result.finalURL,
-    });
+    const input = await readJSON(request, controller.signal);
+    if (typeof input?.url !== "string" || !input.url.trim()) throw failure("url is required", 400);
+    const result = await fetcher.fetch(input.url, controller.signal);
+    if (response.destroyed) return;
+    response.writeHead(200, { "Content-Type": result.contentType, "Content-Length": result.body.length, "X-Ziba-Final-URL": result.finalURL });
     response.end(result.body);
   } catch (error) {
-    console.error("feed fetch failed", { error: error.message });
-    json(response, 502, { error: error.message });
+    log("feed fetch failed", { error: error.message, status: error.status ?? 502 });
+    response.setHeader("Connection", "close");
+    json(response, error.status ?? 502, { error: error.message });
+  } finally {
+    clearTimeout(timer);
+    response.removeListener("close", disconnected);
+    clients--;
+    if (!request.complete) request.destroy();
   }
 }
 
-proxy = await createSafeProxy();
-browser = await firefox.launch({ headless: true });
 const server = http.createServer((request, response) => {
   handle(request, response).catch((error) => {
-    console.error("request failed", { error: error.message });
+    log("request failed", { error: error.message });
     if (!response.headersSent) json(response, 500, { error: "internal error" });
     else response.destroy();
   });
 });
+server.headersTimeout = 5000;
+server.requestTimeout = limits.fetchTimeout;
+server.keepAliveTimeout = 5000;
+server.maxConnections = 32;
 
-server.listen(port, "0.0.0.0", () => {
-  console.log(`ziba browser listening on ${port}`);
-});
+// Account for Firefox subprocesses and tmpfs, not just Node's heap. The main
+// prevention is the XML viewer fix and workload budgets; this is an emergency
+// cancellation guard for unusually expensive publisher scripts/documents.
+let memoryLimit;
+try {
+  const value = readFileSync("/sys/fs/cgroup/memory.max", "utf8").trim();
+  if (value !== "max") memoryLimit = Number(value);
+} catch {}
+let peak = 0;
+let sample = 0;
+const monitor = setInterval(() => {
+  if (!memoryLimit) return;
+  try {
+    const current = Number(readFileSync("/sys/fs/cgroup/memory.current", "utf8"));
+    peak = Math.max(peak, current);
+    if (current > memoryLimit - 256 * 1024 * 1024) {
+      log("container memory pressure", { current, limit: memoryLimit, peak });
+      fetcher.cancelAll(failure("container memory budget exceeded", 503));
+    }
+    if (++sample % 60 === 0) log("container resources", { current, limit: memoryLimit, peak, active: fetcher.slots.active, queued: fetcher.slots.waiters.length });
+  } catch (error) { log("memory sampling failed", { error: error.message }); }
+}, 250);
+monitor.unref();
+
+server.listen(3000, "0.0.0.0", () => log("ziba browser listening", { port: 3000, limits, memoryLimit }));
+void manager.recover();
 
 async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  clearInterval(monitor);
   server.close();
-  await browser.close();
-  await proxy.close();
+  const forced = setTimeout(() => process.exit(1), 15_000);
+  try {
+    fetcher.cancelAll(failure("service is stopping", 503));
+    await manager.stop();
+    server.closeAllConnections();
+    clearTimeout(forced);
+  } catch (error) { log("shutdown failed", { error: error.message }); process.exit(1); }
 }
-
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

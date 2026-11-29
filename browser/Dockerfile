@@ -9,7 +9,7 @@ WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 
-COPY server.mjs safe-proxy.mjs safe-proxy.test.mjs public-url.mjs public-url.test.mjs ./
+COPY *.mjs ./
 RUN npm test
 
 USER pwuser
