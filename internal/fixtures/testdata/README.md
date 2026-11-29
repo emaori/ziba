@@ -34,6 +34,17 @@ Italian article with citations. They are fixed review samples, not additional
 subjects fetched by `make capture`. Plain-text behavior is covered separately
 by collector tests.
 
+Every external URL in these six review samples, including tracking pixels,
+subscription controls, images and encoded image-proxy destinations, uses a
+reserved `.invalid` hostname. Destinations originally excluded by host use the
+non-HTTP `fixture://` scheme so they remain excluded without contacting a real
+service. Recipient/delivery headers are replaced, query values are fixture
+placeholders, and complete signed tracking tokens are removed. Public article
+text and author attribution remain part of the examples. A regression test
+checks canonical headers, decoded addresses, URLs and HTML destinations. The
+older network-replay corpus continues to use publisher-shaped URLs served only
+by the offline fixture transport.
+
 The older `fowler.eml` is a commentary roundup, not a complete email essay.
 Its former essay expectation was corrected in ZSY-62. The C# Digest fixture's
 quoted-printable `type="cite"` attribute was also repaired after an old scrub

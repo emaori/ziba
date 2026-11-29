@@ -85,8 +85,10 @@ var (
 	// is the shape of the value, not the name of the segment — sixteen or more
 	// url-safe characters carrying both a digit and a capital, which is a token
 	// and not the lowercase-and-hyphens of an article slug.
+	// Dots and base64 padding belong to the same token: removing only a signed
+	// payload must not leave its signature in the fixture.
 	opaqueSegment = regexp.MustCompile(
-		`(/)([A-Za-z0-9_\-]` + `(?:` + softBreak + `[A-Za-z0-9_\-]){15,})`)
+		`(/)([A-Za-z0-9_.\-]` + `(?:` + softBreak + `[A-Za-z0-9_.\-]){15,}(?:=3D|=){0,2})`)
 
 	// Whatever follows one of these is a bearer token by definition, however
 	// short: blogtrottr's is six characters, which no shape rule can tell from
@@ -100,7 +102,9 @@ var (
 
 // Text scrubs one captured document.
 func (s *Scrubber) Text(in string) string {
-	out := in
+	// Unfold before looking for parameter names: a folded HTML attribute such as
+	// typ=\r\ne=3D"cite" must not be mistaken for a recipient parameter named e.
+	out := unfold(in)
 
 	out = uuidLike.ReplaceAllStringFunc(out, func(match string) string {
 		return s.standIn("uuid", unfold(match))
@@ -139,6 +143,19 @@ func (s *Scrubber) Text(in string) string {
 // words and hyphens; a token carries a digit and a capital because it was
 // generated rather than written.
 func looksLikeToken(s string) bool {
+	if first, rest, dotted := strings.Cut(s, "."); dotted && len(first) < 16 {
+		// Short initials in public filenames are not signed tokens. A prior
+		// replacement followed by a surviving signature is still a leak.
+		placeholder := len(first) == 5 && first[0] == 't'
+		if placeholder {
+			for _, r := range first[1:] {
+				placeholder = placeholder && r >= '0' && r <= '9'
+			}
+		}
+		if !placeholder || len(rest) < 20 {
+			return false
+		}
+	}
 	var digit, upper bool
 	for _, r := range s {
 		switch {
@@ -184,6 +201,7 @@ func (s *Scrubber) standIn(kind, value string) string {
 // Leaks reports anything identifying that survived, so a capture can refuse to
 // write rather than quietly commit it.
 func Leaks(text string) []string {
+	text = unfold(text)
 	var found []string
 	for _, match := range anyAddress.FindAllString(text, -1) {
 		if !strings.HasSuffix(match, "@fixture.test") && !strings.HasSuffix(match, "@example.com") {
