@@ -12,7 +12,9 @@ magazine.
 Sources and interests are configured through the setup wizard and Settings,
 and stored in PostgreSQL. An article is collected from
 its source and appears in the last-24-hours digest only if it matches an interest and
-scores above a configured threshold. Articles that pass are then summarized.
+scores at or above a configured threshold. A source with declared interests
+bypasses that threshold: its score orders articles rather than excluding them.
+Eligible articles are then summarized when usable text is available.
 
 The supported source types are:
 
@@ -27,12 +29,14 @@ Models from OpenAI and Anthropic are supported.
 
 Each article goes through two stages. **Assessment** says what the article is
 about and rates it against the interests, in a single call on the fast model.
-**Summarization** writes a summary aimed at those interests, on the capable
-model, and only for articles above the threshold.
+**Summarization** writes a summary aimed at those interests on the capable
+model, subject to the threshold, declared-source and content-quality rules above.
 
 Articles below the threshold keep their score and stay browsable in the archive.
-They are simply not summarized and not promoted: the AI curates, it does not
-censor.
+For sources without declared interests, they are not summarized or promoted.
+The archive and day view include read and below-threshold articles that match a
+configured interest. Articles matching no current interest remain stored and
+are excluded from those lists.
 
 An offline analyzer is also available. It only matches against the configured
 interest vocabulary, so it is crude — it exists for
@@ -41,14 +45,26 @@ debugging, not for daily use.
 
 ## Deploy
 
-Use the ```compose.yaml``` file available [here](compose.yaml) in the repository.
+Use the [compose.yaml](compose.yaml) file in the repository. Set the database
+password in both `POSTGRES_PASSWORD` and `ZIBA_DATABASE_URL`, select an AI
+provider and its model names, and supply its API key. Then start the stack:
+
+```sh
+docker compose up -d --wait
+```
+
+Open `http://localhost:8080`. The supplied Compose file publishes the application
+on port 8080 and PostgreSQL on `127.0.0.1:5432`. Edit the application port mapping
+if access should go through a local reverse proxy or VPN. Compose does not
+include Caddy or another reverse proxy.
 
 Compose pulls [`ghcr.io/emaori/ziba`](https://github.com/emaori/ziba/pkgs/container/ziba)
 for the application and `ghcr.io/emaori/ziba-browser` for the Firefox feed
 helper. The third service is Postgres. The browser has no published port and is
 used only by RSS sources that explicitly opt in.
 
-Fill in the variables of the compose according to the documentation in this table (and in the compose file iteself).
+Settings are documented in this table and in the Compose file itself. Direct
+Compose deployment does not require a `.env` file.
 
 | Setting | What it decides | What to put |
 |---|---|---|
@@ -57,10 +73,10 @@ Fill in the variables of the compose according to the documentation in this tabl
 | `ZIBA_BROWSER_URL` | how Ziba reaches the Firefox feed helper | keep the Compose value `http://ziba-browser:3000` |
 | `ZIBA_AI_PROVIDER` | which company answers | `openai` or `anthropic` |
 | `OPENAI_API_KEY` | pays for it | **your key** — or `ANTHROPIC_API_KEY`, uncommented, if you chose anthropic |
-| `ZIBA_FAST_MODEL` | scores every article | **required**, e.g. `gpt-5.6-luna` |
-| `ZIBA_CAPABLE_MODEL` | writes the summaries | **required**, e.g. `gpt-5.6-terra` |
-| `ZIBA_FAST_EFFORT` | how hard the fast model thinks | `low` — raising it costs more than the article does |
-| `ZIBA_CAPABLE_EFFORT` | the same, for summaries | `low` |
+| `ZIBA_FAST_MODEL` | assesses every article | required for AI analysis; use a model available to your provider account |
+| `ZIBA_CAPABLE_MODEL` | writes the summaries | required for AI analysis; use a model available to your provider account |
+| `ZIBA_FAST_EFFORT` | reasoning effort for supported OpenAI model families | optional; Compose sets `low`; ignored by the Anthropic adapter |
+| `ZIBA_CAPABLE_EFFORT` | the same, for summaries | optional; Compose sets `low` |
 | `TZ` | which local clock the schedule follows | your zone, e.g. `Europe/Rome`; otherwise UTC |
 
 
@@ -109,26 +125,30 @@ resource budget, request limits, recovery tests and troubleshooting.
 ### Things worth knowing
 
 **There is no login.** Ziba is single-user by design and has no accounts, no
-password and no session. Whoever can reach the port is the reader, and can mark
-articles read as well as read them.
+password and no session. Whoever can reach the port can read articles and change
+Settings, including sources, interests, collection timing and integrations.
 
-**It costs money to run.** Every collected article is assessed by the fast
-model, and everything above the threshold is summarized by the capable one. On
-one real archive of 485 articles that came to about $1.50 with OpenAI, or
-roughly $4–5 a month at fifty articles a day. Two settings move that figure more
-than anything else: the threshold in Settings, which decides how much
-reaches the expensive model, and `ZIBA_FAST_EFFORT` / `ZIBA_CAPABLE_EFFORT`,
-because reasoning tokens are billed as output and output costs several times
-input. The Statistics page reports exactly what has been spent, per interest and
-per day.
+**AI analysis incurs provider charges.** Assessment uses the fast model;
+eligible summaries use the capable model. The threshold limits summarization
+for sources without declared interests. Model choice and OpenAI reasoning
+effort also affect usage. Statistics reports stored input/output token counts,
+including breakdowns by interest and analysis day; it does not calculate a
+currency bill or include every unsuccessful provider attempt.
 
 The same page shows whether retrieval or analysis is falling behind. Temporary
 processing failures retry automatically; repeatedly failing items are reported
 there instead of blocking newer work.
 
-**It runs without a key.** With no API key configured, collection, retrieval
-and the archive all work, and only the analysis is skipped. That mode is crude
-and meant for debugging.
+**The server runs without a key.** `serve` continues collecting and retrieving
+when the analyzer cannot be constructed, and skips analysis. New unanalyzed
+articles do not populate interest lists or the digest. The explicit `-offline`
+flag uses the deterministic analyzer instead. Manual `process` and `run`
+commands require a working analyzer or `-offline`.
+
+**Stored text can be incomplete.** A failed article fetch retains the feed
+excerpt, which may be empty. Assessment records content quality; limited
+overviews are labelled, and mismatched or unavailable text is hidden in the
+reader. HTTP/HTTPS articles retain an original link; email essays have none.
 
 **Newsletter credentials are write-only in Settings.** Ziba never displays a
 stored username or password. Leave those fields blank while editing to keep the
@@ -144,8 +164,9 @@ not subject to this restriction.
 ### Debugging what the model was asked
 
 Set `ZIBA_MODEL_JOURNAL=true` and every request to a model, with its reply, is
-appended to `log/modelJournal.txt`, which the compose file bind-mounts so it can
-be read from the host.
+appended to `log/modelJournal.txt`, which can be bind-mounted so it can be read
+from the host. Uncomment both the switch and the journal volume in
+`compose.yaml`.
 
 Headers are never recorded, so the API key never reaches the file.
 
@@ -159,3 +180,44 @@ chown 65534:65534 log
 
 Without it, startup fails with a message. It only matters while the journal is switched on — nothing
 writes there otherwise.
+
+## Local development and checks
+
+Use Go matching [go.mod](go.mod) and PostgreSQL. The Make targets for local
+commands require a `.env` file; the file is sourced by the recipes, while the
+binary itself reads process environment variables. Set `ZIBA_DATABASE_URL` to
+your development database. For real analysis also set `ZIBA_AI_PROVIDER`, the
+matching API key, `ZIBA_FAST_MODEL` and `ZIBA_CAPABLE_MODEL`.
+
+```sh
+make build
+make serve ARGS="-addr 127.0.0.1:8080 -offline"
+```
+
+Finish the setup wizard before collecting. The command boundaries are:
+
+| Command | Work performed |
+|---|---|
+| `make collect` | Collect sources, expand roundups, retrieve article text; `ARGS=-no-fetch` stops after collection |
+| `make process ARGS=-offline` | Analyze already stored articles with the deterministic analyzer; does not retrieve text |
+| `make digest` | Replace the stored rolling 24-hour digest using existing analysis |
+| `make run-once ARGS=-offline` | Collect, drain retrieval and analysis queues, refresh the digest |
+| `make serve` | Serve the UI and run the scheduler; `ARGS=-no-schedule` serves only |
+
+For `collect` and `process`, `-batch` is a total limit for that command (100 per
+retrieval/expansion stage and 50 analyses by default). For `run`, it is a chunk
+size: the command drains all eligible work. Scheduled runs use chunks of 100.
+
+Run the existing checks from this repository:
+
+```sh
+make check
+node --test browser/*.test.mjs
+```
+
+Database-backed Go tests skip without a reachable `ZIBA_DATABASE_URL`. They
+create and reset dedicated test databases, so use a disposable PostgreSQL
+instance and an account allowed to create databases. See the companion
+[test plan](https://github.com/emaori/ziba-docs/blob/main/TEST-PLAN.md) for database
+isolation, tagged live tests and manual acceptance checks. Browser resource and
+recovery checks are documented in [browser/README.md](browser/README.md).

@@ -68,8 +68,9 @@ services:
       # --- The AI provider ----------------------------------------------------
       # Which company answers: openai or anthropic. Set the matching key below.
       #
-      # Without a key Ziba still collects, retrieves and serves the archive; only
-      # the analysis is skipped.
+      # Without a key the server still collects, retrieves and serves existing
+      # content; analysis is skipped. New articles need analysis before they
+      # can appear in interest lists or the digest.
       ZIBA_AI_PROVIDER: openai
 
       # The key for AI
@@ -84,10 +85,7 @@ services:
       # There are no defaults on purpose: a model name written into a program is
       # a claim about what exists, and a stale one fails at the first article
       # rather than at startup. Take the current names from the provider's own
-      # documentation. These were correct when written:
-      #
-      #   openai:     gpt-5.6-luna      / gpt-5.6-terra
-      #   anthropic:  claude-haiku-4-5  / claude-sonnet-5
+      # documentation and use models available to your account.
       ZIBA_FAST_MODEL:
       ZIBA_CAPABLE_MODEL:
 
@@ -101,7 +99,8 @@ services:
       # categories from a fixed list and rounds a score to a multiple of five,
       # the other writes four sentences.
       #
-      # Ignored by models that have no reasoning setting, which is not an error.
+      # Used only by the OpenAI adapter for its supported reasoning-model
+      # families; ignored for other model families and by the Anthropic adapter.
       ZIBA_FAST_EFFORT: low
       ZIBA_CAPABLE_EFFORT: low
 
@@ -129,8 +128,9 @@ services:
 
     ports:
       # Defaults to 8080. The container
-      # always listens on 8080 — EXPOSE, the image's healthcheck and this
-      # mapping all say so, and the program has no setting for it.
+      # listens on 8080 by default — EXPOSE, the image's healthcheck and this
+      # mapping agree. Direct local runs may choose another address with
+      # `ziba serve -addr`; container overrides also need matching healthchecks.
       #
       # Set 127.0.0.1 to allow only this machine and reach it from elsewhere through
       # a reverse proxy or a VPN. Note that a published Docker port is not
