@@ -23,3 +23,29 @@ The fixture HTTP client answers through an in-memory transport backed by these
 files. Recorded publisher addresses remain in the inputs; a request with no
 matching fixture fails instead of reaching the network. Use `fixtures.Client()`
 when replaying the corpus. `make capture` deliberately uses the real network.
+
+The ZSY-62 newsletter examples (`pd704`, `quanta`, `fowler-roundup`,
+`fowler-preview`, `ieee-introduction`, and `guerre-essay`) preserve the editorial
+HTML of emails reviewed with the user. Delivery/security headers are replaced
+with fixture headers, query values and subscriber tokens are scrubbed, and the
+HTML is stored as UTF-8 MIME content. They cover roundups, a single-article
+preview, an editorial introduction followed by article entries, and a complete
+Italian article with citations. They are fixed review samples, not additional
+subjects fetched by `make capture`. Plain-text behavior is covered separately
+by collector tests.
+
+Every external URL in these six review samples, including tracking pixels,
+subscription controls, images and encoded image-proxy destinations, uses a
+reserved `.invalid` hostname. Destinations originally excluded by host use the
+non-HTTP `fixture://` scheme so they remain excluded without contacting a real
+service. Recipient/delivery headers are replaced, query values are fixture
+placeholders, and complete signed tracking tokens are removed. Public article
+text and author attribution remain part of the examples. A regression test
+checks canonical headers, decoded addresses, URLs and HTML destinations. The
+older network-replay corpus continues to use publisher-shaped URLs served only
+by the offline fixture transport.
+
+The older `fowler.eml` is a commentary roundup, not a complete email essay.
+Its former essay expectation was corrected in ZSY-62. The C# Digest fixture's
+quoted-printable `type="cite"` attribute was also repaired after an old scrub
+had corrupted it; forwarding wrappers must not count as article quotations.

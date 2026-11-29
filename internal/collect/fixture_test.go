@@ -60,24 +60,24 @@ func TestNewslettersFromTheCorpus(t *testing.T) {
 		pins    string // the bug this fixture exists for
 	}{
 		{
-			file: "cd619.eml", anchors: 16, kept: 7,
-			pins: "seven short anchors and two boilerplate paths dropped",
+			file: "cd619.eml", anchors: 16, kept: 6,
+			pins: "six editorial entries; sponsorship and newsletter navigation excluded",
 		},
 		{
 			file: "alphasignal.eml", anchors: 36, kept: 10,
 			pins: "every story linked twice; six duplicates collapse",
 		},
 		{
-			file: "aspnetcore.eml", anchors: 24, kept: 13,
+			file: "aspnetcore.eml", anchors: 24, kept: 12,
 			pins: "the provider wraps every link; blocking the domain lost the whole issue",
 		},
 		{
-			file: "pd688.eml", anchors: 16, kept: 7,
+			file: "pd688.eml", anchors: 16, kept: 6,
 			pins: "the lead article is 24 characters and must clear the threshold",
 		},
 		{
-			file: "fowler.eml", anchors: 30, kept: 11, essay: true,
-			pins: "an essay: its links are citations, so it becomes the article itself",
+			file: "fowler.eml", anchors: 30, kept: 6,
+			pins: "commentary digest: independent entries, not an embedded essay",
 		},
 	}
 
@@ -86,7 +86,8 @@ func TestNewslettersFromTheCorpus(t *testing.T) {
 			t.Log(tt.pins)
 			body := mailFixture(t, tt.file)
 
-			text, links, err := readMessage(body)
+			content, err := readMessage(body)
+			links := content.links
 			if err != nil {
 				t.Fatalf("readMessage: %v", err)
 			}
@@ -96,8 +97,8 @@ func TestNewslettersFromTheCorpus(t *testing.T) {
 				}
 				t.Errorf("kept %d links, want %d", got, tt.kept)
 			}
-			if got := isEssay(text, links); got != tt.essay {
-				t.Errorf("isEssay = %v, want %v", got, tt.essay)
+			if got := content.kind == newsletterEssay; got != tt.essay {
+				t.Errorf("embedded essay = %v, want %v", got, tt.essay)
 			}
 
 			// And the whole message, through the collector.
@@ -129,7 +130,8 @@ func TestNewslettersFromTheCorpus(t *testing.T) {
 // The lead article of PD#688 is named in its own subject and was dropped for
 // being one character under the old threshold. It must be kept.
 func TestTheCorpusKeepsTheHeadlineThatWasLost(t *testing.T) {
-	_, links, err := readMessage(mailFixture(t, "pd688.eml"))
+	content, err := readMessage(mailFixture(t, "pd688.eml"))
+	links := content.links
 	if err != nil {
 		t.Fatalf("readMessage: %v", err)
 	}
@@ -148,7 +150,8 @@ func TestTheCorpusKeepsTheHeadlineThatWasLost(t *testing.T) {
 // of 25. It is here by name because the count alone would not say which article
 // came back, and this is the one the change was for.
 func TestTheCorpusKeepsTheShortHeadline(t *testing.T) {
-	_, links, err := readMessage(mailFixture(t, "aspnetcore.eml"))
+	content, err := readMessage(mailFixture(t, "aspnetcore.eml"))
+	links := content.links
 	if err != nil {
 		t.Fatalf("readMessage: %v", err)
 	}
@@ -162,7 +165,8 @@ func TestTheCorpusKeepsTheShortHeadline(t *testing.T) {
 
 // The whole ASP.NET issue was lost when its provider's domain was blocked.
 func TestTheCorpusKeepsTheProviderWrappedIssue(t *testing.T) {
-	_, links, err := readMessage(mailFixture(t, "aspnetcore.eml"))
+	content, err := readMessage(mailFixture(t, "aspnetcore.eml"))
+	links := content.links
 	if err != nil {
 		t.Fatalf("readMessage: %v", err)
 	}

@@ -1,0 +1,389 @@
+From: Publisher <publisher@fixture.test>
+To: Reader <reader@fixture.test>
+Subject: Your Daily digest for Martin Fowler
+Message-ID: <fowler-preview@fixture.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<!DOCTYPE html>
+<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml">
+<head>
+  <meta charset="utf-8">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <!--[if mso]>
+  <noscript>
+    <xml>
+      <o:OfficeDocumentSettings xmlns:o="urn:schemas-microsoft-com:office:office">
+        <o:PixelsPerInch>96</o:PixelsPerInch>
+      </o:OfficeDocumentSettings>
+    </xml>
+  </noscript>
+  <style>
+    td,th,div,p,a,h1,h2,h3,h4,h5,h6 {font-family: "Segoe UI", sans-serif; mso-line-height-rule: exactly;}
+    .mso-break-all {word-break: break-all;}
+  </style>
+  <![endif]-->
+  <style>.m-0 {
+    margin: 0 !important
+}
+.mx-auto {
+    margin-left: auto !important;
+    margin-right: auto !important
+}
+.mb-0 {
+    margin-bottom: 0 !important
+}
+.mb-1 {
+    margin-bottom: 4px !important
+}
+.mb-2 {
+    margin-bottom: 8px !important
+}
+.mb-4 {
+    margin-bottom: 16px !important
+}
+.ml-2 {
+    margin-left: 8px !important
+}
+.mt-2 {
+    margin-top: 8px !important
+}
+.mt-3 {
+    margin-top: 12px !important
+}
+.flex {
+    display: flex !important
+}
+.table {
+    display: table !important
+}
+.table-row {
+    display: table-row !important
+}
+.hidden {
+    display: none !important
+}
+.h-16 {
+    height: 64px !important
+}
+.h-px {
+    height: 1px !important
+}
+.max-h-20 {
+    max-height: 80px !important
+}
+.w-800px {
+    width: 800px !important
+}
+.w-full {
+    width: 100% !important
+}
+.max-w-20 {
+    max-width: 80px !important
+}
+.max-w-full {
+    max-width: 100% !important
+}
+.table-auto {
+    table-layout: auto !important
+}
+.list-outside {
+    list-style-position: outside !important
+}
+.list-none {
+    list-style-type: none !important
+}
+.items-center {
+    align-items: center !important
+}
+.justify-end {
+    justify-content: flex-end !important
+}
+.justify-between {
+    justify-content: space-between !important
+}
+.rounded {
+    border-radius: 4px !important
+}
+.rounded-lg {
+    border-radius: 8px !important
+}
+.border {
+    border-width: 1px !important
+}
+.border-0 {
+    border-width: 0px !important
+}
+.border-gray-400 {
+    border-color: #9ca3af !important
+}
+.bg-gray-100 {
+    background-color: #f3f4f6 !important
+}
+.bg-slate-50 {
+    background-color: #f8fafc !important
+}
+.bg-slate-500 {
+    background-color: #64748b !important
+}
+.bg-white {
+    background-color: #fffffe !important
+}
+.object-cover {
+    object-fit: cover !important
+}
+.p-0 {
+    padding: 0 !important
+}
+.p-2 {
+    padding: 8px !important
+}
+.p-3 {
+    padding: 12px !important
+}
+.text-left {
+    text-align: left !important
+}
+.text-center {
+    text-align: center !important
+}
+.text-right {
+    text-align: right !important
+}
+.align-middle {
+    vertical-align: middle !important
+}
+.font-inter {
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif !important
+}
+.text-2xl-8 {
+    font-size: 24px !important;
+    line-height: 32px !important
+}
+.text-base-6 {
+    font-size: 16px !important;
+    line-height: 24px !important
+}
+.text-sm-5 {
+    font-size: 14px !important;
+    line-height: 20px !important
+}
+.text-xs {
+    font-size: 12px !important
+}
+.text-xs-5 {
+    font-size: 12px !important;
+    line-height: 20px !important
+}
+.font-medium {
+    font-weight: 500 !important
+}
+.font-semibold {
+    font-weight: 600 !important
+}
+.leading-4 {
+    line-height: 16px !important
+}
+.text-gray-500 {
+    color: #6b7280 !important
+}
+.text-slate-500 {
+    color: #64748b !important
+}
+.text-slate-600 {
+    color: #475569 !important
+}
+.text-slate-900 {
+    color: #0f172a !important
+}
+.mso-font-width-150pc {
+    mso-font-width: 150%
+}
+.-webkit-font-smoothing-antialiased {
+    -webkit-font-smoothing: antialiased !important
+}
+.border-1px_solid_themecolors_slate_200 {
+    border: 1px solid #e2e8f0 !important
+}
+.word-break-break-word {
+    word-break: break-word !important
+}
+    img {
+    height: auto;
+    max-width: 100%;
+    vertical-align: middle
+}
+    .hover-underline:hover {
+    text-decoration: underline !important
+}
+    @media (max-width: 600px) {
+    .sm-mt-0 {
+        margin-top: 0 !important
+    }
+    .sm-rounded-none {
+        border-radius: 0px !important
+    }
+    .sm-p-0 {
+        padding: 0 !important
+    }
+    .sm-p-2 {
+        padding: 8px !important
+    }
+}
+  </style>
+  <style type="text/css">
+    @media only screen and (max-width: 600px) {
+        .lihide {
+            display: none !important;
+        }
+        .lishow {
+            display: table-row !important;
+        }
+    }
+</style>
+
+</head>
+<body class="m-0 p-0 w-full word-break-break-word -webkit-font-smoothing-antialiased bg-slate-50">
+  <div role="article" aria-roledescription="email" aria-label="" lang="en">
+
+  <div class="bg-slate-50 p-3 sm-p-0 font-inter">
+    <table align="center" class="m-0 mx-auto" cellpadding="0" cellspacing="0" role="none">
+      <tr>
+        <td class="w-800px max-w-full">
+          <table class="w-full mt-3 sm-mt-0" cellpadding="0" cellspacing="0" role="none">
+            <tr>
+              <td class="p-3 sm-p-2 bg-white border-1px_solid_themecolors_slate_200 rounded-lg sm-rounded-none">
+                <h1 class="m-0 mb-0 text-2xl-8 text-slate-900 font-semibold">Martin Fowler</h1>
+                <p class="m-0 text-base-6 text-slate-600">Master feed of news and updates from martinfowler.com</p>
+                <hr class="border-0 bg-slate-500 text-gray-500 h-px mb-4">
+
+                                <div>
+                <table cellpadding="0" width="100%" cellspacing="0" role="none">
+                  <tr>
+                    <td align="center"><div>
+    <table align="center" border="0" cellpadding="0" cellspacing="0" data-lt-version="3.0.0">
+        <tr><td colspan="2" align="center" style="line-height: 1px">
+            <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture1&amp;stpe=fixture5" border="0" style="display: block; max-height: 12px !important" /></td></tr>
+        <tr class="lihide"><td colspan="2" style="line-height: 1px">
+            <a href="http://li.blogtrottr.com.invalid/click?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture6&amp;stpe=fixture7" rel="nofollow" target="_blank">
+                <img src="http://li.blogtrottr.com.invalid/imp?collapse_width=fixture9&amp;e=t0001&amp;lctg=fixture4&amp;li_coord=fixture8&amp;p=fixture3&amp;s=fixture6&amp;stpe=fixture7" border="0" width="800" style="display: block; width: 100% !important; max-width: 800px !important;" class="lihide"/></a></td></tr>
+        <!--[if !mso]>-->
+        <tr style="display: none" class="lishow">
+            <td colspan="2" style="line-height: 1px">
+                <a href="http://li.blogtrottr.com.invalid/click?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture6&amp;stpe=fixture7" rel="nofollow" target="_blank">
+                    <img src="http://li.blogtrottr.com.invalid/imp?collapse_width=fixture11&amp;e=t0001&amp;lctg=fixture4&amp;li_coord=fixture10&amp;p=fixture3&amp;s=fixture6&amp;stpe=fixture7" border="0" width="600" style="display: block !important; width: 100% !important; max-width: 600px !important;"/></a></td></tr>
+        <!--<![endif]-->
+        <tr><td align="left" style="line-height: 1px">
+            <a style="display: block; max-width: 116px; max-height: 15px;" href="http://li.blogtrottr.com.invalid/click?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture12&amp;stpe=fixture5" rel="nofollow" target="_blank">
+                <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture12&amp;stpe=fixture5" border="0" style="display: block; min-height: 1px"/></a></td>
+            <td align="right" style="line-height: 1px">
+                <a style="display: block; max-width: 19px; max-height: 15px;" href="http://li.blogtrottr.com.invalid/click?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture13&amp;stpe=fixture5" rel="nofollow" target="_blank">
+                    <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture13&amp;stpe=fixture5" border="0" style="display: block; min-height: 1px"/></a></td></tr>
+    </table>
+</div></td>
+                  </tr>
+                </table>
+                </div>
+
+
+                                <!-- item start -->
+                <div class="flex items-center justify-between">
+                <h2 class="m-0 mt-2 text-2xl-8">
+                  <a href="https://martinfowler.com.invalid/articles/2026-social-traffic.html" class="font-medium text-slate-900 hover-underline">Social Media Engagement: summer 2026</a>
+                </h2>
+                                </div>
+                <p class="m-0 mb-4 text-slate-600 text-sm-5">9 Sep 2026, 16:21
+                by
+                                                                        <a href="https://martinfowler.com.invalid">Martin Fowler</a>                                                                            </p>
+                                <div class="m-0 text-base-6 text-slate-600"><div class="img-link"><a href="https://martinfowler.com.invalid/articles/2026-social-traffic.html"><img src="https://martinfowler.com.invalid/articles/2026-social-traffic/card.png" width="350px"></a></div>
+
+<p>A quick survey of recent engagement of my posts on social media, indicating which
+      service has by far the most engagement, and which service has seen a
+      precipitous decline since early 2025.</p>
+
+<p><a class="more" href="https://martinfowler.com.invalid/articles/2026-social-traffic.html">more…</a></p></div>
+
+
+
+
+
+<div role="separator" style="height: 1px; line-height: 1px; background-color: #cbd5e1; margin-top: 24px; margin-bottom: 24px">&zwj;</div>
+
+                <!-- item end -->
+
+
+
+                                <div>
+                <table cellpadding="0" width="100%" cellspacing="0" role="none">
+                  <tr>
+                    <td align="center"><div>
+    <table align="center" border="0" cellpadding="0" cellspacing="0" data-lt-version="3.0.0">
+        <tr><td colspan="2" align="center" style="line-height: 1px">
+            <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture14&amp;stpe=fixture5" border="0" style="display: block; max-height: 12px !important" /></td></tr>
+        <tr class="lihide"><td colspan="2" style="line-height: 1px">
+            <a href="http://li.blogtrottr.com.invalid/click?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture15&amp;stpe=fixture7" rel="nofollow" target="_blank">
+                <img src="http://li.blogtrottr.com.invalid/imp?collapse_width=fixture9&amp;e=t0001&amp;lctg=fixture4&amp;li_coord=fixture8&amp;p=fixture3&amp;s=fixture15&amp;stpe=fixture7" border="0" width="800" style="display: block; width: 100% !important; max-width: 800px !important;" class="lihide"/></a></td></tr>
+        <!--[if !mso]>-->
+        <tr style="display: none" class="lishow">
+            <td colspan="2" style="line-height: 1px">
+                <a href="http://li.blogtrottr.com.invalid/click?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture15&amp;stpe=fixture7" rel="nofollow" target="_blank">
+                    <img src="http://li.blogtrottr.com.invalid/imp?collapse_width=fixture11&amp;e=t0001&amp;lctg=fixture4&amp;li_coord=fixture10&amp;p=fixture3&amp;s=fixture15&amp;stpe=fixture7" border="0" width="600" style="display: block !important; width: 100% !important; max-width: 600px !important;"/></a></td></tr>
+        <!--<![endif]-->
+        <tr><td align="left" style="line-height: 1px">
+            <a style="display: block; max-width: 116px; max-height: 15px;" href="http://li.blogtrottr.com.invalid/click?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture16&amp;stpe=fixture5" rel="nofollow" target="_blank">
+                <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture16&amp;stpe=fixture5" border="0" style="display: block; min-height: 1px"/></a></td>
+            <td align="right" style="line-height: 1px">
+                <a style="display: block; max-width: 19px; max-height: 15px;" href="http://li.blogtrottr.com.invalid/click?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture17&amp;stpe=fixture5" rel="nofollow" target="_blank">
+                    <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture17&amp;stpe=fixture5" border="0" style="display: block; min-height: 1px"/></a></td></tr>
+    </table>
+</div> <table cellpadding="0" cellspacing="0" border="0" width="40" height="6">
+    <tbody>
+        <tr>
+            <td>
+                <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture18&amp;stpe=fixture19" width="2" height="6" border="0" />
+            </td>
+            <td>
+                <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture20&amp;stpe=fixture19" width="2" height="6" border="0" />
+            </td>
+            <td>
+                <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture21&amp;stpe=fixture19" width="2" height="6" border="0" />
+            </td>
+            <td>
+                <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture22&amp;stpe=fixture19" width="2" height="6" border="0" />
+            </td>
+            <td>
+                <img src="http://li.blogtrottr.com.invalid/imp?e=t0001&amp;lctg=fixture4&amp;p=fixture3&amp;s=fixture23&amp;stpe=fixture19" width="2" height="6" border="0" />
+            </td>
+        </tr>
+    </tbody>
+</table></td>
+                  </tr>
+                </table>
+                </div>
+
+
+<div role="separator" style="height: 1px; line-height: 1px; background-color: #cbd5e1; margin-top: 24px; margin-bottom: 24px">&zwj;</div>
+
+
+                <p class="m-0 mb-1 text-xs-5 text-slate-600 mso-break-all">
+                  You are receiving this email because you subscribed to this feed at <a href="https://blogtrottr.com.invalid?lctg=fixture4">blogtrottr.com</a>.
+                  By using Blogtrottr, you agree to our <a href="https://blogtrottr.com.invalid/legal?lctg=fixture4">terms</a>.</p>
+                  <p class="m-0 text-xs-5 text-slate-600 mso-break-all">
+                  If you no longer wish to receive these emails, you can <a href="https://blogtrottr.com.invalid/unsubscribe/t0002?lctg=fixture4&amp;signature=fixture24">unsubscribe from this feed</a>, <a href="https://blogtrottr.com.invalid/subscriptions/t0002?lctg=fixture4">edit this subscription</a>, or <a href="https://blogtrottr.com.invalid/subscriptions?lctg=fixture4">manage all your subscriptions</a>.
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  </div>
+</body>
+</html>

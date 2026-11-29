@@ -137,3 +137,43 @@ func TestScrubCatchesIdentifiersInPaths(t *testing.T) {
 		t.Errorf("still leaking %v", leaks)
 	}
 }
+
+func TestScrubRemovesCompleteSignedPathTokens(t *testing.T) {
+	for _, raw := range []string{
+		`https://publisher.test/redirect/2/EncodedPayload12345.SignaturePart67890_AbCd==`,
+		"https://publisher.test/redirect/2/EncodedPayload12345.Signa=\r\nturePart67890_AbCd=3D=3D",
+		`https://publisher.test/redirect/2/t0001.SignaturePart67890_AbCd`,
+	} {
+		clean := NewScrubber().Text(raw)
+		for _, fragment := range []string{"EncodedPayload", "SignaturePart", "67890_AbCd"} {
+			if strings.Contains(clean, fragment) {
+				t.Errorf("signed-token fragment survived scrubbing")
+			}
+		}
+		if leaks := Leaks(clean); len(leaks) > 0 {
+			t.Error("signed path still contains a tracking identifier")
+		}
+	}
+	if len(Leaks(`https://publisher.test/redirect/2/t0001.SignaturePart67890_AbCd`)) == 0 {
+		t.Error("leak detector missed a surviving signature after a replaced payload")
+	}
+	const article = `https://publisher.test/a-public-article-title.html`
+	if got := NewScrubber().Text(article); got != article {
+		t.Errorf("ordinary article path changed: %q", got)
+	}
+	const publicImage = `https://publisher.test/A.-Public-Writer-12345678`
+	if got := NewScrubber().Text(publicImage); got != publicImage {
+		t.Error("public image filename was mistaken for a signed token")
+	}
+	const hiddenAsset = `https://publisher.test/.public-asset-version1234`
+	if got := NewScrubber().Text(hiddenAsset); got != hiddenAsset {
+		t.Error("ordinary hidden asset path was modified")
+	}
+}
+
+func TestScrubPreservesFoldedHTMLAttribute(t *testing.T) {
+	got := NewScrubber().Text("<blockquote typ=\r\ne=3D\"cite\">A quotation</blockquote>")
+	if got != `<blockquote type=3D"cite">A quotation</blockquote>` {
+		t.Error("folded HTML attribute was mistaken for a recipient parameter")
+	}
+}

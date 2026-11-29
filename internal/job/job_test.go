@@ -468,7 +468,7 @@ func TestNewsletterCollectionRetainsMessagesAndArticleOrigins(t *testing.T) {
 	for _, entry := range []struct{ id, body string }{
 		{"weekly-42", `<a href="https://example.com/story">A useful article with a full headline</a>`},
 		{"weekly-43", `<a href="https://example.com/story">The same article from another newsletter</a>`},
-		{"essay", strings.Repeat("An essay about software and its design. ", 60)},
+		{"essay", "<h1>Software design</h1>" + strings.Repeat("<p>"+strings.Repeat("An essay about software and its design. ", 15)+"</p>", 3)},
 	} {
 		raw := "From: Editor <editor@example.com>\r\nSubject: " + entry.id + "\r\nMessage-ID: <" + entry.id + "@example.com>\r\nDate: " + time.Now().Format(time.RFC1123Z) + "\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" + entry.body
 		if _, err := user.Append("INBOX", strings.NewReader(raw), &imap.AppendOptions{Time: time.Now()}); err != nil {

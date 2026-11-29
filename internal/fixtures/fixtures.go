@@ -7,8 +7,8 @@
 // remembering in this project was found by reading one particular message: a
 // newsletter that yielded nothing because its provider wrapped every link, an
 // issue that dropped the article named in its own subject, a digest that turned
-// one essay into nine citations. Those messages scroll out of a mailbox within
-// days. Frozen here, they keep their bugs fixed.
+// a complete email article into separate citations. Those messages scroll out
+// of a mailbox within days. Frozen here, they keep their bugs fixed.
 //
 // The corpus is captured from the real sources by the tagged test alongside
 // this file, and scrubbed on the way in — see Scrub.
