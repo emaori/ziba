@@ -21,11 +21,18 @@
     {{template "archiveButton" .}}
   </div>
 
+  {{with analysisTextLimit .FullText}}
+    <aside class="summary-box limited-summary" role="note" aria-label="AI text limit exceeded">
+      <h2>AI text limit exceeded</h2>
+      <p>This article contains {{thousands .Total}} characters. AI analysis is limited to the first {{thousands .Limit}} characters, so summaries may miss later sections.</p>
+    </aside>
+  {{end}}
+
   {{if .Summary}}
     <aside class="summary-box{{if .LimitedOverview}} limited-summary{{end}}"{{if .LimitedOverview}} aria-label="Limited overview"{{end}}>
-      <h2{{if .LimitedOverview}} title="The complete article text was not available, so this overview uses only the title and available page details."{{end}}>{{if .LimitedOverview}}<span aria-hidden="true">⚠</span> Limited overview{{else}}Summary{{end}}</h2>
+      <h2{{if .LimitedOverview}} title="This overview uses partial article text or available page details."{{end}}>{{if .LimitedOverview}}<span aria-hidden="true">⚠</span> Limited overview{{else}}Summary{{end}}</h2>
       <p>{{.Summary}}</p>
-      {{if .LimitedOverview}}<p class="summary-explanation">The complete article text was not available, so this overview uses the title and available page details.</p>{{end}}
+      {{if .LimitedOverview}}<p class="summary-explanation">This overview uses partial article text or available page details.</p>{{end}}
       {{if .ScoreReason}}<p class="why">Scored {{.Score}} — {{.ScoreReason}}</p>{{end}}
     </aside>
   {{end}}

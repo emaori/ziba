@@ -146,7 +146,7 @@ func (o *OpenAI) Assess(ctx context.Context, a domain.Article, declared []string
 	// rejected insert is a worse failure than a clamped score.
 	score := min(max(result.Score, 0), 100)
 
-	return Assessment{
+	return markTruncatedContent(a, Assessment{
 		Categories:     result.Categories,
 		Entities:       result.Entities,
 		Tone:           result.Tone,
@@ -155,7 +155,7 @@ func (o *OpenAI) Assess(ctx context.Context, a domain.Article, declared []string
 		Score:          domain.RelevanceScore(score),
 		Reason:         result.Reason,
 		Usage:          used,
-	}, nil
+	}), nil
 }
 
 // Summarize implements Summarizer, on the more capable model.
@@ -184,6 +184,9 @@ func (o *OpenAI) Summarize(ctx context.Context, a domain.Article, as Assessment)
 	used := usageOf(completion)
 	if len(completion.Choices) == 0 {
 		return "", used, fmt.Errorf("call %s: no reply", o.capableModel)
+	}
+	if reason := completion.Choices[0].FinishReason; reason != "stop" {
+		return "", used, fmt.Errorf("call %s: incomplete summary (finish reason: %s)", o.capableModel, reason)
 	}
 
 	summary := strings.TrimSpace(completion.Choices[0].Message.Content)

@@ -14,11 +14,6 @@ import (
 	"github.com/emaori/ziba/internal/domain"
 )
 
-// maxArticleRunes bounds how much of an article is sent. Beyond this a longer
-// prompt buys nothing: the opening of a piece already says what it is about,
-// and the cost grows with every rune.
-const maxArticleRunes = 12000
-
 // Claude implements Analyzer against the Claude API.
 type Claude struct {
 	client       anthropic.Client
@@ -162,7 +157,7 @@ func (c *Claude) Assess(ctx context.Context, a domain.Article, declared []string
 	// rejected insert is a worse failure than a clamped score.
 	score := min(max(result.Score, 0), 100)
 
-	return Assessment{
+	return markTruncatedContent(a, Assessment{
 		Categories:     result.Categories,
 		Entities:       result.Entities,
 		Tone:           result.Tone,
@@ -171,7 +166,7 @@ func (c *Claude) Assess(ctx context.Context, a domain.Article, declared []string
 		Score:          domain.RelevanceScore(score),
 		Reason:         result.Reason,
 		Usage:          used,
-	}, nil
+	}), nil
 }
 
 // Summarize implements Summarizer. This is the only stage that runs on the
@@ -194,6 +189,9 @@ func (c *Claude) Summarize(ctx context.Context, a domain.Article, as Assessment)
 
 	// Reported even when the reply is unusable: the call was charged for.
 	used := usageOfMessage(message)
+	if message.StopReason != anthropic.StopReasonEndTurn {
+		return "", used, fmt.Errorf("summarize: incomplete response (stop reason: %s)", message.StopReason)
+	}
 	summary := strings.TrimSpace(textOf(message))
 	if summary == "" {
 		return "", used, fmt.Errorf("summarize: model returned no text")
@@ -246,35 +244,6 @@ func textOf(m *anthropic.Message) string {
 		}
 	}
 	return b.String()
-}
-
-// articlePrompt renders the article for the model, truncated to a sane length.
-func articlePrompt(a domain.Article) string {
-	text := a.FullText
-	if runes := []rune(text); len(runes) > maxArticleRunes {
-		text = string(runes[:maxArticleRunes]) + "\n[truncated]"
-	}
-
-	var b strings.Builder
-	fmt.Fprintf(&b, "Title: %s\n", a.Title)
-	if a.Author != "" {
-		fmt.Fprintf(&b, "Author: %s\n", a.Author)
-	}
-	fmt.Fprintf(&b, "URL: %s\n\n%s", a.URL, text)
-	return b.String()
-}
-
-// summaryArticlePrompt excludes a body that assessment identified as belonging
-// to some other page. The title and ordinary metadata remain useful for a
-// cautious overview; sending known-bad prose would invite the same failure a
-// second time.
-func summaryArticlePrompt(a domain.Article, quality domain.ContentQuality) string {
-	if quality != domain.ContentMismatched && quality != domain.ContentUnavailable {
-		return articlePrompt(a)
-	}
-	copy := a
-	copy.FullText = ""
-	return articlePrompt(copy)
 }
 
 // clientOptions builds the SDK options, adding the journal's client when there

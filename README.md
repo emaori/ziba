@@ -32,6 +32,12 @@ about and rates it against the interests, in a single call on the fast model.
 **Summarization** writes a summary aimed at those interests on the capable
 model, subject to the threshold, declared-source and content-quality rules above.
 
+Both stages receive up to 64,000 Unicode characters of stored article text.
+Longer inputs are marked limited, and the reader shows an explicit AI text-limit
+notice with the stored and permitted character counts. The stored text is kept
+intact. Provider context limits still apply; incomplete model replies are not
+saved as summaries. Existing analyses are not regenerated automatically.
+
 Articles below the threshold keep their score and stay browsable in the archive.
 For sources without declared interests, they are not summarized or promoted.
 The archive and day view include read and below-threshold articles that match a
