@@ -99,6 +99,13 @@ enable **Fetch this feed with Firefox**. Use it only for affected feeds: it is
 slower and requires the browser service. Firefox downloads the feed XML only;
 article and roundup pages continue through Ziba's ordinary HTTP client.
 
+The Firefox helper uses one active fetch and a bounded queue. Compose allocates
+1536 MiB memory and 128 MiB shared memory, based on container measurements for
+feeds near its 8 MiB response limit. It recovers a crashed browser automatically
+and exits after exhausted recovery attempts so Docker can restart it. See
+[browser operations and reproduction](browser/README.md) for the measured
+resource budget, request limits, recovery tests and troubleshooting.
+
 ### Things worth knowing
 
 **There is no login.** Ziba is single-user by design and has no accounts, no

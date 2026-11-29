@@ -42,7 +42,10 @@ services:
     cap_drop:
       - ALL
     pids_limit: 256
-    mem_limit: 768m
+    # One active fetch. XML pretty printing is disabled; large feeds still
+    # need a source DOM. See browser/README.md for measured peak/headroom.
+    mem_limit: 1536m
+    shm_size: 128m
     networks:
       - ziba-browser
 
