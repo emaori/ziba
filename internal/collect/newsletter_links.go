@@ -3,16 +3,14 @@ package collect
 import (
 	"net/url"
 	"strings"
-	"unicode"
 
 	"golang.org/x/net/html"
 
 	"github.com/emaori/ziba/internal/domain"
 )
 
-// minNewsletterLinkRunes filters out "Read more", "Click here" and the like.
-// Twenty is the measured boundary in the fixture corpus between editorial
-// headlines and short calls to action.
+// minNewsletterLinkRunes is the anchor-only boundary used by RSS roundups.
+// Newsletter entries additionally use structure to recover short reading controls.
 const minNewsletterLinkRunes = 20
 
 // maxNewsletterLinks caps one email, since a newsletter with two hundred links
@@ -144,34 +142,4 @@ func isNonEditorial(u *url.URL) bool {
 		}
 	}
 	return false
-}
-
-// minEssayRunes is how much prose a message needs before it can be an essay
-// rather than a list. Below it, a message with few links is simply a short
-// notice — an account alert, a receipt — and not something to read.
-const minEssayRunes = 1500
-
-// isEssay distinguishes prose from a roundup. Essay links usually begin with a
-// lowercase phrase inside a sentence; roundup links are usually headlines. A
-// sufficiently long message without links is also prose.
-func isEssay(text string, links []extractedLink) bool {
-	if len([]rune(text)) < minEssayRunes {
-		return false
-	}
-	if len(links) == 0 {
-		return true
-	}
-
-	lowercase := 0
-	for _, link := range links {
-		for _, r := range link.text {
-			if unicode.IsLower(r) {
-				lowercase++
-			}
-			// Only the first rune decides; punctuation and digits count as
-			// neither, so a bulleted or numbered list is not an essay.
-			break
-		}
-	}
-	return lowercase*2 > len(links)
 }

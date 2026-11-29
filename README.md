@@ -110,6 +110,15 @@ skipped on later collection runs; the IMAP window is still fetched.
 
 Historical email-to-article associations are not reconstructed during upgrade.
 
+Newsletter classification uses the original email structure, without model
+calls. A single-article preview retrieves its linked article; a roundup yields
+its independent reading entries, including when it has a curator introduction.
+A complete article in the email yields its own body and suppresses citations.
+Short reading buttons and linked images can borrow a title from their article
+section. Uncertain messages remain retained without article candidates;
+persistent diagnostic reasons and a review interface are planned in ZSY-80.
+Completed messages are not reclassified automatically after an upgrade.
+
 An RSS source that receives 403 responses from an ordinary HTTP client can
 enable **Fetch this feed with Firefox**. Use it only for affected feeds: it is
 slower and requires the browser service. Firefox downloads the feed XML only;

@@ -31,7 +31,7 @@ var mailWanted = map[string]string{
 	"alphasignal": "Agent Plugins Standard", // 36 anchors, 6 duplicates, a letter-spaced title
 	"aspnetcore":  "ASP.NET Core News",      // the provider-wrapper bug: 0 links became 12
 	"pd688":       "PD#688",                 // a 24-character headline on the threshold
-	"fowler":      "Martin Fowler",          // an essay, not a list of links
+	"fowler":      "Martin Fowler",          // a commentary digest, not an embedded essay
 }
 
 // webWanted are the addresses to fetch. Each is stored under the name Web

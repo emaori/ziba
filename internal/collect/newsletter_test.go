@@ -65,18 +65,17 @@ func TestItemsFromRoundupMessage(t *testing.T) {
 }
 
 // An essay is the article. Its links are citations inside its own sentences and
-// must not be collected: doing so turned one piece of writing into nine entries
-// titled with fragments of it, while the writing itself was never shown.
+// must not be collected as independent articles.
 func TestItemsFromEssayMessage(t *testing.T) {
 	prose := strings.Repeat(
-		"There has been a fair bit of publicity about this, and it is worth saying why. ", 30)
-	html := `<html><body><p>` + prose + `
+		"There has been a fair bit of publicity about this, and it is worth saying why. ", 12)
+	html := `<html><body><h1>Understanding model security</h1><p>` + prose + `</p><p>` + prose + `</p><p>` + prose + `
 	  and Anthropic <a href="https://anthropic.com/news/incidents">discovered three incidents where models had gained access</a>,
 	  which is <a href="https://en.wikipedia.org/wiki/Irrational_exuberance">irrational exuberance</a> of a kind,
 	  with <a href="https://nytimes.com/oracle">lots of details on Oracle's investments in AI</a>.
 	</p></body></html>`
 
-	retained, err := new(Newsletter).itemsFromMessage(mailbox, message("Fragments: August 4", "Martin Fowler", html))
+	retained, err := new(Newsletter).itemsFromMessage(mailbox, message("Understanding model security", "An author", html))
 	if err != nil {
 		t.Fatalf("itemsFromMessage: %v", err)
 	}
@@ -93,7 +92,7 @@ func TestItemsFromEssayMessage(t *testing.T) {
 	if essay.Kind != domain.ItemKindArticle {
 		t.Errorf("kind = %q, want an article", essay.Kind)
 	}
-	if essay.Title != "Fragments: August 4" {
+	if essay.Title != "Understanding model security" {
 		t.Errorf("title = %q, want the subject", essay.Title)
 	}
 	if !strings.Contains(essay.Text, "worth saying why") {

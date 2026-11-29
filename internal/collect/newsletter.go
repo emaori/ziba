@@ -187,23 +187,23 @@ func (c *Newsletter) itemsFromMessage(src domain.Source, msg *imapclient.FetchMe
 		return domain.NewsletterMessage{}, fmt.Errorf("message has no body")
 	}
 	subject, sender, sent := envelopeOf(msg)
-	text, links, err := readMessage(body)
+	content, err := readMessage(body)
 	if err != nil {
 		return domain.NewsletterMessage{}, err
 	}
 	now := time.Now().UTC()
 	message := domain.NewsletterMessage{
 		SourceID: src.ID, Key: messageKey(msg), Title: subject, Author: sender,
-		PublishedAt: sent, CollectedAt: now, Text: text,
+		PublishedAt: sent, CollectedAt: now, Text: content.text,
 	}
-	if isEssay(text, links) {
+	if content.kind == newsletterEssay {
 		message.Items = []domain.RawItem{{
 			SourceID: src.ID, Kind: domain.ItemKindArticle, Title: subject,
 			URL:    fmt.Sprintf("imap://source/%d/%s", src.ID, url.PathEscape(message.Key)),
-			Author: sender, PublishedAt: sent, CollectedAt: now, Text: text,
+			Author: sender, PublishedAt: sent, CollectedAt: now, Text: content.text,
 		}}
 	} else {
-		for _, link := range links {
+		for _, link := range content.links {
 			message.Items = append(message.Items, domain.RawItem{
 				SourceID: src.ID, Kind: domain.ItemKindArticle, Title: link.text,
 				URL: link.url, PublishedAt: sent, CollectedAt: now,
@@ -248,12 +248,11 @@ func messageKey(msg *imapclient.FetchMessageBuffer) string {
 	return fmt.Sprintf("sha256:%x", sha256.Sum256(messageBody(msg)))
 }
 
-// readMessage walks a message's parts, returning its readable text and the
-// editorial links it carries.
-func readMessage(raw []byte) (string, []extractedLink, error) {
+// readMessage classifies the original body and retains its readable text.
+func readMessage(raw []byte) (newsletterContent, error) {
 	reader, err := mail.CreateReader(io.LimitReader(strings.NewReader(string(raw)), maxMessageBytes))
 	if err != nil {
-		return "", nil, fmt.Errorf("read message: %w", err)
+		return newsletterContent{}, fmt.Errorf("read message: %w", err)
 	}
 	defer reader.Close()
 
@@ -264,7 +263,7 @@ func readMessage(raw []byte) (string, []extractedLink, error) {
 			break
 		}
 		if err != nil {
-			return "", nil, fmt.Errorf("read message part: %w", err)
+			return newsletterContent{}, fmt.Errorf("read message part: %w", err)
 		}
 
 		inline, ok := part.Header.(*mail.InlineHeader)
@@ -280,7 +279,7 @@ func readMessage(raw []byte) (string, []extractedLink, error) {
 		contentType, _, _ := inline.ContentType()
 		if strings.Contains(contentType, "html") {
 			html.Write(content)
-		} else {
+		} else if contentType == "text/plain" || contentType == "" {
 			plain.Write(content)
 		}
 	}
@@ -288,7 +287,7 @@ func readMessage(raw []byte) (string, []extractedLink, error) {
 	// The HTML part is the one that carries the links; the plain part is a
 	// fallback for the senders that do not send one.
 	if html.Len() > 0 {
-		return plainText(html.String()), editorialLinks(html.String()), nil
+		return inspectNewsletter(html.String()), nil
 	}
-	return strings.TrimSpace(plain.String()), nil, nil
+	return inspectPlainNewsletter(plain.String()), nil
 }

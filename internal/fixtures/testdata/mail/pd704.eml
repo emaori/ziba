@@ -1,0 +1,91 @@
+From: Publisher <publisher@fixture.test>
+To: Reader <reader@fixture.test>
+Subject: PD#704 Git beyond the basics
+Message-ID: <pd704@fixture.test>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<!DOCTYPE html>
+<html lang="en" style="color-scheme: light dark;">
+  <head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <meta name="supported-color-schemes" content="light dark">
+
+  </head>
+
+  <body class="programming">
+    <div class="body" style="max-width: 640px;">
+      <!-- start text/html -->
+<div class="preheader" style="display: none; font-size: 1px; color: #fff; line-height: 1px; max-height: Opx; max-width: Opx; opacity: 0; overflow: hidden;">
+  worktrees, cherry-picks and signed commits
+</div>
+<div style="display: none; max-height: 0px; overflow: hidden;">
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+  ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­ ͏ ‌     ­
+</div>
+<!-- end text/html -->
+
+<p><a href="https://programmingdigest.net/links/23759/00000000-0000-4000-8000-000000000001/email" style="text-decoration: underline; color: #3670F7;">Git beyond the basics: Worktrees, cherry-picks and signed commits</a><br><em style="font-style: italic;">35 minutes</em> by Christian Hofstede-Kuhn</p>
+<p>Git tutorials usually stop after the first push. Christian's one covers the middle ground: worktrees for working on multiple branches at once without losing context, fixup commits and interactive rebase for cleaning up history before sharing, and the reflog as a safety net when rewrites go wrong. Signing commits with a hardware token means a leaked access token alone is no longer enough to push code in your name, but rebasing drops signatures unless you explicitly ask Git to re-sign.</p>
+<p><a href="https://programmingdigest.net/links/23760/00000000-0000-4000-8000-000000000001/email" style="text-decoration: underline; color: #3670F7;">One API Provider for Many Travel Data Need</a><br><em style="font-style: italic;">sponsored by SerpApi</em></p>
+<p>Scrape Airbnb stays with prices, ratings &amp; photos. Also explore our APIs for hotels, flights, maps &amp; reviews to power any travel app.</p>
+<p><a href="https://programmingdigest.net/links/23761/00000000-0000-4000-8000-000000000001/email" style="text-decoration: underline; color: #3670F7;">A family tree of software job titles</a><br><em style="font-style: italic;">6 minutes</em> by Ian Miell</p>
+<p>Job titles in tech keep changing, but the work mostly stays the same. A family tree of 104 software roles, from the 1940s to today, shows clear patterns: titles split apart and merge back together, old roles return under new names, and some titles barely survive before getting absorbed into others. The Dev and Ops divide has never really been solved — it just keeps getting renamed.</p>
+<p><a href="https://programmingdigest.net/links/23762/00000000-0000-4000-8000-000000000001/email" style="text-decoration: underline; color: #3670F7;">Slack’s migration to a cellular architecture</a><br><em style="font-style: italic;">9 minutes</em> by Cooper Bethea</p>
+<p>Slack rebuilt its infrastructure after a 2021 outage where a single data center network failure caused user-visible errors across the entire service. The fix was a "cell-based" architecture where each data center zone only talks to services within itself, so failures stay contained. Engineers can now drain traffic away from a failing zone within minutes using load balancer controls, without dropping requests. This turns a complex distributed systems problem into a simple button press.</p>
+<p><a href="https://programmingdigest.net/links/23763/00000000-0000-4000-8000-000000000001/email" style="text-decoration: underline; color: #3670F7;">Chromium bug caused by a 25-Hour day</a><br><em style="font-style: italic;">6 minutes</em> by ZhenRui Liang</p>
+<p>Some countries shift their clocks forward in spring and back in autumn, making certain days 23 or 25 hours long. A bug in Chromium assumed every day has exactly 24 hours, causing a task scheduler to fire in a tight loop on the 25-hour day. The fix adds a 4-hour buffer before rounding to midnight, which handles the extra hour without breaking the once-per-day logic.</p>
+<p><a href="https://programmingdigest.net/links/23764/00000000-0000-4000-8000-000000000001/email" style="text-decoration: underline; color: #3670F7;">Building a mechanical watch in a database</a><br><em style="font-style: italic;">16 minutes</em> by Trevor Dwyer</p>
+<p>A working mechanical watch, all 34 parts, was designed and simulated entirely inside a database using spatial geometry. SQL Server handled the flat 2D work well but lacked basic tools like rotation, 3D support, and fast transforms, forcing a move to PostgreSQL and PostGIS. PostgreSQL built the full 3D model, checked every part for clashes, worked out the disassembly order, and computed all 30,901 frames of one minute of running. No physics formulas were coded directly; the correct gear ratios and timing fell out of the shapes themselves.</p>
+<p>And the most popular article from the last issue was:</p>
+<ul>
+<li><a href="https://programmingdigest.net/links/23765/00000000-0000-4000-8000-000000000001/email" style="text-decoration: underline; color: #3670F7;">Five studies changing how I think about AI in software engineering</a></li>
+</ul>
+
+<h2>newsletters</h2>
+<ul>
+    <li><a href="https://leadershipintech.com/?utm_medium=fixture1&amp;utm_source=fixture2" target="_blank" rel="noopener" style="text-decoration: underline; color: #3670F7;">Leadership in Tech</a></li>
+    <li><a href="https://reactdigest.net/?utm_medium=fixture1&amp;utm_source=fixture2" target="_blank" rel="noopener" style="text-decoration: underline; color: #3670F7;">React Digest</a></li>
+    <li><a href="https://csharpdigest.net/?utm_medium=fixture1&amp;utm_source=fixture2" target="_blank" rel="noopener" style="text-decoration: underline; color: #3670F7;">C# Digest</a></li>
+</ul>
+
+<p style="" align="center"><small><a href="https://programmingdigest.net/newsletters/2414?sid=t0002" style="text-decoration: underline; color: #3670F7;">Read this issue online</a>.</small></p>
+
+<hr style="margin: 0 2rem 2rem; border: 1px solid whitesmoke;">
+<p>Would you like to <a href="https://bonobopress.com/" style="text-decoration: underline; color: #3670F7;">advertise</a> in the newsletter? Check out our <a href="https://bonobopress.com/media-kit/" style="text-decoration: underline; color: #3670F7;">media kit</a> and get in touch.</p>
+
+<!-- start text/html -->
+<!-- end text/html -->
+
+
+      <hr style="margin: 2rem; border: 1px solid whitesmoke;">
+      <div class="footer" style="color: dimgray;">
+        <p>© 2026 <a target="_blank" rel="noopener" href="https://bonobopress.com/" style="text-decoration: underline; color: dimgray;">Bonobo Press</a></p>
+        <p>
+        <small>
+          Jakub Chodounsky (dba. Bonobo Press)<br>
+          1/25 Mana Street<br>
+          Wellington, New Zealand<br>
+          <a target="_blank" rel="noopener" href="https://programmingdigest.net/privacy" style="text-decoration: underline; color: dimgray;">Privacy Policy</a>
+        </small>
+        </p>
+        <p><small>If you no longer wish to receive these emails, click to <a href="https://programmingdigest.net/subscribers/t0003/unsubscribe" style="text-decoration: underline; color: dimgray;">unsubscribe</a>.</small></p>
+      </div>
+          <img alt="" src="https://programmingdigest.net/newsletters/2414/open/00000000-0000-4000-8000-000000000001.gif" width="1" height="1">
+
+    </div>
+  </body>
+</html><!-- ™ -->
