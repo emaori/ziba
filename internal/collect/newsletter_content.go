@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"fmt"
 	"net/url"
 	"regexp"
 	"strings"
@@ -25,12 +26,15 @@ const (
 	minNewsletterParagraphs     = 3
 )
 
-// Classification is deliberately independent of the number of links that pass
-// URL filtering. Persistent diagnostic reasons and review belong to ZSY-80.
+// Classification uses reading structure. Evidence contains counts and fixed
+// reasons only, so subscriber URLs cannot leak into diagnostics.
 type newsletterContent struct {
-	text  string
-	links []extractedLink
-	kind  newsletterKind
+	filtered bool
+	reason   string
+	evidence string
+	text     string
+	links    []extractedLink
+	kind     newsletterKind
 }
 
 type newsletterBlock struct {
@@ -52,7 +56,7 @@ var newsletterByline = regexp.MustCompile(`(?i)^(?:\d+\s+(?:minutes?|min)\s+by\s
 func inspectNewsletter(markup string) newsletterContent {
 	doc, err := html.Parse(strings.NewReader(markup))
 	if err != nil {
-		return newsletterContent{text: markup, kind: newsletterUncertain}
+		return newsletterContent{text: markup, kind: newsletterUncertain, reason: "email HTML structure could not be parsed", evidence: "HTML parser failed"}
 	}
 	return classifyNewsletterBlocks(newsletterBlocks(doc))
 }
@@ -66,9 +70,29 @@ func classifyNewsletterBlocks(blocks []newsletterBlock) newsletterContent {
 			lines = append(lines, b.text)
 		}
 	}
-	content := newsletterContent{text: strings.Join(lines, "\n"), kind: newsletterUncertain}
+	headings, links, words, paragraphs := 0, 0, 0, 0
+	for _, b := range blocks {
+		if b.excluded || b.quoted || b.reference {
+			continue
+		}
+		if b.heading {
+			headings++
+		}
+		links += len(b.links)
+		if n := len(strings.Fields(b.text)); !b.heading && n >= minNewsletterParagraphWords {
+			words += n
+			paragraphs++
+		}
+	}
+	content := newsletterContent{text: strings.Join(lines, "\n"), kind: newsletterUncertain,
+		filtered: len(blocks) > 0 && len(lines) == 0,
+		reason:   "insufficient evidence for a complete email article, single-article preview or roundup",
+		evidence: fmt.Sprintf("%d reading blocks; %d headings; %d editorial links; %d substantial prose paragraphs; %d prose words; article identity: %t", len(blocks), headings, links, paragraphs, words, newsletterArticleIdentity(blocks))}
 	if links, kind := newsletterFragments(blocks); kind != "" {
 		content.kind, content.links = kind, links
+		if kind == newsletterUncertain {
+			content.reason = "conflicting commentary sections and external reading references"
+		}
 		return content
 	}
 
@@ -90,11 +114,12 @@ func classifyNewsletterBlocks(blocks []newsletterBlock) newsletterContent {
 			break
 		}
 	}
+	content.evidence += fmt.Sprintf("; %d independent article destinations", len(entries))
 	if len(entries) >= 2 {
 		content.kind, content.links = newsletterRoundup, entries
 		return content
 	}
-	words, paragraphs := 0, 0
+	words, paragraphs = 0, 0
 	for _, b := range blocks {
 		if b.excluded || b.heading || b.quoted || b.separator || b.reference {
 			continue

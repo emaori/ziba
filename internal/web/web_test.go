@@ -26,10 +26,12 @@ import (
 // fakeStore serves fixed data, so the handlers can be exercised without a
 // database. This is what declaring the Store interface in this package buys.
 type fakeStore struct {
-	digest   domain.Digest
-	article  domain.Article
-	articles []domain.Article
-	missing  bool
+	reports      map[int64]domain.ReportDetail
+	reportFilter domain.ReportFilter
+	digest       domain.Digest
+	article      domain.Article
+	articles     []domain.Article
+	missing      bool
 
 	archivedCalls []bool
 }

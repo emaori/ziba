@@ -33,6 +33,8 @@ var assets embed.FS
 // templateFuncs are the helpers available inside every template.
 var templateFuncs = template.FuncMap{
 	"paragraphs":        paragraphs,
+	"reportLabel":       reportLabel,
+	"dateTime":          func(t time.Time) string { return t.Local().Format("2 Jan 2006 15:04:05 MST") },
 	"shortDate":         shortDate,
 	"join":              strings.Join,
 	"add":               func(a, b int) int { return a + b },
@@ -137,6 +139,7 @@ func shortDate(t time.Time) string {
 
 // Server holds everything the handlers need.
 type Server struct {
+	reports         reportStore
 	reading         readingStore
 	statistics      statisticsStore
 	configuration   configurationStore
@@ -216,6 +219,7 @@ func newServer(store Store, interests config.Interests, csrfToken string) (*Serv
 	collectionState, _ := any(store).(collectionStateStore)
 	return &Server{
 		reading:         store,
+		reports:         store,
 		statistics:      store,
 		configuration:   configuration,
 		collectionState: collectionState,
@@ -246,6 +250,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /interest/{name}", s.handleInterest)
 	mux.HandleFunc("GET /day", s.handleDay)
 	mux.HandleFunc("GET /article/{id}", s.handleArticle)
+	mux.HandleFunc("GET /article/{id}/report", s.handleArticleReport)
+	mux.HandleFunc("POST /article/{id}/report", s.handleArticleReport)
+	mux.HandleFunc("GET /reports", s.handleReports)
+	mux.HandleFunc("GET /reports/{id}", s.handleReport)
+	mux.HandleFunc("POST /reports/{id}/close", s.handleCloseReport)
 	mux.HandleFunc("GET /article/{id}/linkwarden", s.handleLinkwardenArticle)
 	mux.HandleFunc("POST /article/{id}/linkwarden", s.handleLinkwardenArticle)
 	mux.HandleFunc("GET /archive", s.handleArchiveAll)

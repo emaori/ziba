@@ -122,7 +122,8 @@ its independent reading entries, including when it has a curator introduction.
 A complete article in the email yields its own body and suppresses citations.
 Short reading buttons and linked images can borrow a title from their article
 section. Uncertain messages remain retained without article candidates;
-persistent diagnostic reasons and a review interface are planned in ZSY-80.
+Reports retains their classification reasons and structural evidence for review,
+even without an article.
 Completed messages are not reclassified automatically after an upgrade.
 
 An RSS source that receives 403 responses from an ordinary HTTP client can
@@ -195,6 +196,28 @@ chown 65534:65534 log
 
 Without it, startup fails with a message. It only matters while the journal is switched on — nothing
 writes there otherwise.
+
+## Reports
+
+Use **Report a problem** in the article reader to record a text, summary,
+assigned-interest or other content problem, with an optional explanation.
+**Reports** in the main navigation lists user submissions and automatic ingestion
+diagnostics. Filter by status, origin and source, then inspect retained email/raw
+text, article text, summary and interests, including snapshots from each failure.
+
+Automatic reports start at the first failed attempt, including excerpt and
+missing-summary fallbacks and uncertain newsletter classifications. Repeated
+failures for the same source/input and stage share a count and diagnostic history.
+A later successful attempt records recovery; closing is a separate review action.
+Closed reports remain available across restarts. A recurring failure updates its
+group without reopening it or erasing earlier recovery events.
+
+Reporting and closure leave content, scoring and reading visibility unchanged.
+Existing automatic retries continue. Routine filtering, duplicates and deliberate
+non-article skips alone create no report. Previously committed mail and historical
+failures are not backfilled. Diagnostic reasons omit addresses and credentials;
+source text stays available for inspection. Recording errors are logged without
+blocking other ingestion work.
 
 ## Local development and checks
 

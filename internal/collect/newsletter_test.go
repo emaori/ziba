@@ -121,8 +121,8 @@ func TestNewsletterSkipsCommittedExtractionBeforeParsing(t *testing.T) {
 		t.Fatalf("got=%+v err=%v", got, err)
 	}
 	src.ID = 4
-	if _, err := collector.collectMessage(t.Context(), src, msg); err == nil {
-		t.Fatal("a different source incorrectly skipped extraction")
+	if got, err := collector.collectMessage(t.Context(), src, msg); err != nil || got == nil || got.ParseError == "" {
+		t.Fatalf("a different source should retain the parsing failure: got=%+v err=%v", got, err)
 	}
 }
 
@@ -138,5 +138,22 @@ func TestNewsletterIdentityWithoutMessageID(t *testing.T) {
 	a.Envelope.Subject = "Changed metadata"
 	if messageKey(a) != key {
 		t.Fatal("fallback identity changed without a body change")
+	}
+}
+
+func TestUncertainNewsletterCarriesSafeStructuralDiagnostics(t *testing.T) {
+	retained, err := new(Newsletter).itemsFromMessage(mailbox, message("Uncertain", "Editor", `<h2>A brief note</h2><p>Some commentary <a href="https://example.com/click/subscriber-secret?token=private">a reference</a>.</p>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retained.Classification != "uncertain" || retained.ClassificationReason == "" || retained.Evidence == "" || len(retained.Items) != 0 || !strings.Contains(retained.Text, "Some commentary") {
+		t.Fatalf("uncertainty: %+v", retained)
+	}
+	if strings.Contains(retained.ClassificationReason+retained.Evidence, "subscriber-secret") || strings.Contains(retained.Evidence, "private") {
+		t.Fatal("subscriber address entered diagnostics")
+	}
+	filtered, err := new(Newsletter).itemsFromMessage(mailbox, message("Subscription notice", "Editor", `<p><a href="https://example.com/unsubscribe">Unsubscribe</a></p>`))
+	if err != nil || filtered.Classification != "filtered" || len(filtered.Items) != 0 {
+		t.Fatalf("routine filtering became uncertainty: %+v %v", filtered, err)
 	}
 }

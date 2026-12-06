@@ -156,7 +156,7 @@ func (c *Newsletter) connect(src domain.Source, opts *domain.NewsletterOptions) 
 
 	if err := client.Login(opts.Username, opts.Password).Wait(); err != nil {
 		client.Close()
-		return nil, fmt.Errorf("log in as %s: %w", opts.Username, err)
+		return nil, fmt.Errorf("mailbox login failed: %w", err)
 	}
 	return client, nil
 }
@@ -175,7 +175,16 @@ func (c *Newsletter) collectMessage(ctx context.Context, src domain.Source, msg 
 	}
 	message, err := c.itemsFromMessage(src, msg)
 	if err != nil {
-		return nil, err
+		// Retain the failed input, but leave extraction unfinished so the next
+		// collection still retries it.
+		subject, sender, sent := envelopeOf(msg)
+		body := messageBody(msg)
+		if len(body) > maxMessageBytes {
+			body = body[:maxMessageBytes]
+		}
+		return &domain.NewsletterMessage{SourceID: src.ID, Key: key, Title: subject,
+			Author: sender, PublishedAt: sent, CollectedAt: time.Now().UTC(),
+			Text: plainText(string(body)), ParseError: domain.SafeDiagnostic(err.Error())}, nil
 	}
 	return &message, nil
 }
@@ -195,6 +204,10 @@ func (c *Newsletter) itemsFromMessage(src domain.Source, msg *imapclient.FetchMe
 	message := domain.NewsletterMessage{
 		SourceID: src.ID, Key: messageKey(msg), Title: subject, Author: sender,
 		PublishedAt: sent, CollectedAt: now, Text: content.text,
+		Classification: string(content.kind), ClassificationReason: content.reason, Evidence: content.evidence,
+	}
+	if content.filtered {
+		message.Classification = "filtered"
 	}
 	if content.kind == newsletterEssay {
 		message.Items = []domain.RawItem{{
@@ -250,6 +263,9 @@ func messageKey(msg *imapclient.FetchMessageBuffer) string {
 
 // readMessage classifies the original body and retains its readable text.
 func readMessage(raw []byte) (newsletterContent, error) {
+	if len(raw) > maxMessageBytes {
+		return newsletterContent{}, fmt.Errorf("newsletter exceeds the message size limit")
+	}
 	reader, err := mail.CreateReader(io.LimitReader(strings.NewReader(string(raw)), maxMessageBytes))
 	if err != nil {
 		return newsletterContent{}, fmt.Errorf("read message: %w", err)
@@ -273,7 +289,7 @@ func readMessage(raw []byte) (newsletterContent, error) {
 
 		content, err := io.ReadAll(io.LimitReader(part.Body, maxMessageBytes))
 		if err != nil {
-			continue
+			return newsletterContent{}, fmt.Errorf("read message body: %w", err)
 		}
 
 		contentType, _, _ := inline.ContentType()

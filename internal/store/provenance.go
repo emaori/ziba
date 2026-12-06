@@ -56,6 +56,12 @@ func (s *Store) SaveNewsletterMessage(ctx context.Context, message domain.Newsle
 		return 0, fmt.Errorf("lock newsletter message: %w", err)
 	}
 	if extractedAt == nil {
+		if _, err := tx.Exec(ctx, `UPDATE newsletter_messages SET text=$2 WHERE id=$1`, id, message.Text); err != nil {
+			return 0, err
+		}
+		if message.ParseError != "" {
+			return inserted, tx.Commit(ctx)
+		}
 		for _, item := range message.Items {
 			if item.SourceID != message.SourceID || (item.Kind != "" && item.Kind != domain.ItemKindArticle) {
 				return 0, fmt.Errorf("newsletter candidate must be an article from the message source")
