@@ -97,6 +97,8 @@ func (f *FullText) Article(ctx context.Context, item domain.RawItem) (domain.Art
 
 	if text := readableText(extracted); text != "" {
 		article.FullText = text
+	} else {
+		return article, fmt.Errorf("page contains no readable article text")
 	}
 	// The feed is the more trustworthy source of a title; the page only fills
 	// in what is missing — or what is not really a title. A roundup links each

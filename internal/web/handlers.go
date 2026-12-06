@@ -49,6 +49,7 @@ type statisticsStore interface {
 // narrower capabilities above; keeping their composition here preserves the
 // existing public API while the package is split gradually.
 type Store interface {
+	reportStore
 	readingStore
 	statisticsStore
 }

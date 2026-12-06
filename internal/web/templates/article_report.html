@@ -1,0 +1,22 @@
+{{define "content"}}
+<section class="reader">
+  <h1>Report an article problem</h1>
+  <p><a href="/article/{{.Article.ID}}">{{.Article.Title}}</a> · {{.Article.SourceName}}</p>
+  {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+  <form method="post" action="/article/{{.Article.ID}}/report" class="report-form">
+    <input type="hidden" name="csrf_token" value="{{csrfToken}}">
+    <label>Problem type
+      <select name="problem_type" required>
+        <option value="">Choose a problem type</option>
+        <option value="article_text" {{if eq .ProblemType "article_text"}}selected{{end}}>Incomplete or incorrect article text</option>
+        <option value="summary" {{if eq .ProblemType "summary"}}selected{{end}}>Incorrect or misleading summary</option>
+        <option value="interests" {{if eq .ProblemType "interests"}}selected{{end}}>Incorrect assigned interests</option>
+        <option value="other" {{if eq .ProblemType "other"}}selected{{end}}>Another content problem</option>
+      </select>
+    </label>
+    <label>Explanation (optional)<textarea name="explanation" rows="6" maxlength="4000">{{.Explanation}}</textarea></label>
+    <p class="help">The report keeps the available article and processing context for review. Reporting leaves your article and reading list unchanged.</p>
+    <div class="actions"><button class="button" type="submit">Submit report</button><a href="/article/{{.Article.ID}}">Cancel</a></div>
+  </form>
+</section>
+{{end}}

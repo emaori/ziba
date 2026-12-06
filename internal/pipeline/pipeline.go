@@ -70,9 +70,23 @@ type Analyzer interface {
 
 // Pipeline runs the two model stages in order.
 type Pipeline struct {
+	observer  func(context.Context, domain.ProcessingProblem, bool)
 	analyzer  Analyzer
 	threshold domain.RelevanceScore
 	log       *slog.Logger
+}
+
+// SetObserver attaches ingestion diagnostics. The callback must isolate its own
+// persistence errors; it cannot change the processing result.
+func (p *Pipeline) SetObserver(observer func(context.Context, domain.ProcessingProblem, bool)) {
+	p.observer = observer
+}
+
+func (p *Pipeline) report(ctx context.Context, a domain.Article, stage, reason, fallback string, recovered bool) {
+	if p.observer != nil {
+		p.observer(ctx, domain.ProcessingProblem{SourceID: a.SourceID, ArticleID: a.ID,
+			Stage: stage, Reason: reason, Fallback: fallback, Materials: []domain.ReportMaterial{domain.ArticleMaterial(a)}}, recovered)
+	}
 }
 
 // New builds a pipeline. Articles scoring below threshold are not summarized,
@@ -94,6 +108,7 @@ func New(analyzer Analyzer, threshold int, log *slog.Logger) *Pipeline {
 func (p *Pipeline) Analyze(ctx context.Context, a domain.Article, declared []string) (domain.Article, error) {
 	assessment, err := p.analyzer.Assess(ctx, a, declared)
 	if err != nil {
+		p.report(ctx, a, "assessment", err.Error(), "Analysis remains queued for automatic retry", false)
 		return a, fmt.Errorf("assess %s: %w", a.URL, err)
 	}
 	a.Categories = assessment.Categories
@@ -104,6 +119,16 @@ func (p *Pipeline) Analyze(ctx context.Context, a domain.Article, declared []str
 	a.Score = assessment.Score
 	a.ScoreReason = assessment.Reason
 	a.AnalyzedAt = time.Now().UTC()
+	p.report(ctx, a, "assessment", "", "", true)
+	if a.ContentQuality != domain.ContentComplete {
+		reason := a.ContentQualityReason
+		if reason == "" {
+			reason = "Assessment detected " + string(a.ContentQuality) + " article text"
+		}
+		p.report(ctx, a, "content_quality", reason, "Use available text or a limited overview; unreliable text stays hidden in the reader", false)
+	} else {
+		p.report(ctx, a, "content_quality", "", "", true)
+	}
 
 	// Recorded before the threshold is tested, because an article that is judged
 	// and then dropped still cost something to judge, and a page reporting only
@@ -134,9 +159,15 @@ func (p *Pipeline) Analyze(ctx context.Context, a domain.Article, declared []str
 		// The article keeps its score and stays in the digest; only the summary
 		// is missing, and that is worth far less than losing the analysis.
 		p.log.Warn("summary unavailable", "url", a.URL, "error", err)
+		p.report(ctx, a, "summarization", err.Error(), "Keep assessment without a summary", false)
+		return a, nil
+	}
+	if strings.TrimSpace(summary) == "" {
+		p.report(ctx, a, "summarization", "Summarizer returned an empty summary", "Keep assessment without a summary", false)
 		return a, nil
 	}
 	a.Summary = summary
+	p.report(ctx, a, "summarization", "", "", true)
 	return a, nil
 }
 

@@ -1,0 +1,40 @@
+{{define "content"}}
+<a href="/reports">← Reports</a>
+{{with .Detail}}
+<section class="reader report-detail">
+<h1>{{reportLabel .Stage}}</h1>
+<p>{{.SourceName}} · {{.Origin}} · {{if .ClosedAt}}Closed {{dateTime .ClosedAt}}{{else}}Open{{end}}</p>
+<h2>{{.Title}}</h2>
+<p>{{.Occurrences}} occurrence(s) · First: {{dateTime .FirstSeen}} · Latest: {{dateTime .LastSeen}}</p>
+<p>{{if .RecoveredAt}}Recovered on {{dateTime .RecoveredAt}}. Earlier diagnostics remain below.{{else if eq .Origin "automatic"}}No later successful attempt has been recorded.{{end}}</p>
+{{if .Explanation}}<h2>Your explanation</h2><p class="report-text">{{.Explanation}}</p>{{end}}
+{{if .ArticleID}}<p><a href="/article/{{.ArticleID}}">View article</a></p>{{end}}
+{{if not .ClosedAt}}<form method="post" action="/reports/{{.ID}}/close"><input type="hidden" name="csrf_token" value="{{csrfToken}}"><button class="button" type="submit">Close report</button></form><p class="help">Closing marks this report reviewed. Its history stays available in Closed reports.</p>{{end}}
+<h2>Available source material and output</h2>
+{{range .Materials}}{{template "reportMaterial" .}}{{else}}<p>No linked article or input is available. Retained snapshots, when available, are in History.</p>{{end}}
+<h2>History</h2>
+{{range .Events}}
+<article class="report-event">
+  <h3>{{.Kind}} · {{dateTime .At}}</h3>
+  {{if .Reason}}<p class="report-text">{{.Reason}}</p>{{end}}
+  {{if .Classification}}<p>Classification: {{.Classification}}</p>{{end}}
+  {{if .Evidence}}<p>Structural evidence: {{.Evidence}}</p>{{end}}
+  {{if .Fallback}}<p>Fallback: {{.Fallback}}</p>{{end}}
+  {{if .Materials}}<details><summary>Material retained at this occurrence</summary>{{range .Materials}}{{template "reportMaterial" .}}{{end}}</details>{{end}}
+</article>
+{{end}}
+</section>
+{{end}}
+{{end}}
+{{define "reportMaterial"}}
+<details class="report-material"><summary>{{.Kind}}{{if .ID}} #{{.ID}}{{end}}: {{.Title}}</summary>
+{{if .URL}}<p class="breakable">Address: {{.URL}}</p>{{end}}
+{{if eq .Kind "Article"}}
+<p>Assigned interests: {{if .Interests}}{{join .Interests ", "}}{{else}}None{{end}}</p>
+<p>Text quality: {{.ContentQuality}} {{.ContentReason}}</p>
+{{if .ScoreReason}}<p>Assessment: {{.ScoreReason}}</p>{{end}}
+<h4>Summary</h4><p>{{if .Summary}}{{.Summary}}{{else}}No summary available.{{end}}</p>
+{{end}}
+<h4>Retained text</h4><pre class="report-text">{{if .Text}}{{.Text}}{{else}}No text available.{{end}}</pre>
+</details>
+{{end}}

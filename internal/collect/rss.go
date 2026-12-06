@@ -3,6 +3,8 @@ package collect
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -63,17 +65,23 @@ func (c *RSS) Collect(ctx context.Context, src domain.Source) (domain.Collection
 
 	now := time.Now().UTC()
 	items := make([]domain.RawItem, 0, len(feed.Items))
+	var problems, recoveries []domain.ProcessingProblem
 
 	for _, entry := range feed.Items {
 		item, err := c.toRawItem(src, entry, now)
 		if err != nil {
 			// One malformed entry must not cost the whole feed.
 			c.log.Warn("skipping feed entry", "source", src.Name, "title", entry.Title, "error", err)
+			if !errors.Is(err, errSkipItem) {
+				problems = append(problems, domain.ProcessingProblem{SourceID: src.ID, InputKey: feedEntryKey(entry), Stage: "source_parsing", Reason: "Feed entry has an invalid or unsupported article URL", Fallback: "Skip malformed entry and continue collecting the feed",
+					Materials: []domain.ReportMaterial{{Kind: "Raw input", Title: entry.Title, URL: entry.Link, Text: firstNonEmpty(entry.Content, entry.Description)}}})
+			}
 			continue
 		}
 		items = append(items, item)
+		recoveries = append(recoveries, domain.ProcessingProblem{SourceID: src.ID, InputKey: feedEntryKey(entry), Stage: "source_parsing"})
 	}
-	return domain.Collection{Items: items}, nil
+	return domain.Collection{Items: items, Problems: problems, Recoveries: recoveries}, nil
 }
 
 func (c *RSS) toRawItem(src domain.Source, entry *gofeed.Item, now time.Time) (domain.RawItem, error) {
@@ -128,4 +136,12 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func feedEntryKey(entry *gofeed.Item) string {
+	key := entry.GUID
+	if key == "" {
+		key = entry.Link
+	}
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
 }

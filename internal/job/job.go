@@ -79,7 +79,7 @@ func New(cfg config.Config, sources []domain.Source, interests config.Interests,
 		p = pipeline.New(opts.Analyzer, interests.Threshold, log)
 	}
 
-	return &Runner{
+	runner := &Runner{
 		store: db,
 		registry: collect.NewRegistry(
 			collect.NewRSS(client, browserFeed, log),
@@ -93,6 +93,10 @@ func New(cfg config.Config, sources []domain.Source, interests config.Interests,
 		sources:   sources,
 		log:       log,
 	}
+	if p != nil {
+		p.SetObserver(runner.observeProblem)
+	}
+	return runner
 }
 
 // CollectResult reports what one collection pass found.
@@ -115,6 +119,7 @@ func (r *Runner) Collect(ctx context.Context) (CollectResult, error) {
 		return CollectResult{}, err
 	}
 
+	r.sources = synced
 	enabled := make([]domain.Source, 0, len(synced))
 	for _, s := range synced {
 		if s.Enabled {
@@ -131,7 +136,15 @@ func (r *Runner) Collect(ctx context.Context) (CollectResult, error) {
 			// A source being down is expected, not a reason to abandon the run.
 			r.log.Error("source failed", "source", res.Source.Name, "error", res.Err)
 			result.Failed++
+			r.observeProblem(ctx, domain.ProcessingProblem{SourceID: res.Source.ID, Stage: "collection", Reason: res.Err.Error(), Fallback: "Retry source on the next collection"}, false)
 			continue
+		}
+		r.observeProblem(ctx, domain.ProcessingProblem{SourceID: res.Source.ID, Stage: "collection"}, true)
+		for _, problem := range res.Problems {
+			r.observeProblem(ctx, problem, false)
+		}
+		for _, recovery := range res.Recoveries {
+			r.observeProblem(ctx, recovery, true)
 		}
 		recent, tooOld := withinCutoff(res.Source, res.Items)
 
@@ -148,6 +161,24 @@ func (r *Runner) Collect(ctx context.Context) (CollectResult, error) {
 			count, err := r.store.SaveNewsletterMessage(ctx, message)
 			if err != nil {
 				return result, err
+			}
+			p := domain.ProcessingProblem{SourceID: message.SourceID, MessageKey: message.Key, Stage: "newsletter_parsing"}
+			if message.ParseError != "" {
+				p.Reason = message.ParseError
+				p.Fallback = "Retain message and retry extraction on the next collection"
+				r.observeProblem(ctx, p, false)
+			} else {
+				r.observeProblem(ctx, p, true)
+				p.Stage = "newsletter_classification"
+				if message.Classification == "uncertain" {
+					p.Reason = message.ClassificationReason
+					p.Classification = message.Classification
+					p.Evidence = message.Evidence
+					p.Fallback = "Retain message without promoting uncertain content to article candidates"
+					r.observeProblem(ctx, p, false)
+				} else {
+					r.observeProblem(ctx, p, true)
+				}
 			}
 			inserted += count
 		}
@@ -182,6 +213,7 @@ func (r *Runner) expandBatch(ctx context.Context, batch int, before time.Time) (
 	}
 
 	done := make(map[domain.Outcome][]int64)
+	var expanded []domain.RawItem
 	for _, issue := range issues {
 		if ctx.Err() != nil {
 			break
@@ -190,6 +222,7 @@ func (r *Runner) expandBatch(ctx context.Context, batch int, before time.Time) (
 		links, err := r.roundup.Links(ctx, issue)
 		if err != nil {
 			r.log.Warn("roundup unavailable", "url", issue.URL, "error", err)
+			r.observeProblem(ctx, domain.ProcessingProblem{SourceID: issue.SourceID, RawItemID: issue.ID, Stage: "roundup_expansion", Reason: err.Error(), Fallback: "Keep roundup queued for automatic retry"}, false)
 			if recordErr := r.store.RecordRawItemFailure(ctx, issue.ID, err.Error(), maxRetries+1); recordErr != nil {
 				return opened, queued, failed, recordErr
 			}
@@ -206,11 +239,15 @@ func (r *Runner) expandBatch(ctx context.Context, batch int, before time.Time) (
 			"links", len(links), "new", inserted)
 		queued += inserted
 		done[domain.OutcomeExpanded] = append(done[domain.OutcomeExpanded], issue.ID)
+		expanded = append(expanded, issue)
 	}
 
 	opened = len(done[domain.OutcomeExpanded])
 	if err := r.store.MarkRawItemsProcessed(ctx, done); err != nil {
 		return opened, queued, failed, err
+	}
+	for _, issue := range expanded {
+		r.observeProblem(ctx, domain.ProcessingProblem{SourceID: issue.SourceID, RawItemID: issue.ID, Stage: "roundup_expansion"}, true)
 	}
 	return opened, queued, failed, nil
 }
@@ -249,11 +286,16 @@ func (r *Runner) Hydrate(ctx context.Context, batch int) (processed, created int
 			// The article is still usable with the feed excerpt, so this is a
 			// warning: the run continues and stores what it has.
 			r.log.Warn("full text unavailable", "url", item.URL, "error", err)
+			r.observeProblem(ctx, domain.ProcessingProblem{SourceID: item.SourceID, RawItemID: item.ID, Stage: "full_text", Reason: err.Error(), Fallback: "Store available source excerpt instead of full text", Materials: []domain.ReportMaterial{domain.ArticleMaterial(article)}}, false)
 		}
 
+		fetchSucceeded := err == nil
 		isNew, err := r.store.SaveRetrievedArticle(ctx, item.ID, article)
 		if err != nil {
 			return processed, created, err
+		}
+		if fetchSucceeded {
+			r.observeProblem(ctx, domain.ProcessingProblem{SourceID: item.SourceID, RawItemID: item.ID, Stage: "full_text"}, true)
 		}
 		if isNew {
 			created++

@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -198,5 +199,30 @@ func TestRegistryRunIsolatesFailures(t *testing.T) {
 	}
 	if r := byName["unsupported"]; r.Err == nil {
 		t.Error("unsupported source type: got no error, want one")
+	}
+}
+
+func TestMalformedFeedEntryCarriesDiagnosticsAndRecoveryIdentity(t *testing.T) {
+	link := "invalid://article"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `<rss version="2.0"><channel><title>Feed</title><link>https://example.com</link><description>Feed</description><item><guid>stable-item</guid><title>Malformed entry</title><link>%s</link><description>Retained input</description></item><item><title>Deliberately missing a link</title></item></channel></rss>`, link)
+	}))
+	defer server.Close()
+	collector := NewRSS(server.Client(), nil, testLogger())
+	source := domain.Source{ID: 1, URL: server.URL}
+	failed, err := collector.Collect(t.Context(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(failed.Problems) != 1 || len(failed.Items) != 0 || failed.Problems[0].Materials[0].Text != "Retained input" {
+		t.Fatalf("malformed entry: %+v", failed)
+	}
+	link = "https://example.com/article"
+	success, err := collector.Collect(t.Context(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(success.Problems) != 0 || len(success.Items) != 1 || len(success.Recoveries) != 1 || success.Recoveries[0].InputKey != failed.Problems[0].InputKey {
+		t.Fatalf("recovery identity changed: %+v", success)
 	}
 }

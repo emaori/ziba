@@ -190,20 +190,26 @@ type RawItem struct {
 // NewsletterMessage is a retained email and the article candidates extracted from it.
 // Key is scoped to SourceID and does not depend on the source's display name.
 type NewsletterMessage struct {
-	SourceID    int64
-	Key         string
-	Title       string
-	Author      string
-	PublishedAt time.Time
-	CollectedAt time.Time
-	Text        string
-	Items       []RawItem
+	Classification       string
+	ClassificationReason string
+	Evidence             string
+	ParseError           string
+	SourceID             int64
+	Key                  string
+	Title                string
+	Author               string
+	PublishedAt          time.Time
+	CollectedAt          time.Time
+	Text                 string
+	Items                []RawItem
 }
 
 // Collection keeps processing inputs separate from retained email messages.
 type Collection struct {
-	Items    []RawItem
-	Messages []NewsletterMessage
+	Recoveries []ProcessingProblem
+	Problems   []ProcessingProblem
+	Items      []RawItem
+	Messages   []NewsletterMessage
 }
 
 // RelevanceScore expresses how relevant an article is to the configured
