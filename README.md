@@ -234,6 +234,12 @@ blocking other ingestion work.
 
 ## Local development and checks
 
+Use `go run ./cmd/ziba evaluate` for isolated, rule-driven AI evaluation through
+both production provider adapters. Offline runs never call providers; live runs
+require explicit opt-in and budgets. Reports support replay, baseline comparison
+and human review. See the [evaluation guide](docs/ai-evaluation.md) for scenario
+coverage, disposable SQL checks, CI and how to assess the initial scoring weights.
+
 Use Go matching [go.mod](go.mod) and PostgreSQL. The Make targets for local
 commands require a `.env` file; the file is sourced by the recipes, while the
 binary itself reads process environment variables. Set `ZIBA_DATABASE_URL` to

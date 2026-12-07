@@ -50,6 +50,8 @@ func run(args []string) error {
 	case "version":
 		fmt.Println(version)
 		return nil
+	case "evaluate":
+		return evaluateCmd(ctx, args[1:])
 	case "migrate":
 		return migrateCmd(ctx)
 	case "collect":
@@ -102,6 +104,7 @@ usage:
 
 commands:
   version   print the build version
+  evaluate  run isolated AI evaluation, replay, review or baseline comparison
   migrate   apply pending database migrations
   collect   read every enabled source and store what is new
   process   run the AI pipeline over articles not yet analyzed

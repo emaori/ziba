@@ -63,6 +63,10 @@ type Options struct {
 	// stops after retrieving full text. That is the state without an API key,
 	// and it is a usable one: collecting and reading still work.
 	Analyzer pipeline.Analyzer
+
+	// HTTPClient permits controlled retrieval in evaluation runs. Nil uses the
+	// production timeout and per-host politeness policy.
+	HTTPClient *http.Client
 }
 
 // New wires a runner from configuration. It does not touch the network or the
@@ -71,6 +75,9 @@ func New(cfg config.Config, sources []domain.Source, interests config.Interests,
 	db *store.Store, log *slog.Logger, opts Options) *Runner {
 
 	client := collect.NewHTTPClient(httpTimeout, collect.PolitenessInterval)
+	if opts.HTTPClient != nil {
+		client = opts.HTTPClient
+	}
 	browserClient := &http.Client{Timeout: browserTimeout}
 	browserFeed := collect.NewBrowserFeed(browserClient, cfg.BrowserURL)
 
