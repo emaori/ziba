@@ -45,12 +45,10 @@ func digestCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
-	// Not "at or above the threshold": a source that declares its categories is
-	// always selected, whatever it scored.
-	fmt.Printf("24-hour digest ending %s: %d articles (threshold %d, not applied to sources that declare their categories)\n",
+	fmt.Printf("24-hour digest ending %s: %d articles (minimum relevance %d)\n",
 		date.Format(time.DateOnly), selected, s.runner.Threshold())
 	if selected == 0 {
-		fmt.Println("nothing cleared the threshold — lower it in Settings > Interests, or collect more")
+		fmt.Println("no eligible unread articles in this window — check minimum relevance in Settings > Interests, or collect more")
 	}
 	return nil
 }

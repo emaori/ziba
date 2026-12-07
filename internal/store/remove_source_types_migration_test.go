@@ -97,7 +97,7 @@ func TestRetiredSourceTypesMigration(t *testing.T) {
 	}
 	for id := int64(1); id <= 4; id++ {
 		article, err := legacy.Article(ctx, id)
-		if err != nil || article.SourceID != id || article.FullText != "original body" || article.Summary != "original summary" || article.Score != 88 {
+		if err != nil || article.SourceID != id || article.FullText != "original body" || article.Summary != "original summary" || article.Relevance != nil || article.ReadingValue != nil || article.Score != 0 {
 			t.Fatalf("article %d changed: %+v, err %v", id, article, err)
 		}
 	}

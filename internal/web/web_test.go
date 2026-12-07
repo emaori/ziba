@@ -1578,3 +1578,27 @@ func TestStatsIsInTheNav(t *testing.T) {
 		t.Error("the masthead does not link to the statistics page")
 	}
 }
+
+func TestArticleShowsZeroAndUnknownReadingValue(t *testing.T) {
+	relevance, zero := domain.RelevanceScore(80), domain.RelevanceScore(0)
+	for _, tt := range []struct {
+		name  string
+		value *domain.RelevanceScore
+		want  string
+	}{
+		{"zero is assessed", &zero, "Reading value: 0 / 100"},
+		{"unknown is explicit", nil, "Reading value: not assessed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			article := sampleArticle()
+			article.Relevance, article.ReadingValue, article.Score = &relevance, tt.value, 24
+			code, body := get(t, newTestServer(t, &fakeStore{article: article}), "/article/42")
+			if code != http.StatusOK || !strings.Contains(body, tt.want) {
+				t.Fatalf("assessment rendering: status %d, missing %q", code, tt.want)
+			}
+			if !strings.Contains(body, "70% reading value and 30% relevance") {
+				t.Error("weight explanation missing")
+			}
+		})
+	}
+}

@@ -101,7 +101,7 @@ func TestProvidersSendFullStoredArticle(t *testing.T) {
 	for _, name := range []string{"OpenAI", "Claude"} {
 		t.Run(name, func(t *testing.T) {
 			var sent string
-			content := `{"categories":["AI"],"entities":[],"tone":"analysis","content_quality":"complete","content_reason":"Full article.","score":80,"reason":"Relevant research."}`
+			content := `{"categories":["AI"],"entities":[],"tone":"analysis","content_quality":"complete","content_reason":"Full article.","relevance":80,"reading_value":80,"reason":"Relevant research."}`
 			reason := "stop"
 			if name == "Claude" {
 				reason = "end_turn"
@@ -110,7 +110,7 @@ func TestProvidersSendFullStoredArticle(t *testing.T) {
 				sent = requestArticleText(t, req)
 				return providerReply(name, content, reason), nil
 			})
-			if _, err := analyzer.Assess(context.Background(), a, nil); err != nil {
+			if _, err := analyzer.Assess(context.Background(), a); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(sent, a.FullText) {
@@ -179,7 +179,7 @@ func TestProviderInputSafetyLimit(t *testing.T) {
 				var sent string
 				content, _ := json.Marshal(map[string]any{
 					"categories": []string{"AI"}, "entities": []string{}, "tone": "analysis",
-					"score": 80, "reason": "Relevant.", "content_quality": tc.quality, "content_reason": "Model judgement.",
+					"relevance": 80, "reading_value": 80, "reason": "Relevant.", "content_quality": tc.quality, "content_reason": "Model judgement.",
 				})
 				reason := "stop"
 				if name == "Claude" {
@@ -189,7 +189,7 @@ func TestProviderInputSafetyLimit(t *testing.T) {
 					sent = requestArticleText(t, req)
 					return providerReply(name, string(content), reason), nil
 				})
-				as, err := analyzer.Assess(context.Background(), a, nil)
+				as, err := analyzer.Assess(context.Background(), a)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -221,5 +221,53 @@ func TestProviderInputSafetyLimit(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestProvidersDecodeIndependentAssessments(t *testing.T) {
+	for _, provider := range []string{"OpenAI", "Claude"} {
+		for _, quality := range []domain.ContentQuality{domain.ContentComplete, domain.ContentLimited, domain.ContentMismatched, domain.ContentUnavailable} {
+			t.Run(provider+"/"+string(quality), func(t *testing.T) {
+				content, _ := json.Marshal(map[string]any{"categories": []string{"AI", "AI", "Invented", ".NET"}, "entities": []string{}, "tone": "analysis", "content_quality": quality, "content_reason": "Body evidence", "relevance": 120, "reading_value": -10, "reason": "Separate judgments"})
+				stop := "stop"
+				if provider == "Claude" {
+					stop = "end_turn"
+				}
+				analyzer := providerForTest(t, provider, func(*http.Request) (*http.Response, error) {
+					return providerReply(provider, string(content), stop), nil
+				})
+				result, err := analyzer.Assess(t.Context(), domain.Article{FullText: "Article text."})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if result.Relevance != 100 || strings.Join(result.Categories, ",") != "AI,.NET" {
+					t.Fatalf("invalid assessment: %+v", result)
+				}
+				unknown := quality == domain.ContentMismatched || quality == domain.ContentUnavailable
+				if unknown && result.ReadingValue != nil {
+					t.Errorf("reading value inferred from untrustworthy text: %v", result.ReadingValue)
+				}
+				if !unknown && (result.ReadingValue == nil || *result.ReadingValue != 0) {
+					t.Errorf("zero reading value not preserved: %v", result.ReadingValue)
+				}
+			})
+		}
+	}
+}
+
+func TestProvidersRejectIncompleteAssessments(t *testing.T) {
+	for _, provider := range []string{"OpenAI", "Claude"} {
+		t.Run(provider, func(t *testing.T) {
+			stop := "length"
+			if provider == "Claude" {
+				stop = "max_tokens"
+			}
+			analyzer := providerForTest(t, provider, func(*http.Request) (*http.Response, error) {
+				return providerReply(provider, `{"categories":["AI"],"entities":[],"tone":"analysis","content_quality":"complete","content_reason":"Evidence","relevance":90,"reading_value":80,"reason":"Relevant"}`, stop), nil
+			})
+			if _, err := analyzer.Assess(t.Context(), domain.Article{FullText: "Article text."}); err == nil || !strings.Contains(err.Error(), stop) {
+				t.Fatalf("incomplete assessment accepted: %v", err)
+			}
+		})
 	}
 }

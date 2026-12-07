@@ -169,7 +169,7 @@ func TestArticlesAreClassified(t *testing.T) {
 	}
 
 	if unscored := h.scalar(t, `
-		SELECT count(*) FROM articles WHERE processed_at IS NOT NULL AND score IS NULL`); unscored != 0 {
+		SELECT count(*) FROM articles WHERE processed_at IS NOT NULL AND relevance IS NULL`); unscored != 0 {
 		t.Errorf("%s analyzed but left unscored", plural(unscored, "article"))
 	}
 
@@ -302,7 +302,7 @@ func TestSummariesExistAboveThreshold(t *testing.T) {
 
 	missing := h.scalar(t, `
 		SELECT count(*) FROM articles
-		WHERE processed_at IS NOT NULL AND score >= $1 AND summary = ''`, threshold)
+		WHERE processed_at IS NOT NULL AND relevance >= $1 AND cardinality(categories) > 0 AND btrim(full_text) <> '' AND content_quality <> 'unavailable' AND summary = ''`, threshold)
 	if missing != 0 {
 		t.Errorf("%s above the threshold has no summary", plural(missing, "article"))
 	}
@@ -311,7 +311,7 @@ func TestSummariesExistAboveThreshold(t *testing.T) {
 	// the threshold means we paid the capable model for something nobody reads.
 	wasted := h.scalar(t, `
 		SELECT count(*) FROM articles
-		WHERE processed_at IS NOT NULL AND score < $1 AND summary <> ''`, threshold)
+		WHERE processed_at IS NOT NULL AND relevance < $1 AND summary <> ''`, threshold)
 	if wasted != 0 {
 		t.Errorf("%s below the threshold was summarized anyway — that is money spent for nothing",
 			plural(wasted, "article"))
@@ -456,50 +456,6 @@ func TestRoundupFeedsAreExpanded(t *testing.T) {
 				SELECT count(*) FROM articles a JOIN raw_items r ON r.url = a.url
 				WHERE r.kind = 'roundup'`); stored != 0 {
 				t.Errorf("%d issue pages were stored as articles", stored)
-			}
-		})
-	}
-}
-
-// A source that declares its subject has it assigned, not inferred — and is
-// shown whatever it scored.
-func TestDeclaredSourcesAreCategorizedAndShown(t *testing.T) {
-	h := sharedHarness(t)
-
-	var declared []domain.Source
-	for _, src := range h.sources {
-		if src.Enabled && len(src.Categories) > 0 {
-			declared = append(declared, src)
-		}
-	}
-	if len(declared) == 0 {
-		t.Skip("no source declares its categories")
-	}
-
-	for _, src := range declared {
-		t.Run(src.Name, func(t *testing.T) {
-			total := h.scalar(t, `
-				SELECT count(*) FROM articles a JOIN sources s ON s.id = a.source_id
-				WHERE s.name = $1 AND a.processed_at IS NOT NULL`, src.Name)
-			if total == 0 {
-				t.Skip("nothing analyzed from this source yet")
-			}
-
-			// Every analyzed article carries exactly what the source declared.
-			wrong := h.scalar(t, `
-				SELECT count(*) FROM articles a JOIN sources s ON s.id = a.source_id
-				WHERE s.name = $1 AND a.processed_at IS NOT NULL
-				  AND NOT (a.categories @> s.categories)`, src.Name)
-			if wrong != 0 {
-				t.Errorf("%d of %d articles do not carry the declared categories", wrong, total)
-			}
-
-			// None can be uncategorised, which is what declaring is there to
-			// prevent — an article that never writes the word is still on topic.
-			if unfiled := h.scalar(t, `
-				SELECT count(*) FROM articles a JOIN sources s ON s.id = a.source_id
-				WHERE s.name = $1 AND a.categories = ARRAY['Uncategorized']`, src.Name); unfiled != 0 {
-				t.Errorf("%d articles were left uncategorised despite the declaration", unfiled)
 			}
 		})
 	}

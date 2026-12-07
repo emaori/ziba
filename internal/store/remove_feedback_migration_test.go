@@ -62,7 +62,7 @@ func TestScoreFeedbackRemovalMigration(t *testing.T) {
 				t.Fatalf("seed legacy state: %v", err)
 			}
 			for _, m := range migrations {
-				if m.version > oldVersion {
+				if m.version > oldVersion && m.version <= 18 {
 					if err := applyMigration(ctx, conn, m); err != nil {
 						t.Fatal(err)
 					}

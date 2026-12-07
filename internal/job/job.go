@@ -254,7 +254,11 @@ func (r *Runner) expandBatch(ctx context.Context, batch int, before time.Time) (
 
 // Hydrate turns collected items into articles by retrieving their full text.
 func (r *Runner) Hydrate(ctx context.Context, batch int) (processed, created int, err error) {
-	items, err := r.store.UnprocessedRawItems(ctx, batch)
+	return r.hydrateBatch(ctx, batch, time.Now())
+}
+
+func (r *Runner) hydrateBatch(ctx context.Context, batch int, before time.Time) (processed, created int, err error) {
+	items, err := r.store.UnprocessedRawItemsBefore(ctx, batch, before)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -286,11 +290,19 @@ func (r *Runner) Hydrate(ctx context.Context, batch int) (processed, created int
 			// The article is still usable with the feed excerpt, so this is a
 			// warning: the run continues and stores what it has.
 			r.log.Warn("full text unavailable", "url", item.URL, "error", err)
-			r.observeProblem(ctx, domain.ProcessingProblem{SourceID: item.SourceID, RawItemID: item.ID, Stage: "full_text", Reason: err.Error(), Fallback: "Store available source excerpt instead of full text", Materials: []domain.ReportMaterial{domain.ArticleMaterial(article)}}, false)
+			r.observeProblem(ctx, domain.ProcessingProblem{SourceID: item.SourceID, RawItemID: item.ID, Stage: "full_text", Reason: err.Error(), Fallback: "Retain available excerpt and retry retrieval on the next run", Materials: []domain.ReportMaterial{domain.ArticleMaterial(article)}}, false)
 		}
 
+		if ctx.Err() != nil {
+			return processed, created, ctx.Err()
+		}
 		fetchSucceeded := err == nil
-		isNew, err := r.store.SaveRetrievedArticle(ctx, item.ID, article)
+		var isNew bool
+		if fetchSucceeded {
+			isNew, err = r.store.SaveRetrievedArticle(ctx, item.ID, article)
+		} else {
+			isNew, err = r.store.SaveArticleRetrievalFailure(ctx, item.ID, article, err.Error(), maxRetries+1)
+		}
 		if err != nil {
 			return processed, created, err
 		}
@@ -327,12 +339,6 @@ func (r *Runner) analyzeBatch(ctx context.Context, batch int, before time.Time) 
 		return 0, 0, 0, nil
 	}
 
-	// Which sources state their own subject. Read once for the batch rather
-	// than per article: it is a handful of rows and does not change mid-run.
-	declared, err := r.store.DeclaredCategories(ctx)
-	if err != nil {
-		return 0, 0, 0, err
-	}
 	var (
 		mu         sync.Mutex
 		results    []domain.Article
@@ -344,7 +350,7 @@ func (r *Runner) analyzeBatch(ctx context.Context, batch int, before time.Time) 
 
 	for _, article := range articles {
 		group.Go(func() error {
-			result, err := r.pipeline.Analyze(groupCtx, article, declared[article.SourceID])
+			result, err := r.pipeline.Analyze(groupCtx, article)
 			if err != nil {
 				if ctx.Err() != nil {
 					return nil
@@ -381,7 +387,7 @@ func (r *Runner) analyzeBatch(ctx context.Context, batch int, before time.Time) 
 			return analyzed, aboveThreshold, failed, err
 		}
 		analyzed++
-		if article.Score >= r.threshold {
+		if article.Eligible(r.threshold) {
 			aboveThreshold++
 		}
 	}
@@ -433,7 +439,7 @@ func (r *Runner) Drain(ctx context.Context, batch int) error {
 	}
 
 	for {
-		processed, created, err := r.Hydrate(ctx, batch)
+		processed, created, err := r.hydrateBatch(ctx, batch, started)
 		if err != nil {
 			return fmt.Errorf("retrieve full text: %w", err)
 		}

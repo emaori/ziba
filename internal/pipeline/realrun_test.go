@@ -63,10 +63,6 @@ func TestRealRun(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read article %d: %v", id, err)
 	}
-	declared, err := db.DeclaredCategories(ctx)
-	if err != nil {
-		t.Fatalf("declared categories: %v", err)
-	}
 
 	meter := &meteringTransport{}
 	provider := &OpenAI{
@@ -97,7 +93,7 @@ func TestRealRun(t *testing.T) {
 
 	started := time.Now()
 	pipe := New(provider, interests.Threshold, realRunLogger())
-	analyzed, err := pipe.Analyze(ctx, article, declared[article.SourceID])
+	analyzed, err := pipe.Analyze(ctx, article)
 	if err != nil {
 		t.Fatalf("analyze: %v", err)
 	}
@@ -105,12 +101,17 @@ func TestRealRun(t *testing.T) {
 
 	fmt.Printf("── result ──────────────────────────────────────────────\n")
 	fmt.Printf("categories   %s\n", strings.Join(analyzed.Categories, ", "))
-	fmt.Printf("score        %d (threshold %d)\n", analyzed.Score, interests.Threshold)
+	fmt.Printf("relevance    %d (minimum %d)\n", *analyzed.Relevance, interests.Threshold)
+	if analyzed.ReadingValue != nil {
+		fmt.Printf("value        %d\npriority     %d\n", *analyzed.ReadingValue, analyzed.Score)
+	} else {
+		fmt.Println("value        unknown; no reading priority")
+	}
 	fmt.Printf("reason       %s\n", analyzed.ScoreReason)
 	fmt.Printf("tone         %s\n", analyzed.Tone)
 	fmt.Printf("entities     %s\n", strings.Join(analyzed.Entities, ", "))
 	if analyzed.Summary == "" {
-		fmt.Printf("\nsummary      none — it scored below the threshold, so it was never asked for\n\n")
+		fmt.Printf("\nsummary      none — eligibility, content availability or a provider failure prevented it\n\n")
 	} else {
 		fmt.Printf("\nsummary\n%s\n\n", wrap(analyzed.Summary, 72))
 	}

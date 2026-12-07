@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -68,99 +69,70 @@ func markTruncatedContent(a domain.Article, as Assessment) Assessment {
 // under everything it touches on is findable in five places and useful in none.
 const maxCategories = 3
 
-// scoreBands anchor the number to something describable.
-//
-// Without them a model invents a scale, and a small one invents a different
-// scale for every article. Naming the bands is the single change most likely to
-// make the scores comparable across a day's collection — and comparable is all
-// they need to be, since their only job is to order the page and clear a
-// threshold.
-const scoreBands = `  0      not relevant at all
-  5-10   mentioned in passing
-  15-30  a weak but real connection
-  35-60  an important theme, but not what the piece is about
-  65-100 what the piece is actually about`
-
-// workedExample is one filled-in answer.
-//
-// A single example is worth more than another paragraph of instruction,
-// especially to a smaller model: it settles the shape, the rounding and the
-// tone of the reason in one go. Rounding to fives is deliberate — a model
-// asked for 0 to 100 will produce 73 and 74 as though the difference meant
-// something, and nothing downstream can use that precision.
-const workedExample = `Round the score to a multiple of 5. Example answer:
-
-{"categories":["Software Architecture"],
- "entities":["PostgreSQL","Amazon RDS"],
- "tone":"analysis",
- "content_quality":"complete",
- "content_reason":"The body is coherent with the title and contains article prose.",
- "score":70,
- "reason":"A detailed account of a database migration, which is squarely system design."}`
-
-// assessSystemPrompt asks what an article is about and how much it is worth.
-//
-// declared changes the question rather than qualifying it. A source that states
-// its own subject is not being classified, it is being judged: the reader
-// decided the subject matters by subscribing, so what they need to know is
-// whether this particular piece is worth their time.
-func assessSystemPrompt(interests config.Interests, declared []string) string {
-	quality := `
-
-Also judge whether the retrieved body can support a summary:
-- complete: coherent article prose corresponding to the title;
-- limited: relevant but clearly partial or truncated content;
-- mismatched: non-empty content that does not correspond to the title, such as
-  an index, navigation page, login page, or collection of unrelated headlines;
-- unavailable: no meaningful article content.
-Do not call content complete merely because it is long. Explain this judgement
-in content_reason; this diagnostic is stored internally, not shown as summary.
-When content is limited, mismatched, or unavailable, base categories, entities,
-tone, score, and reason only on trustworthy title and metadata, not on unrelated
-or boilerplate body text.`
-	if len(declared) > 0 {
-		return fmt.Sprintf(`You rate articles for one specific reader.
-
-This article comes from a source the reader follows deliberately, on these
-subjects: %s. Do not question whether the subject is relevant — it is.
-
-Rate from 0 to 100 how interesting and worth reading this particular piece is:
-
-%s
-
-Reward depth, originality, and something the reader would not already know.
-Rate low a release note, a routine announcement, a rehash of common knowledge,
-or a thinly disguised advertisement — even though the subject is right.
-
-Answer only with the requested structure.%s`, strings.Join(declared, ", "), scoreBands, quality)
+// assessSystemPrompt uses one classification and scoring policy for every
+// source. Relevance decides eligibility; reading value decides most of the rank.
+func assessSystemPrompt(interests config.Interests) string {
+	exampleCategories := []string{}
+	if len(interests.Topics) > 0 {
+		exampleCategories = append(exampleCategories, interests.Topics[0].Topic)
 	}
-
-	return fmt.Sprintf(`You classify and rate articles for one specific reader.
-
-First identify what the article is about, factually and without judging its
-quality. Then rate how relevant it is to this reader.
+	encodedCategories, _ := json.Marshal(exampleCategories)
+	return fmt.Sprintf(`You classify and assess articles for one specific reader.
 
 The reader's interests, most important first:
 
 %s
 
-Choose at most %d of them, and only the ones the article is genuinely about. An
-article that fits none is correctly given none. Listing every interest a piece
-touches on is worse than listing one: it puts the article in front of the reader
-in several places without telling them what it is.
+First identify the actual subject. Choose at most %d configured interests that
+meaningfully match it. Use semantic relationships, including frameworks and
+concepts whose parent interest is not named literally. An article about
+FastEndpoints can match .NET without saying ".NET". A company or keyword
+mentioned in passing does not establish a match. An empty category list is
+correct when none fits. A source subscription never guarantees a match.
 
-Rate from 0 to 100, using these bands:
+Assess two independent dimensions as integers from 0 to 100:
 
-%s
+RELEVANCE: alignment with the configured topics, priorities, subtopics and notes.
+  0       no connection to any interest
+  1-29    incidental mention or keyword coincidence
+  30-59   a weak but real connection
+  60-79   a meaningful partial match, including a useful adjacent subject
+  80-100  a direct, substantial match to the reader's interests
+Do not increase relevance because a piece is well written or generally excellent.
 
-Reward depth and usefulness to these interests; do not reward an article merely
-for mentioning a keyword. An article outside every interest scores low even when
-it is excellent in general.
+READING VALUE: the benefit of reading this particular piece, assuming its
+subject interests the reader and using their stated preferences and experience.
+  0-29    little useful substance
+  30-59   some benefit, with limited supporting detail
+  60-79   worthwhile explanation, evidence, insight or practical utility
+  80-100  unusually useful substance for this reader and the piece's purpose
+Reward concrete findings, reasoning, examples, useful context and applicability.
+Do not reward length, polished prose or keyword repetition alone. Judge each
+format on its merits: a concise release note or an opinion piece can be valuable.
+Do not assume what the reader already knows unless their preferences say so.
 
-%s
+Also classify the retrieved body:
+- complete: coherent article prose corresponding to the title;
+- limited: relevant but partial or truncated content;
+- mismatched: unrelated text, an index, navigation or login page;
+- unavailable: no meaningful article content.
+Explain this separately in content_reason. Content availability is not editorial
+reading value. For mismatched or unavailable bodies, reading_value must be null;
+use only trustworthy title and metadata for categories and relevance. For a
+limited body, judge only the available trustworthy material and make that
+limitation clear. Never fabricate knowledge of an unseen article.
 
-Answer only with the requested structure.%s`,
-		interests.Describe(), maxCategories, scoreBands, workedExample, quality)
+Explain both assessments briefly in reason. The application calculates reading
+priority and applies eligibility rules; do not generate a blended score.
+
+Example answer:
+{"categories":%s,"entities":[],
+ "tone":"analysis","content_quality":"complete",
+ "content_reason":"The body supports a coherent explanation and concrete results.",
+ "relevance":60,"reading_value":90,
+ "reason":"A meaningful interest match with unusually useful supporting details."}
+
+Answer only with the requested structure.`, interests.Describe(), maxCategories, encodedCategories)
 }
 
 // summarySystemPrompt asks for the summary shown under a headline.

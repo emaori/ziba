@@ -138,8 +138,8 @@ type reportingAnalyzer struct {
 	quality                       domain.ContentQuality
 }
 
-func (a *reportingAnalyzer) Assess(context.Context, domain.Article, []string) (pipeline.Assessment, error) {
-	return pipeline.Assessment{Categories: []string{"AI"}, Entities: []string{}, Score: 90, ContentQuality: a.quality, ContentReason: "Detected content state"}, a.assessmentError
+func (a *reportingAnalyzer) Assess(context.Context, domain.Article) (pipeline.Assessment, error) {
+	return pipeline.Assessment{Categories: []string{"AI"}, Entities: []string{}, Relevance: 90, ReadingValue: reportingValue(), ContentQuality: a.quality, ContentReason: "Detected content state"}, a.assessmentError
 }
 func (a *reportingAnalyzer) Summarize(context.Context, domain.Article, pipeline.Assessment) (string, pipeline.Usage, error) {
 	return "A summary", pipeline.Usage{}, a.summaryError
@@ -260,3 +260,5 @@ func TestReportingPreservesFourAttemptRoundupLimit(t *testing.T) {
 		t.Fatalf("retry history: %+v", reports)
 	}
 }
+
+func reportingValue() *domain.RelevanceScore { value := domain.RelevanceScore(80); return &value }

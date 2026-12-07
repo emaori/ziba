@@ -39,7 +39,7 @@ func TestTalliesCountEveryOutcome(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 
-	source := seedSource(t, db, "feed", nil)
+	source := seedSource(t, db, "feed")
 	ids := seedRawItems(t, db, []domain.RawItem{
 		{SourceID: source, Kind: domain.ItemKindArticle, URL: "https://example.com/1", CollectedAt: now},
 		{SourceID: source, Kind: domain.ItemKindArticle, URL: "https://example.com/2", CollectedAt: now},
@@ -103,7 +103,7 @@ func TestTalliesSeparatePendingFromUnknown(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 
-	source := seedSource(t, db, "feed", nil)
+	source := seedSource(t, db, "feed")
 	ids := seedRawItems(t, db, []domain.RawItem{
 		{SourceID: source, Kind: domain.ItemKindArticle, URL: "https://example.com/waiting", CollectedAt: now},
 		{SourceID: source, Kind: domain.ItemKindArticle, URL: "https://example.com/old", CollectedAt: now},
@@ -142,8 +142,8 @@ func TestTalliesByDayAddUpToTheirSources(t *testing.T) {
 	today := time.Now()
 	yesterday := today.AddDate(0, 0, -1)
 
-	first := seedSource(t, db, "first", nil)
-	second := seedSource(t, db, "second", nil)
+	first := seedSource(t, db, "first")
+	second := seedSource(t, db, "second")
 
 	seedRawItems(t, db, []domain.RawItem{
 		{SourceID: first, Kind: domain.ItemKindArticle, URL: "https://example.com/a", CollectedAt: today},
@@ -203,7 +203,7 @@ func TestArticleStats(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 
-	source := seedSource(t, db, "feed", nil)
+	source := seedSource(t, db, "feed")
 	seedArticle(t, db, source, "https://example.com/shown", 80, []string{".NET"}, now)
 	seedArticle(t, db, source, "https://example.com/hidden", 80, []string{"Uncategorized"}, now)
 	seedArticle(t, db, source, "https://example.com/weak", 10, []string{".NET"}, now)
@@ -243,7 +243,7 @@ func TestArticleStats(t *testing.T) {
 func TestAnalysisFailuresAreDeferredThenBecomeTerminal(t *testing.T) {
 	db := testStore(t)
 	ctx := context.Background()
-	source := seedSource(t, db, "feed", nil)
+	source := seedSource(t, db, "feed")
 
 	id, _, err := db.SaveArticle(ctx, domain.Article{
 		SourceID: source, URL: "https://example.com/broken", Title: "Broken",
@@ -297,7 +297,7 @@ func TestAnalysisFailuresAreDeferredThenBecomeTerminal(t *testing.T) {
 func TestRoundupFailuresBecomeTerminal(t *testing.T) {
 	db := testStore(t)
 	ctx := context.Background()
-	source := seedSource(t, db, "feed", nil)
+	source := seedSource(t, db, "feed")
 	ids := seedRawItems(t, db, []domain.RawItem{{
 		SourceID: source, Kind: domain.ItemKindRoundup,
 		URL: "https://example.com/roundup", CollectedAt: time.Now(),
@@ -342,7 +342,7 @@ func TestDayNavigation(t *testing.T) {
 	day := func(d int) time.Time {
 		return time.Date(2026, 8, d, 12, 0, 0, 0, time.UTC)
 	}
-	source := seedSource(t, db, "feed", nil)
+	source := seedSource(t, db, "feed")
 	for _, d := range []int{1, 5, 9} {
 		seedArticle(t, db, source,
 			"https://example.com/"+time.Month(8).String()+"-"+day(d).Format("02"),

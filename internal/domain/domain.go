@@ -47,10 +47,6 @@ type Source struct {
 	// ordinary feed readers, and is valid only for RSS sources.
 	BrowserFetch bool
 
-	// Categories, when set, are assigned rather than inferred. Their articles
-	// bypass the relevance threshold and use the score only for ordering.
-	Categories []string
-
 	// Newsletter carries the database-owned settings only a mailbox needs,
 	// and is nil otherwise.
 	Newsletter *NewsletterOptions
@@ -259,9 +255,15 @@ type Article struct {
 	Summary              string
 	ContentQuality       ContentQuality
 	ContentQualityReason string
-	Score                RelevanceScore
-	ScoreReason          string
-	AnalyzedAt           time.Time
+
+	// Nil components mean that assessment evidence is unavailable, or that
+	// this article predates the current scoring policy.
+	Relevance    *RelevanceScore
+	ReadingValue *RelevanceScore
+	// Score is reading priority; ReadingValue distinguishes unknown from zero.
+	Score       RelevanceScore
+	ScoreReason string
+	AnalyzedAt  time.Time
 
 	// InputTokens and OutputTokens are what the analysis cost, summed over the
 	// assessment and the summary. Zero for an article analyzed offline, which

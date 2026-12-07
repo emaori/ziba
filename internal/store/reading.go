@@ -18,7 +18,7 @@ const articleColumns = `
 	COALESCE(a.published_at, a.collected_at), a.collected_at,
 	a.categories, a.entities, a.tone,
 	a.summary, a.content_quality, a.content_quality_reason,
-	COALESCE(a.score, 0), a.score_reason`
+	a.relevance, a.reading_value, COALESCE(a.score, 0), a.score_reason`
 
 func scanArticle(row pgx.CollectableRow) (domain.Article, error) {
 	var a domain.Article
@@ -26,7 +26,7 @@ func scanArticle(row pgx.CollectableRow) (domain.Article, error) {
 		&a.PublishedAt, &a.CollectedAt,
 		&a.Categories, &a.Entities, &a.Tone,
 		&a.Summary, &a.ContentQuality, &a.ContentQualityReason,
-		&a.Score, &a.ScoreReason)
+		&a.Relevance, &a.ReadingValue, &a.Score, &a.ScoreReason)
 	return a, err
 }
 
@@ -62,7 +62,7 @@ func (s *Store) GenerateDigest(ctx context.Context, date time.Time,
 
 	tag, err := tx.Exec(ctx, `
 		INSERT INTO digest_articles (digest_id, article_id, ordinal)
-		SELECT $1, a.id, row_number() OVER (ORDER BY a.score DESC, a.published_at DESC NULLS LAST)
+		SELECT $1, a.id, row_number() OVER (ORDER BY a.score DESC NULLS LAST, a.published_at DESC NULLS LAST, a.id DESC)
 		FROM articles a JOIN sources s ON s.id = a.source_id
 		WHERE a.processed_at IS NOT NULL
 		  AND a.archived_at IS NULL
@@ -71,10 +71,7 @@ func (s *Store) GenerateDigest(ctx context.Context, date time.Time,
 		  -- that interval, which fails when the digest is generated at runtime.
 		  AND a.collected_at > $3::timestamptz - interval '24 hours'
 		  AND a.collected_at <= $3::timestamptz
-		  -- A source that declares its categories was subscribed to on purpose,
-		  -- so the threshold does not apply to it: its score orders the day
-		  -- rather than deciding whether it belongs in it.
-		  AND (a.score >= $2 OR cardinality(s.categories) > 0)
+		  AND a.relevance >= $2
 		  -- An article matching none of the reader's interests is not shown
 		  -- anywhere, so it does not belong in the latest selection either.
 		  AND a.categories && $4::text[]`,
@@ -146,7 +143,7 @@ func (s *Store) Article(ctx context.Context, id int64) (domain.Article, error) {
 		&a.PublishedAt, &a.CollectedAt,
 		&a.Categories, &a.Entities, &a.Tone,
 		&a.Summary, &a.ContentQuality, &a.ContentQualityReason,
-		&a.Score, &a.ScoreReason, &a.FullText)
+		&a.Relevance, &a.ReadingValue, &a.Score, &a.ScoreReason, &a.FullText)
 	if err != nil {
 		return domain.Article{}, err
 	}
@@ -197,10 +194,10 @@ func (s *Store) SetArchived(ctx context.Context, id int64, archived bool) error 
 }
 
 // ArticlesByInterest returns the unread articles filed under one interest, best
-// first. Only those above the threshold: the tabs are a reading list, not the
-// archive.
+// first. Eligibility uses relevance; priority determines position, even when
+// reading value is low or still unknown.
 //
-// The order is by relevance, matching the home page. Sorting by date instead
+// The order is by reading priority, matching the home page. Sorting by date instead
 // buried the strongest article of the week under anything published since, so
 // the two views now agree on what "first" means; the date view is /day.
 func (s *Store) ArticlesByInterest(ctx context.Context, interest string,
@@ -212,10 +209,8 @@ func (s *Store) ArticlesByInterest(ctx context.Context, interest string,
 		WHERE $1 = ANY (a.categories)
 		  AND a.processed_at IS NOT NULL
 		  AND a.archived_at IS NULL
-		  -- As in the latest selection: a declared source is always shown, and
-		  -- its score only orders it.
-		  AND (a.score >= $2 OR cardinality(s.categories) > 0)
-		ORDER BY a.score DESC, a.published_at DESC NULLS LAST, a.id DESC
+		  AND a.relevance >= $2
+		ORDER BY a.score DESC NULLS LAST, a.published_at DESC NULLS LAST, a.id DESC
 		LIMIT $3 OFFSET $4`, interest, int16(threshold), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("query interest %q: %w", interest, err)
@@ -303,7 +298,7 @@ func collectArchivable(rows pgx.Rows, what string) ([]domain.Article, error) {
 		err := row.Scan(&a.ID, &a.SourceID, &a.SourceName, &a.URL, &a.Title, &a.Author,
 			&a.PublishedAt, &a.CollectedAt, &a.Categories, &a.Entities, &a.Tone,
 			&a.Summary, &a.ContentQuality, &a.ContentQualityReason,
-			&a.Score, &a.ScoreReason, &archived)
+			&a.Relevance, &a.ReadingValue, &a.Score, &a.ScoreReason, &archived)
 		if archived != nil {
 			a.ArchivedAt = *archived
 		}

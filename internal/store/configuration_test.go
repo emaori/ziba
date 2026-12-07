@@ -24,7 +24,7 @@ func TestStringSliceStoresOmittedValuesAsEmptyArray(t *testing.T) {
 func TestConfigurationPreservesExistingSourceData(t *testing.T) {
 	db := testStore(t)
 	ctx := context.Background()
-	sourceID := seedSource(t, db, "existing", nil)
+	sourceID := seedSource(t, db, "existing")
 	articleID := seedArticle(t, db, sourceID, "https://example.com/article", 80, []string{"AI"}, now())
 
 	interests := config.Interests{Threshold: 65, Topics: []config.Interest{{Topic: "AI", Priority: 1, Note: "Practical work"}}}
@@ -90,11 +90,10 @@ func TestBrowserFetchRoundTripsForRSSSource(t *testing.T) {
 }
 
 func TestBrowserFetchIsRSSOnly(t *testing.T) {
-	interests := config.Interests{Threshold: 60, Topics: []config.Interest{{Topic: "AI", Priority: 1}}}
 	src, err := ValidateSourceInput(SourceInput{
 		Name: "Mail", Type: "newsletter", URL: "imaps://mail.example",
 		Enabled: true, BrowserFetch: true, Username: "reader", Password: "secret",
-	}, interests, nil)
+	}, nil)
 	if err != nil {
 		t.Fatalf("ValidateSourceInput: %v", err)
 	}
@@ -108,7 +107,7 @@ func TestSourceInputRejectsUnsupportedTypes(t *testing.T) {
 		t.Run(typ, func(t *testing.T) {
 			_, err := ValidateSourceInput(SourceInput{
 				Name: "Unsupported", Type: typ, URL: "https://example.com/source",
-			}, config.Interests{}, nil)
+			}, nil)
 			if err == nil || err.Error() != "type must be RSS or newsletter" {
 				t.Fatalf("ValidateSourceInput type %q: got %v, want type validation error", typ, err)
 			}

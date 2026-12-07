@@ -83,7 +83,7 @@ func articleWithSource(a domain.Article, sourceID int64) domain.Article {
 
 func TestNewsletterExtractionRollsBackAndRetries(t *testing.T) {
 	db := testStore(t)
-	source := seedSource(t, db, "mail", nil)
+	source := seedSource(t, db, "mail")
 	now := time.Now()
 	item := domain.RawItem{SourceID: source, URL: "https://example.com/one", CollectedAt: now}
 	// Fail the association after its input was inserted. Nothing,
@@ -138,7 +138,7 @@ func TestNewsletterExtractionRollsBackAndRetries(t *testing.T) {
 
 func TestArticleOriginFailureRollsBackArticleAndCompletion(t *testing.T) {
 	db := testStore(t)
-	source := seedSource(t, db, "feed", nil)
+	source := seedSource(t, db, "feed")
 	now := time.Now()
 	ids := seedRawItems(t, db, []domain.RawItem{{SourceID: source, URL: "https://example.com/article", CollectedAt: now}})
 	if _, err := db.pool.Exec(t.Context(), `CREATE FUNCTION reject_origin() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -166,7 +166,7 @@ func TestArticleOriginFailureRollsBackArticleAndCompletion(t *testing.T) {
 
 func TestNewsletterMessageOnlyStatistics(t *testing.T) {
 	db := testStore(t)
-	source := seedSource(t, db, "notices", nil)
+	source := seedSource(t, db, "notices")
 	if _, err := db.SaveNewsletterMessage(t.Context(), domain.NewsletterMessage{SourceID: source, Key: "id:notice", CollectedAt: time.Now(), Text: "Short notice"}); err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestNewsletterProvenanceMigrationPreservesContent(t *testing.T) {
 	}
 	assertCount(t, legacy, `SELECT count(*) FROM newsletter_messages WHERE title='Weekly Digest 42' AND text='Preserved email body' AND extracted_at IS NULL`, 1)
 	assertCount(t, legacy, `SELECT count(*) FROM raw_items WHERE kind='article' AND text='Preserved essay'`, 1)
-	assertCount(t, legacy, `SELECT count(*) FROM articles a JOIN digest_articles d ON d.article_id=a.id WHERE a.full_text='Preserved essay' AND a.score=80 AND a.summary='Summary'`, 1)
+	assertCount(t, legacy, `SELECT count(*) FROM articles a JOIN digest_articles d ON d.article_id=a.id WHERE a.full_text='Preserved essay' AND a.score IS NULL AND a.summary='Summary'`, 1)
 	assertCount(t, legacy, `SELECT count(*) FROM article_origins`, 0)
 	assertCount(t, legacy, `SELECT count(*) FROM newsletter_message_items`, 0)
 	if _, err := pool.Exec(ctx, `INSERT INTO raw_items(source_id,url,kind) VALUES (1,'imap://invalid','provenance')`); err == nil {
@@ -244,7 +244,7 @@ func TestNewsletterProvenanceMigrationPreservesContent(t *testing.T) {
 
 func TestConcurrentNewsletterExtractionIsIdempotent(t *testing.T) {
 	db := testStore(t)
-	source := seedSource(t, db, "concurrent-mail", nil)
+	source := seedSource(t, db, "concurrent-mail")
 	now := time.Now()
 	message := domain.NewsletterMessage{SourceID: source, Key: "id:concurrent", CollectedAt: now, Text: "Retained email", Items: []domain.RawItem{{SourceID: source, URL: "https://example.com/shared", CollectedAt: now}}}
 	type result struct {
@@ -268,4 +268,35 @@ func TestConcurrentNewsletterExtractionIsIdempotent(t *testing.T) {
 	}
 	assertCount(t, db, `SELECT count(*) FROM newsletter_message_items`, 1)
 	assertCount(t, db, `SELECT count(*) FROM newsletter_messages WHERE extracted_at IS NOT NULL`, 1)
+}
+
+func TestRetrievalRetryDoesNotOverwriteExistingDuplicate(t *testing.T) {
+	db := testStore(t)
+	ctx := t.Context()
+	source := seedSource(t, db, "feed")
+	original := domain.Article{SourceID: source, URL: "https://example.com/shared", Title: "Original", FullText: "Existing complete article", CollectedAt: time.Now()}
+	id, _, err := db.SaveArticle(ctx, original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.SaveRawItems(ctx, []domain.RawItem{{SourceID: source, URL: original.URL, Text: "Fallback", CollectedAt: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := db.UnprocessedRawItems(ctx, 10)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("queue = %v, %v", pending, err)
+	}
+	fallback := original
+	fallback.FullText = "Bad fallback"
+	if created, err := db.SaveArticleRetrievalFailure(ctx, pending[0].ID, fallback, "temporary failure", 4); err != nil || created {
+		t.Fatalf("duplicate fallback: created %v, %v", created, err)
+	}
+	fallback.FullText = "Different retry text"
+	if created, err := db.SaveRetrievedArticle(ctx, pending[0].ID, fallback); err != nil || created {
+		t.Fatalf("duplicate recovery: created %v, %v", created, err)
+	}
+	got, err := db.Article(ctx, id)
+	if err != nil || got.FullText != original.FullText || got.Title != original.Title {
+		t.Fatalf("duplicate overwritten: %+v, %v", got, err)
+	}
 }
