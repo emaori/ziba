@@ -54,20 +54,11 @@ func NewClaude(opts ClaudeOptions) (*Claude, error) {
 	}, nil
 }
 
-// assessmentSchema constrains categories to configured interests. When a source
-// declares its categories, the field is omitted and those values are assigned
-// after decoding.
-func assessmentSchema(interests config.Interests, declared []string) map[string]any {
+// assessmentSchema gives both providers the same article-level contract.
+func assessmentSchema(interests config.Interests) map[string]any {
 	names := make([]string, 0, len(interests.Topics))
 	for _, topic := range interests.Topics {
 		names = append(names, topic.Topic)
-	}
-
-	scoreDescription := "How relevant this article is to the reader's interests."
-	reasonDescription := "One sentence explaining the score, naming the interest it matches or misses."
-	if len(declared) > 0 {
-		scoreDescription = "How interesting and worth reading this article is."
-		reasonDescription = "One sentence explaining the score, naming what makes the piece worth reading or not."
 	}
 
 	schema := map[string]any{
@@ -104,69 +95,42 @@ func assessmentSchema(interests config.Interests, declared []string) map[string]
 				"type":        "string",
 				"description": "One internal sentence explaining the content-quality judgement.",
 			},
-			"score": map[string]any{
+			"relevance": map[string]any{
 				"type":        "integer",
 				"minimum":     0,
 				"maximum":     100,
-				"description": scoreDescription,
+				"description": "Alignment with the reader's configured interests, from 0 to 100.",
+			},
+			"reading_value": map[string]any{
+				"type":        []string{"integer", "null"},
+				"minimum":     0,
+				"maximum":     100,
+				"description": "Reading benefit from 0 to 100, independent of subject fit; null when article evidence is unavailable or mismatched.",
 			},
 			"reason": map[string]any{
 				"type":        "string",
-				"description": reasonDescription,
+				"description": "Briefly explain both relevance and reading value, including any evidence limitation.",
 			},
 		},
-		"required":             []string{"categories", "entities", "tone", "content_quality", "content_reason", "score", "reason"},
+		"required":             []string{"categories", "entities", "tone", "content_quality", "content_reason", "relevance", "reading_value", "reason"},
 		"additionalProperties": false,
 	}
 
-	if len(declared) > 0 {
-		properties := schema["properties"].(map[string]any)
-		delete(properties, "categories")
-		schema["required"] = []string{"entities", "tone", "content_quality", "content_reason", "score", "reason"}
-	}
 	return schema
 }
 
 // Assess implements Assessor: one call that identifies the article and rates
 // it. Sending the article text once instead of twice is where most of the
 // running cost of Ziba was saved.
-func (c *Claude) Assess(ctx context.Context, a domain.Article, declared []string) (Assessment, error) {
-	system := assessSystemPrompt(c.interests, declared)
-
-	var result struct {
-		Categories     []string              `json:"categories"`
-		Entities       []string              `json:"entities"`
-		Tone           string                `json:"tone"`
-		ContentQuality domain.ContentQuality `json:"content_quality"`
-		ContentReason  string                `json:"content_reason"`
-		Score          int                   `json:"score"`
-		Reason         string                `json:"reason"`
-	}
+func (c *Claude) Assess(ctx context.Context, a domain.Article) (Assessment, error) {
+	system := assessSystemPrompt(c.interests)
+	var result assessmentResponse
 	used, err := c.ask(ctx, c.fastModel, 1024, system, articlePrompt(a),
-		assessmentSchema(c.interests, declared), &result)
+		assessmentSchema(c.interests), &result)
 	if err != nil {
 		return Assessment{}, err
 	}
-
-	// The source said what this is about, so that is what it is about.
-	if len(declared) > 0 {
-		result.Categories = declared
-	}
-
-	// The schema constrains this, but the database has a check constraint and a
-	// rejected insert is a worse failure than a clamped score.
-	score := min(max(result.Score, 0), 100)
-
-	return markTruncatedContent(a, Assessment{
-		Categories:     result.Categories,
-		Entities:       result.Entities,
-		Tone:           result.Tone,
-		ContentQuality: result.ContentQuality,
-		ContentReason:  result.ContentReason,
-		Score:          domain.RelevanceScore(score),
-		Reason:         result.Reason,
-		Usage:          used,
-	}), nil
+	return result.assessment(a, c.interests, used)
 }
 
 // Summarize implements Summarizer. This is the only stage that runs on the
@@ -224,6 +188,9 @@ func (c *Claude) ask(ctx context.Context, model string, maxTokens int64,
 		return Usage{}, fmt.Errorf("call %s: %w", model, err)
 	}
 	used := usageOfMessage(message)
+	if message.StopReason != anthropic.StopReasonEndTurn {
+		return used, fmt.Errorf("call %s: incomplete assessment (%s)", model, message.StopReason)
+	}
 
 	text := textOf(message)
 	if text == "" {

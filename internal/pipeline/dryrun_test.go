@@ -58,12 +58,12 @@ func TestDryRun(t *testing.T) {
 	}
 	interests := stored.Interests
 
-	article, declared := pickArticle(t, ctx, db)
+	article := pickArticle(t, ctx, db)
 
 	// The provider, built exactly as main builds it, but with a transport that
 	// answers from here. Constructed field by field rather than through
 	// NewOpenAI only because the client has to be replaced.
-	capture := &capturingTransport{}
+	capture := &capturingTransport{category: interests.Topics[0].Topic, relevance: max(75, interests.Threshold)}
 	provider := &OpenAI{
 		client: openai.NewClient(
 			option.WithAPIKey(cfg.OpenAIAPIKey),
@@ -81,17 +81,12 @@ func TestDryRun(t *testing.T) {
 	fmt.Printf("  full text     %d characters; assessment receives %d (safety cap %d)\n",
 		len([]rune(article.FullText)), min(len([]rune(article.FullText)), maxArticleRunes), maxArticleRunes)
 	fmt.Println("  summary       same text; mismatched/unavailable bodies are excluded")
-	if len(declared) > 0 {
-		fmt.Printf("  declared      %s — the categories are given, not asked for\n",
-			strings.Join(declared, ", "))
-	} else {
-		fmt.Printf("  declared      none — the model is asked to classify\n")
-	}
+
 	fmt.Printf("  threshold     %d (below it, no second call is made at all)\n\n", interests.Threshold)
 
 	// The whole stage, so the decision to summarize is the real one.
 	pipe := New(provider, interests.Threshold, discardLogger())
-	if _, err := pipe.Analyze(ctx, article, declared); err != nil {
+	if _, err := pipe.Analyze(ctx, article); err != nil {
 		t.Fatalf("analyze: %v", err)
 	}
 
@@ -117,9 +112,8 @@ func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
-// pickArticle returns the article to preview and its source's declared
-// categories, so the preview shows whichever of the two prompts applies.
-func pickArticle(t *testing.T, ctx context.Context, db *store.Store) (domain.Article, []string) {
+// pickArticle returns the article to preview through the shared policy.
+func pickArticle(t *testing.T, ctx context.Context, db *store.Store) domain.Article {
 	t.Helper()
 
 	id, err := strconv.ParseInt(os.Getenv("ZIBA_ARTICLE_ID"), 10, 64)
@@ -136,11 +130,7 @@ func pickArticle(t *testing.T, ctx context.Context, db *store.Store) (domain.Art
 		t.Fatalf("article %d has no text; the summary call would refuse it", id)
 	}
 
-	declared, err := db.DeclaredCategories(ctx)
-	if err != nil {
-		t.Fatalf("declared categories: %v", err)
-	}
-	return article, declared[article.SourceID]
+	return article
 }
 
 func newestArticle(ctx context.Context, db *store.Store) (int64, error) {
@@ -152,8 +142,10 @@ func newestArticle(ctx context.Context, db *store.Store) (int64, error) {
 
 // capturingTransport records each request and answers it locally.
 type capturingTransport struct {
-	requests []captured
-	bytes    int
+	category  string
+	relevance int
+	requests  []captured
+	bytes     int
 }
 
 type captured struct {
@@ -205,18 +197,22 @@ func (c *capturingTransport) RoundTrip(req *http.Request) (*http.Response, error
 	return &http.Response{
 		StatusCode: http.StatusOK,
 		Header:     http.Header{"Content-Type": {"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(cannedReply(label))),
+		Body:       io.NopCloser(strings.NewReader(cannedReply(label, c.category, c.relevance))),
 		Request:    req,
 	}, nil
 }
 
 // cannedReply is a plausible answer of the right shape, so the stage carries on
 // to the second call. The values are invented and are not a prediction.
-func cannedReply(label string) string {
+func cannedReply(label, category string, relevance int) string {
 	content := "A stand-in summary, so the run continues past this call."
 	if strings.HasPrefix(label, "assessment") {
-		content = `{"categories":["Software Architecture"],"entities":["Shopify","Redis","MySQL"],` +
-			`"tone":"analysis","score":75,"reason":"A stand-in assessment."}`
+		encoded, _ := json.Marshal(map[string]any{
+			"categories": []string{category}, "entities": []string{}, "tone": "analysis",
+			"content_quality": "complete", "content_reason": "A stand-in content judgment.",
+			"relevance": relevance, "reading_value": 80, "reason": "A stand-in assessment.",
+		})
+		content = string(encoded)
 	}
 	reply := map[string]any{
 		"id":     "chatcmpl-dryrun",

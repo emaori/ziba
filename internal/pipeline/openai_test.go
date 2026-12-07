@@ -75,7 +75,7 @@ func TestTemperatureIsOmittedForReasoningModels(t *testing.T) {
 // Strict mode refuses several keywords the shared schema uses. They have to be
 // dropped for this provider, and the ones that matter have to survive.
 func TestForStrictMode(t *testing.T) {
-	schema := forStrictMode(assessmentSchema(schemaInterests(), nil))
+	schema := forStrictMode(assessmentSchema(schemaInterests()))
 	properties := schema["properties"].(map[string]any)
 
 	categories := properties["categories"].(map[string]any)
@@ -84,7 +84,7 @@ func TestForStrictMode(t *testing.T) {
 			t.Errorf("categories still carries %q, which strict mode refuses", refused)
 		}
 	}
-	score := properties["score"].(map[string]any)
+	score := properties["relevance"].(map[string]any)
 	for _, refused := range unsupportedByStrict {
 		if _, present := score[refused]; present {
 			t.Errorf("score still carries %q, which strict mode refuses", refused)
@@ -105,36 +105,20 @@ func TestForStrictMode(t *testing.T) {
 	}
 
 	// And the original is untouched, since Anthropic honours those keywords.
-	original := assessmentSchema(schemaInterests(), nil)["properties"].(map[string]any)
-	if _, present := original["score"].(map[string]any)["maximum"]; !present {
+	original := assessmentSchema(schemaInterests())["properties"].(map[string]any)
+	if _, present := original["relevance"].(map[string]any)["maximum"]; !present {
 		t.Error("stripping mutated the shared schema instead of copying it")
 	}
 }
 
 // Both providers must answer the same question, or comparing them measures the
 // prompts rather than the models.
-func TestBothProvidersShareTheirPrompts(t *testing.T) {
-	interests := schemaInterests()
-
-	inferred := assessSystemPrompt(interests, nil)
-	declared := assessSystemPrompt(interests, []string{".NET"})
-
-	if !strings.Contains(inferred, "what the piece is actually about") {
-		t.Error("the score bands are missing from the inferred prompt")
-	}
-	if !strings.Contains(declared, "what the piece is actually about") {
-		t.Error("the score bands are missing from the declared prompt")
-	}
-	if !strings.Contains(inferred, "multiple of 5") {
-		t.Error("the rounding instruction is missing")
-	}
-	if !strings.Contains(inferred, `"score":70`) {
-		t.Error("the worked example is missing")
-	}
-	// The declared prompt asks a different question and must not offer the
-	// reader's interests as something to judge against.
-	if strings.Contains(declared, "Do not question whether the subject is relevant") == false {
-		t.Error("the declared prompt no longer says the subject is settled")
+func TestAssessmentPromptExplainsIndependentScores(t *testing.T) {
+	prompt := assessSystemPrompt(schemaInterests())
+	for _, instruction := range []string{"RELEVANCE", "READING VALUE", "reading_value must be null", "FastEndpoints", "never guarantees a match", "do not generate a blended score"} {
+		if !strings.Contains(prompt, instruction) {
+			t.Errorf("missing instruction: %s", instruction)
+		}
 	}
 }
 
@@ -182,13 +166,13 @@ func TestReasoningEffortGoesOnlyToModelsThatReason(t *testing.T) {
 func TestTheCategoryLimitSurvivesStrictMode(t *testing.T) {
 	interests := schemaInterests()
 
-	prompt := assessSystemPrompt(interests, nil)
+	prompt := assessSystemPrompt(interests)
 	if !strings.Contains(prompt, fmt.Sprintf("at most %d", maxCategories)) {
 		t.Errorf("the assessment prompt never states the limit of %d categories", maxCategories)
 	}
 
 	// And in the one place a description survives stripping.
-	stripped := forStrictMode(assessmentSchema(interests, nil))
+	stripped := forStrictMode(assessmentSchema(interests))
 	categories := stripped["properties"].(map[string]any)["categories"].(map[string]any)
 	if _, present := categories["maxItems"]; present {
 		t.Fatal("maxItems survived; strict mode would refuse the call")
@@ -199,14 +183,9 @@ func TestTheCategoryLimitSurvivesStrictMode(t *testing.T) {
 	}
 
 	// Anthropic still gets the enforceable version.
-	full := assessmentSchema(interests, nil)["properties"].(map[string]any)["categories"].(map[string]any)
+	full := assessmentSchema(interests)["properties"].(map[string]any)["categories"].(map[string]any)
 	if full["maxItems"] != maxCategories {
 		t.Errorf("maxItems = %v, want %d", full["maxItems"], maxCategories)
 	}
 
-	// A declared source is not asked the question at all, so the limit is
-	// meaningless there and must not be claimed.
-	if strings.Contains(assessSystemPrompt(interests, []string{".NET"}), "at most") {
-		t.Error("the declared prompt talks about choosing categories it never asks for")
-	}
 }

@@ -269,7 +269,7 @@ type ArticleStats struct {
 	Hidden     int // matches none, so never appears
 	NoText     int // the page could not be read: paywalled, or it refused us
 	Archived   int // marked read
-	AboveScore int // would clear the threshold on its own
+	AboveScore int // meets the minimum relevance
 }
 
 // Backlog describes one processing queue. Pending excludes terminal failures.
@@ -338,7 +338,7 @@ func (s *Store) Articles(ctx context.Context, interests []string, threshold int)
 		       count(*) FILTER (WHERE processed_at IS NOT NULL AND NOT (categories && $1::text[])),
 		       count(*) FILTER (WHERE full_text = ''),
 		       count(*) FILTER (WHERE archived_at IS NOT NULL),
-		       count(*) FILTER (WHERE score >= $2)
+		       count(*) FILTER (WHERE relevance >= $2)
 		FROM articles`, interests, threshold).
 		Scan(&a.Total, &a.Analyzed, &a.Shown, &a.Hidden, &a.NoText, &a.Archived, &a.AboveScore)
 	if err != nil {

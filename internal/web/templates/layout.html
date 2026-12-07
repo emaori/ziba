@@ -72,8 +72,6 @@
 <p class="help">Use an HTTP address for RSS or an IMAP/IMAPS server address for newsletters. Do not put credentials in the address.</p>
 <fieldset class="status-fieldset"><legend>Collection status</legend><label class="check"><input type="checkbox" name="enabled" {{if .Source.Enabled}}checked{{end}}> Enable collection from this source</label>
 <p class="help">Turn this off to stop future collection. Previously collected articles are kept.</p></fieldset>
-<label>Declared interests <input name="categories" value="{{join .Source.Categories ", "}}" placeholder="Computer Science, .NET"></label>
-<p class="help">Optional comma-separated interest names. Use this when the source always covers those subjects.</p>
 <div data-fields="rss" {{if eq .Source.Type "newsletter"}}hidden{{end}}><label>Collect history <input name="collect_from" value="{{.Source.CollectFrom}}" placeholder="7d"></label>
 <p class="help">How far back to read on first contact: for example 7d, 48h, a date, or all.</p>
 <label class="check"><input type="checkbox" name="roundup" {{if .Source.Roundup}}checked{{end}}> RSS entries are link roundups</label>
@@ -102,7 +100,7 @@
     {{range .Categories}}<span class="tag">{{.}}</span>{{end}}
     <span class="source">{{.SourceName}}</span>
     <span class="date">{{shortDate .PublishedAt}}</span>
-    {{if .Score}}<span class="score" title="{{.ScoreReason}}">{{.Score}}</span>{{end}}
+    {{if .ReadingValue}}<span class="score" title="Reading priority: {{.Score}} — {{.ScoreReason}}">{{.Score}}</span>{{else if .Relevance}}<span class="score" title="Reading value could not be assessed">Unassessed</span>{{end}}
   </p>
 
   <h2><a href="/article/{{.ID}}">{{.Title}}</a></h2>

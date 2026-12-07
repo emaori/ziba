@@ -12,37 +12,51 @@ magazine.
 Sources and interests are configured through the setup wizard and Settings,
 and stored in PostgreSQL. An article is collected from
 its source and appears in the last-24-hours digest only if it matches an interest and
-scores at or above a configured threshold. A source with declared interests
-bypasses that threshold: its score orders articles rather than excluding them.
-Eligible articles are then summarized when usable text is available.
+meets the configured minimum relevance. Every source follows the same policy;
+source-specific interests are no longer configured. Eligible articles are
+summarized when usable text is available and ordered by reading priority:
+**70% reading value + 30% relevance**, rounded to the nearest integer (halves up).
 
 The supported source types are:
 
 - RSS feeds
 - Email newsletters
 
-In the web interface, articles are grouped by interest and ordered by score.
+In the web interface, articles are grouped by interest and ordered by reading priority.
 
 Scoring and summarization use models chosen by the operator: a fast one to
 analyze and score each article, and a more capable one to write the summary.
 Models from OpenAI and Anthropic are supported.
 
 Each article goes through two stages. **Assessment** says what the article is
-about and rates it against the interests, in a single call on the fast model.
-**Summarization** writes a summary aimed at those interests on the capable
-model, subject to the threshold, declared-source and content-quality rules above.
+about and independently estimates relevance and reading value, in one fast-model
+call. Relevance measures topic fit; reading value measures the benefit of reading
+the piece. Low reading value can lower an eligible article without excluding it.
+**Summarization** writes a summary aimed at those interests on the capable model,
+subject to the minimum relevance and content-quality rules above.
 
 Both stages receive up to 64,000 Unicode characters of stored article text.
 Longer inputs are marked limited, and the reader shows an explicit AI text-limit
 notice with the stored and permitted character counts. The stored text is kept
 intact. Provider context limits still apply; incomplete model replies are not
-saved as summaries. Existing analyses are not regenerated automatically.
+saved as assessments or summaries. Reading value remains unknown for missing or
+mismatched article text; those articles have no numeric priority and sort last.
+
+Migration 0022 retains existing articles, bodies, summaries, read state and digest
+membership. Their old mixed-meaning scores become unknown components/priority;
+existing articles are not automatically re-assessed or charged for a bulk run.
 
 Articles below the threshold keep their score and stay browsable in the archive.
-For sources without declared interests, they are not summarized or promoted.
+They are not summarized or promoted until they meet the minimum relevance.
 The archive and day view include read and below-threshold articles that match a
 configured interest. Articles matching no current interest remain stored and
 are excluded from those lists.
+
+Failed full-text requests retain the available excerpt and article origin while
+remaining queued for a later run. Retrieval is attempted once per run and stops
+after the initial attempt and three retries. Recovery refreshes the original
+fallback article and clears an assessment based on changed text, so the complete
+body can be assessed normally. No article is deleted by this recovery.
 
 An offline analyzer is also available. It only matches against the configured
 interest vocabulary, so it is crude — it exists for
@@ -145,8 +159,8 @@ password and no session. Whoever can reach the port can read articles and change
 Settings, including sources, interests, collection timing and integrations.
 
 **AI analysis incurs provider charges.** Assessment uses the fast model;
-eligible summaries use the capable model. The threshold limits summarization
-for sources without declared interests. Model choice and OpenAI reasoning
+eligible summaries use the capable model. Minimum relevance limits summarization
+for every source. Model choice and OpenAI reasoning
 effort also affect usage. Statistics reports stored input/output token counts,
 including breakdowns by interest and analysis day; it does not calculate a
 currency bill or include every unsuccessful provider attempt.

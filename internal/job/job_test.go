@@ -252,52 +252,21 @@ func TestHydrateRecordsWhatBecameOfEachItem(t *testing.T) {
 	}
 }
 
-// A source that declares its subject has it assigned rather than inferred, and
-// the assignment has to survive the whole analysis stage.
-func TestAnalyzeAssignsDeclaredCategories(t *testing.T) {
+func TestAnalyzeDoesNotInheritSourceInterests(t *testing.T) {
 	db := testStore(t)
-	ctx := context.Background()
-
-	synced, err := db.SyncSources(ctx, []domain.Source{{
-		Name: "Declared", Type: domain.SourceTypeRSS, URL: "https://example.com/declared",
-		Enabled: true, Categories: []string{"AI"},
-	}})
-	if err != nil {
-		t.Fatalf("sync sources: %v", err)
+	source := seedSource(t, db, "https://example.com/ai")
+	if _, _, err := db.SaveArticle(t.Context(), domain.Article{SourceID: source, URL: "https://example.com/cooking", Title: "Cooking pasta", FullText: "Use a large pot.", CollectedAt: time.Now()}); err != nil {
+		t.Fatal(err)
 	}
-
-	// Text that mentions no configured interest at all: inferred, it would be
-	// uncategorised — which is the case that motivated declaring.
-	if _, _, err := db.SaveArticle(ctx, domain.Article{
-		SourceID: synced[0].ID, URL: "https://example.com/piece",
-		Title: "Validation in FastEndpoints", CollectedAt: time.Now(),
-		FullText: "You inherit Validator and add a couple of RuleFor lines.",
-	}); err != nil {
-		t.Fatalf("save article: %v", err)
-	}
-
 	interests := config.Interests{Threshold: 60, Topics: []config.Interest{{Topic: "AI", Priority: 1}}}
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	runner := New(config.Config{}, nil, interests, db, log,
-		Options{Analyzer: pipeline.NewDeterministic(interests)})
-
-	analyzed, _, failed, err := runner.Analyze(ctx, 10)
-	if err != nil {
-		t.Fatalf("Analyze: %v", err)
+	runner := New(config.Config{}, nil, interests, db, slog.Default(), Options{Analyzer: pipeline.NewDeterministic(interests)})
+	analyzed, eligible, failed, err := runner.Analyze(t.Context(), 10)
+	if err != nil || analyzed != 1 || eligible != 0 || failed != 0 {
+		t.Fatalf("analysis = %d / %d / %d, %v", analyzed, eligible, failed, err)
 	}
-	if analyzed != 1 || failed != 0 {
-		t.Fatalf("analyzed %d, failed %d; want 1 and 0", analyzed, failed)
-	}
-
-	stats, err := db.Articles(ctx, []string{"AI"}, 60)
-	if err != nil {
-		t.Fatalf("Articles: %v", err)
-	}
-	if stats.Shown != 1 {
-		t.Errorf("shown = %d, want 1: the declared category should have been assigned", stats.Shown)
-	}
-	if stats.Hidden != 0 {
-		t.Errorf("hidden = %d, want 0", stats.Hidden)
+	stats, err := db.Articles(t.Context(), []string{"AI"}, 60)
+	if err != nil || stats.Shown != 0 || stats.AboveScore != 0 {
+		t.Fatalf("stats = %+v, %v", stats, err)
 	}
 }
 

@@ -43,51 +43,34 @@ func NewDeterministic(interests config.Interests) *Deterministic {
 
 // Assess labels the article with the interest topics whose words appear in it,
 // and scores it by the priority of the best match.
-func (d *Deterministic) Assess(_ context.Context, a domain.Article, declared []string) (Assessment, error) {
+func (d *Deterministic) Assess(_ context.Context, a domain.Article) (Assessment, error) {
 	// Not lowercased: the patterns fold case themselves, and the short-acronym
 	// ones deliberately do not. Folding here would make "AI" unmatchable.
 	haystack := a.Title + " " + a.FullText
 
-	// A source that states its subject is taken at its word. Keyword matching is
-	// exactly what such a source is meant to spare us: it filed a piece about
-	// FastEndpoints as uncategorised for never writing ".NET".
-	if len(declared) > 0 {
-		h := fnv.New32a()
-		h.Write([]byte(a.URL))
-		return Assessment{
-			Categories:     declared,
-			Entities:       []string{},
-			Tone:           "neutral",
-			ContentQuality: deterministicContentQuality(a.FullText),
-			ContentReason:  "offline analyzer: quality based only on whether text is present",
-			// No opinion to offer on how interesting a piece is: that needs a
-			// reader, or a model. A flat middling score, jittered only to break
-			// ties, is more honest than a number pretending to be a judgement.
-			Score:  domain.RelevanceScore(50 + int(h.Sum32()%5)),
-			Reason: "offline analyzer: declared by the source as " + strings.Join(declared, ", "),
-		}, nil
-	}
-
-	var categories []string
+	categories := []string{}
 	best := 0
 	for i, topic := range d.interests.Topics {
 		if !mentions(haystack, d.patterns[i]) {
 			continue
 		}
-		categories = append(categories, topic.Topic)
+		if len(categories) < maxCategories {
+			categories = append(categories, topic.Topic)
+		}
 
 		// Priority 1 is worth most; each step down costs 15 points.
 		best = max(best, 90-(topic.Priority-1)*15)
 	}
-	if len(categories) == 0 {
-		categories = []string{"Uncategorized"}
-	}
 
-	// Deterministic jitter keyed on the URL: enough to break ties, never enough
-	// to move an article across the threshold on its own.
+	// The offline analyzer has no editorial judgment. A stable placeholder
+	// exercises ordering without pretending to evaluate article quality.
 	h := fnv.New32a()
 	h.Write([]byte(a.URL))
-	best += int(h.Sum32() % 5)
+	var value *domain.RelevanceScore
+	if strings.TrimSpace(a.FullText) != "" {
+		placeholder := domain.RelevanceScore(50 + int(h.Sum32()%5))
+		value = &placeholder
+	}
 
 	return Assessment{
 		Categories:     categories,
@@ -95,8 +78,9 @@ func (d *Deterministic) Assess(_ context.Context, a domain.Article, declared []s
 		Tone:           "neutral",
 		ContentQuality: deterministicContentQuality(a.FullText),
 		ContentReason:  "offline analyzer: quality based only on whether text is present",
-		Score:          domain.RelevanceScore(min(best, 100)),
-		Reason:         fmt.Sprintf("offline analyzer: matched %s", strings.Join(categories, ", ")),
+		Relevance:      domain.ClampScore(domain.RelevanceScore(best)),
+		ReadingValue:   value,
+		Reason:         fmt.Sprintf("offline analyzer: keyword matches [%s]; reading value is a placeholder", strings.Join(categories, ", ")),
 	}, nil
 }
 

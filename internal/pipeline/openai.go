@@ -121,41 +121,15 @@ func NewOpenAI(opts OpenAIOptions) (*OpenAI, error) {
 // Assess implements Assessor: one call that identifies the article and rates
 // it. The instructions are the Claude provider's, word for word, so that the
 // two can be compared.
-func (o *OpenAI) Assess(ctx context.Context, a domain.Article, declared []string) (Assessment, error) {
-	system := assessSystemPrompt(o.interests, declared)
-
-	var result struct {
-		Categories     []string              `json:"categories"`
-		Entities       []string              `json:"entities"`
-		Tone           string                `json:"tone"`
-		ContentQuality domain.ContentQuality `json:"content_quality"`
-		ContentReason  string                `json:"content_reason"`
-		Score          int                   `json:"score"`
-		Reason         string                `json:"reason"`
-	}
+func (o *OpenAI) Assess(ctx context.Context, a domain.Article) (Assessment, error) {
+	system := assessSystemPrompt(o.interests)
+	var result assessmentResponse
 	used, err := o.ask(ctx, o.fastModel, o.fastEffort, system, articlePrompt(a),
-		"assessment", forStrictMode(assessmentSchema(o.interests, declared)), &result)
+		"assessment", forStrictMode(assessmentSchema(o.interests)), &result)
 	if err != nil {
 		return Assessment{}, err
 	}
-
-	if len(declared) > 0 {
-		result.Categories = declared
-	}
-	// The schema constrains this, but the database has a check constraint and a
-	// rejected insert is a worse failure than a clamped score.
-	score := min(max(result.Score, 0), 100)
-
-	return markTruncatedContent(a, Assessment{
-		Categories:     result.Categories,
-		Entities:       result.Entities,
-		Tone:           result.Tone,
-		ContentQuality: result.ContentQuality,
-		ContentReason:  result.ContentReason,
-		Score:          domain.RelevanceScore(score),
-		Reason:         result.Reason,
-		Usage:          used,
-	}), nil
+	return result.assessment(a, o.interests, used)
 }
 
 // Summarize implements Summarizer, on the more capable model.
@@ -238,6 +212,9 @@ func (o *OpenAI) ask(ctx context.Context, model string, effort config.ReasoningE
 	used := usageOf(completion)
 	if len(completion.Choices) == 0 {
 		return used, fmt.Errorf("call %s: no reply", model)
+	}
+	if reason := completion.Choices[0].FinishReason; reason != "stop" {
+		return used, fmt.Errorf("call %s: incomplete assessment (%s)", model, reason)
 	}
 
 	text := completion.Choices[0].Message.Content

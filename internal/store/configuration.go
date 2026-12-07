@@ -154,7 +154,7 @@ func (s *Store) Configuration(ctx context.Context) (Configuration, error) {
 	}
 
 	rows, err = s.pool.Query(ctx, `
-		SELECT id, name, type, url, enabled, created_at, categories, roundup, browser_fetch,
+		SELECT id, name, type, url, enabled, created_at, roundup, browser_fetch,
 		       collect_from, newsletter_folder, newsletter_username,
 		       newsletter_password, newsletter_days, newsletter_max
 		FROM sources WHERE type IN ('rss', 'newsletter') ORDER BY name, id`)
@@ -204,7 +204,7 @@ func scanConfiguredSource(row pgx.CollectableRow) (domain.Source, error) {
 	var sourceType, collectFrom, folder, username, password string
 	var days, maxMessages int
 	err := row.Scan(&src.ID, &src.Name, &sourceType, &src.URL, &src.Enabled,
-		&src.CreatedAt, &src.Categories, &src.Roundup, &src.BrowserFetch, &collectFrom, &folder,
+		&src.CreatedAt, &src.Roundup, &src.BrowserFetch, &collectFrom, &folder,
 		&username, &password, &days, &maxMessages)
 	if err != nil {
 		return src, err
@@ -261,20 +261,16 @@ func (s *Store) saveConfiguration(ctx context.Context, interests config.Interest
 			folder, username, password = src.Newsletter.Folder, src.Newsletter.Username, src.Newsletter.Password
 			days, maxMessages = src.Newsletter.LookBackDays, src.Newsletter.MaxMessages
 		}
-		categories := src.Categories
-		if categories == nil {
-			categories = []string{}
-		}
 		var id int64
 		err := tx.QueryRow(ctx, `
 			INSERT INTO sources
-			    (name, type, url, enabled, categories, roundup, browser_fetch, collect_from,
+			    (name, type, url, enabled, roundup, browser_fetch, collect_from,
 			     newsletter_folder, newsletter_username, newsletter_password,
 			     newsletter_days, newsletter_max)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 			ON CONFLICT (type, url) DO UPDATE SET
 			    name=EXCLUDED.name, enabled=EXCLUDED.enabled,
-			    categories=EXCLUDED.categories, roundup=EXCLUDED.roundup,
+			    roundup=EXCLUDED.roundup,
 			    browser_fetch=EXCLUDED.browser_fetch,
 			    collect_from=EXCLUDED.collect_from,
 			    newsletter_folder=EXCLUDED.newsletter_folder,
@@ -283,7 +279,7 @@ func (s *Store) saveConfiguration(ctx context.Context, interests config.Interest
 			    newsletter_days=EXCLUDED.newsletter_days,
 			    newsletter_max=EXCLUDED.newsletter_max
 			RETURNING id`, src.Name, string(src.Type), src.URL, src.Enabled,
-			categories, src.Roundup, src.BrowserFetch, collectFrom, folder, username, password,
+			src.Roundup, src.BrowserFetch, collectFrom, folder, username, password,
 			days, maxMessages).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("save source %q: %w", src.Name, err)
@@ -352,17 +348,12 @@ type SourceInput struct {
 	ID                             int64
 	Name, Type, URL, CollectFrom   string
 	Enabled, Roundup, BrowserFetch bool
-	Categories                     []string
 	Folder, Username, Password     string
 	Days, MaxMessages              int
 }
 
 // ValidateSourceInput converts a form into the same domain model used by jobs.
-func ValidateSourceInput(in SourceInput, interests config.Interests, existing *domain.Source) (domain.Source, error) {
-	known := make(map[string]bool, len(interests.Topics))
-	for _, interest := range interests.Topics {
-		known[interest.Topic] = true
-	}
+func ValidateSourceInput(in SourceInput, existing *domain.Source) (domain.Source, error) {
 	if strings.TrimSpace(in.Name) == "" {
 		return domain.Source{}, fmt.Errorf("name is required")
 	}
@@ -381,18 +372,13 @@ func ValidateSourceInput(in SourceInput, interests config.Interests, existing *d
 			return domain.Source{}, fmt.Errorf("collect from: %w", err)
 		}
 	}
-	for _, category := range in.Categories {
-		if !known[category] {
-			return domain.Source{}, fmt.Errorf("unknown interest %q", category)
-		}
-	}
 	if in.Roundup && typ != domain.SourceTypeRSS {
 		in.Roundup = false
 	}
 	if in.BrowserFetch && typ != domain.SourceTypeRSS {
 		in.BrowserFetch = false
 	}
-	src := domain.Source{ID: in.ID, Name: strings.TrimSpace(in.Name), Type: typ, URL: address, Enabled: in.Enabled, Roundup: in.Roundup, BrowserFetch: in.BrowserFetch, Categories: in.Categories, CollectFrom: cf}
+	src := domain.Source{ID: in.ID, Name: strings.TrimSpace(in.Name), Type: typ, URL: address, Enabled: in.Enabled, Roundup: in.Roundup, BrowserFetch: in.BrowserFetch, CollectFrom: cf}
 	if typ == domain.SourceTypeNewsletter {
 		folder := strings.TrimSpace(in.Folder)
 		if folder == "" {

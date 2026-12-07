@@ -25,7 +25,8 @@ type Assessment struct {
 	Tone           string
 	ContentQuality domain.ContentQuality
 	ContentReason  string
-	Score          domain.RelevanceScore
+	Relevance      domain.RelevanceScore
+	ReadingValue   *domain.RelevanceScore
 	Reason         string
 	Usage          Usage
 }
@@ -46,13 +47,8 @@ func (u Usage) Plus(other Usage) Usage {
 func (u Usage) Total() int { return u.Input + u.Output }
 
 // Assessor identifies and rates an article in one pass.
-//
-// declared, when not empty, are the categories the article's source states it
-// publishes. The assessor must use them rather than choose its own, and score
-// how interesting the piece is rather than how well it fits the reader's
-// interests — the fit is already known, which is the point of declaring it.
 type Assessor interface {
-	Assess(ctx context.Context, a domain.Article, declared []string) (Assessment, error)
+	Assess(ctx context.Context, a domain.Article) (Assessment, error)
 }
 
 // Summarizer writes a summary aimed at this reader, and reports what it cost.
@@ -89,9 +85,8 @@ func (p *Pipeline) report(ctx context.Context, a domain.Article, stage, reason, 
 	}
 }
 
-// New builds a pipeline. Articles scoring below threshold are not summarized,
-// which is where most of the cost is saved: the expensive model only ever sees
-// what is worth reading.
+// New builds a pipeline. The relevance threshold gates eligibility and summary
+// generation; reading value only changes an eligible article's position.
 func New(analyzer Analyzer, threshold int, log *slog.Logger) *Pipeline {
 	return &Pipeline{
 		analyzer:  analyzer,
@@ -100,23 +95,33 @@ func New(analyzer Analyzer, threshold int, log *slog.Logger) *Pipeline {
 	}
 }
 
-// Analyze returns the article enriched with categories, entities, tone, score
-// and — above threshold — a summary.
-//
-// declared carries the source's stated categories, or nothing when the source
-// leaves the judgement to the analyzer.
-func (p *Pipeline) Analyze(ctx context.Context, a domain.Article, declared []string) (domain.Article, error) {
-	assessment, err := p.analyzer.Assess(ctx, a, declared)
+// Analyze returns the article enriched with independent assessments and, when
+// eligible and usable input exists, a personalized summary.
+func (p *Pipeline) Analyze(ctx context.Context, a domain.Article) (domain.Article, error) {
+	assessment, err := p.analyzer.Assess(ctx, a)
 	if err != nil {
 		p.report(ctx, a, "assessment", err.Error(), "Analysis remains queued for automatic retry", false)
 		return a, fmt.Errorf("assess %s: %w", a.URL, err)
 	}
+	assessment.Relevance = domain.ClampScore(assessment.Relevance)
+	assessment.ContentQuality = normalizedContentQuality(assessment.ContentQuality, a.FullText)
+	if assessment.ContentQuality == domain.ContentMismatched || assessment.ContentQuality == domain.ContentUnavailable {
+		assessment.ReadingValue = nil
+	} else if assessment.ReadingValue != nil {
+		value := domain.ClampScore(*assessment.ReadingValue)
+		assessment.ReadingValue = &value
+	}
 	a.Categories = assessment.Categories
 	a.Entities = assessment.Entities
 	a.Tone = assessment.Tone
-	a.ContentQuality = normalizedContentQuality(assessment.ContentQuality, a.FullText)
+	a.ContentQuality = assessment.ContentQuality
 	a.ContentQualityReason = assessment.ContentReason
-	a.Score = assessment.Score
+	a.Relevance = &assessment.Relevance
+	a.ReadingValue = assessment.ReadingValue
+	a.Score = 0
+	if a.ReadingValue != nil {
+		a.Score = domain.ReadingPriority(assessment.Relevance, *a.ReadingValue)
+	}
 	a.ScoreReason = assessment.Reason
 	a.AnalyzedAt = time.Now().UTC()
 	p.report(ctx, a, "assessment", "", "", true)
@@ -143,11 +148,9 @@ func (p *Pipeline) Analyze(ctx context.Context, a domain.Article, declared []str
 		return a, nil
 	}
 
-	// A declared source is always shown, so it always gets a summary: leaving
-	// it out would put an article on the page with nothing to read beneath it.
-	if assessment.Score < p.threshold && len(declared) == 0 {
-		p.log.Debug("below threshold, not summarized",
-			"url", a.URL, "score", assessment.Score, "threshold", p.threshold)
+	if !a.Eligible(p.threshold) {
+		p.log.Debug("not eligible, not summarized",
+			"url", a.URL, "relevance", assessment.Relevance, "threshold", p.threshold)
 		a.InputTokens, a.OutputTokens = spent.Input, spent.Output
 		return a, nil
 	}
@@ -172,14 +175,14 @@ func (p *Pipeline) Analyze(ctx context.Context, a domain.Article, declared []str
 }
 
 func normalizedContentQuality(quality domain.ContentQuality, text string) domain.ContentQuality {
-	if quality != "" {
-		return quality
-	}
 	if strings.TrimSpace(text) == "" {
 		return domain.ContentUnavailable
+	}
+	if quality != "" {
+		return quality
 	}
 	return domain.ContentComplete
 }
 
-// Threshold reports the score an article must reach to be summarized.
+// Threshold reports the minimum relevance for eligibility and summarization.
 func (p *Pipeline) Threshold() domain.RelevanceScore { return p.threshold }

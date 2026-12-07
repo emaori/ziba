@@ -16,7 +16,7 @@ import (
 func TestReportHistoryGroupingRecoveryAndRestart(t *testing.T) {
 	db := testStore(t)
 	ctx := t.Context()
-	source := seedSource(t, db, "Feed", nil)
+	source := seedSource(t, db, "Feed")
 	p := domain.ProcessingProblem{SourceID: source, Stage: "collection", Reason: "HTTP 503 from https://example.com/secret-token?subscriber=private", Fallback: "Next collection"}
 	id, err := db.RecordProblem(ctx, p)
 	if err != nil {
@@ -88,7 +88,7 @@ func TestReportHistoryGroupingRecoveryAndRestart(t *testing.T) {
 
 func TestConcurrentReportOccurrencesStayAtomic(t *testing.T) {
 	db := testStore(t)
-	source := seedSource(t, db, "Feed", nil)
+	source := seedSource(t, db, "Feed")
 	p := domain.ProcessingProblem{SourceID: source, Stage: "collection", Reason: "timeout"}
 	var wg sync.WaitGroup
 	for range 8 {
@@ -115,7 +115,7 @@ func TestConcurrentReportOccurrencesStayAtomic(t *testing.T) {
 func TestNewsletterReportRetainsFailedInputAndLaterArticleOrigins(t *testing.T) {
 	db := testStore(t)
 	ctx := t.Context()
-	source := seedSource(t, db, "Mail", nil)
+	source := seedSource(t, db, "Mail")
 	msg := domain.NewsletterMessage{SourceID: source, Key: "id:message", Title: "Newsletter", Text: "Original readable body", CollectedAt: time.Now(), ParseError: "malformed MIME"}
 	if _, err := db.SaveNewsletterMessage(ctx, msg); err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestNewsletterReportRetainsFailedInputAndLaterArticleOrigins(t *testing.T) 
 func TestUserReportsSnapshotArticleWithoutChangingIt(t *testing.T) {
 	db := testStore(t)
 	ctx := t.Context()
-	source := seedSource(t, db, "Feed", nil)
+	source := seedSource(t, db, "Feed")
 	id := seedArticle(t, db, source, "https://example.com/article", 88, []string{"AI"}, time.Now())
 	before, err := db.Article(ctx, id)
 	if err != nil {

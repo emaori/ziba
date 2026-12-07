@@ -34,7 +34,15 @@
       <h2{{if .LimitedOverview}} title="This overview uses partial article text or available page details."{{end}}>{{if .LimitedOverview}}<span aria-hidden="true">⚠</span> Limited overview{{else}}Summary{{end}}</h2>
       <p>{{.Summary}}</p>
       {{if .LimitedOverview}}<p class="summary-explanation">This overview uses partial article text or available page details.</p>{{end}}
-      {{if .ScoreReason}}<p class="why">Scored {{.Score}} — {{.ScoreReason}}</p>{{end}}
+    </aside>
+  {{end}}
+  {{if .Relevance}}
+    <aside class="summary-box" aria-label="Article assessment">
+      <h2>Reading priority</h2>
+      {{if .ReadingValue}}<p><strong>{{.Score}} / 100</strong></p>{{else}}<p>Not assessed: trustworthy article text is needed to judge reading value.</p>{{end}}
+      <p>Relevance: {{.Relevance}} / 100 · Reading value: {{if .ReadingValue}}{{.ReadingValue}} / 100{{else}}not assessed{{end}}</p>
+      <p class="help">Priority combines 70% reading value and 30% relevance. The minimum relevance controls eligibility.</p>
+      {{if .ScoreReason}}<p class="why">{{.ScoreReason}}</p>{{end}}
     </aside>
   {{end}}
   <div class="body">

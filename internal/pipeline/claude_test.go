@@ -14,52 +14,32 @@ func schemaInterests() config.Interests {
 	}
 }
 
-// The request the model answers differs by whether the source states its
-// subject, and the difference is the point of declaring: a question that has no
-// business being asked is not asked at all.
 func TestAssessmentSchema(t *testing.T) {
-	inferred := assessmentSchema(schemaInterests(), nil)
-	declared := assessmentSchema(schemaInterests(), []string{".NET"})
-
-	properties := func(s map[string]any) map[string]any {
-		return s["properties"].(map[string]any)
-	}
-
-	if _, asked := properties(inferred)["categories"]; !asked {
-		t.Error("the inferred schema does not ask for categories")
-	}
-	if _, asked := properties(declared)["categories"]; asked {
-		t.Error("the declared schema still asks for categories, which are already known")
-	}
-
-	// Required must agree with the properties, or the model is asked for a
-	// field the schema forbids.
-	for name, schema := range map[string]map[string]any{"inferred": inferred, "declared": declared} {
-		props := properties(schema)
-		for _, field := range schema["required"].([]string) {
-			if _, present := props[field]; !present {
-				t.Errorf("%s schema requires %q but does not define it", name, field)
-			}
+	schema := assessmentSchema(schemaInterests())
+	properties := schema["properties"].(map[string]any)
+	for _, field := range schema["required"].([]string) {
+		if _, ok := properties[field]; !ok {
+			t.Errorf("required field %s has no definition", field)
 		}
 	}
-
-	// And the score means different things, which the description has to say
-	// because it is all the model is told about the field.
-	inferredScore := properties(inferred)["score"].(map[string]any)["description"].(string)
-	declaredScore := properties(declared)["score"].(map[string]any)["description"].(string)
-
-	if !strings.Contains(inferredScore, "relevant") {
-		t.Errorf("inferred score description = %q, want it to be about relevance", inferredScore)
+	for _, field := range []string{"categories", "relevance", "reading_value"} {
+		if _, ok := properties[field]; !ok {
+			t.Errorf("missing %s", field)
+		}
 	}
-	if !strings.Contains(declaredScore, "interesting") {
-		t.Errorf("declared score description = %q, want it to be about interest", declaredScore)
+	if _, ok := properties["score"]; ok {
+		t.Error("the model is asked for a blended score")
+	}
+	types := properties["reading_value"].(map[string]any)["type"].([]string)
+	if len(types) != 2 || types[1] != "null" {
+		t.Fatalf("reading value cannot be unknown: %v", types)
 	}
 }
 
 // The categories the model is allowed to choose are the reader's own, so the
 // tab bar stays stable and is never the model's invention.
 func TestAssessmentSchemaConstrainsCategoriesToTheInterests(t *testing.T) {
-	schema := assessmentSchema(schemaInterests(), nil)
+	schema := assessmentSchema(schemaInterests())
 	categories := schema["properties"].(map[string]any)["categories"].(map[string]any)
 	items := categories["items"].(map[string]any)
 

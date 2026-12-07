@@ -84,13 +84,12 @@ func swapDatabase(url, name string) string {
 }
 
 // seedSource adds one source and returns its id.
-func seedSource(t *testing.T, db *Store, name string, categories []string) int64 {
+func seedSource(t *testing.T, db *Store, name string) int64 {
 	t.Helper()
 	synced, err := db.SyncSources(context.Background(), []domain.Source{{
 		Name: name, Type: domain.SourceTypeRSS,
-		URL:        "https://example.com/" + name,
-		Enabled:    true,
-		Categories: categories,
+		URL:     "https://example.com/" + name,
+		Enabled: true,
 	}})
 	if err != nil {
 		t.Fatalf("sync sources: %v", err)
@@ -114,7 +113,7 @@ func seedArticle(t *testing.T, db *Store, sourceID int64, url string,
 	}
 	if _, err := db.pool.Exec(ctx, `
 		UPDATE articles
-		SET score = $2, categories = $3, processed_at = now(),
+		SET relevance = $2, reading_value = $2, categories = $3, processed_at = now(),
 		    collected_at = $4, published_at = $4
 		WHERE id = $1`, id, int16(score), categories, when); err != nil {
 		t.Fatalf("analyze article: %v", err)
@@ -122,51 +121,38 @@ func seedArticle(t *testing.T, db *Store, sourceID int64, url string,
 	return id
 }
 
-// A source that declares its categories is shown whatever it scored: the reader
-// subscribed to it on purpose, so the score orders rather than gates.
-func TestDeclaredSourcesIgnoreTheThreshold(t *testing.T) {
+func TestEligibilityUsesRelevanceAndOrderingUsesReadingValue(t *testing.T) {
 	db := testStore(t)
-	ctx := context.Background()
-	today := time.Now()
-
-	inferred := seedSource(t, db, "inferred", nil)
-	declared := seedSource(t, db, "declared", []string{".NET"})
-
-	seedArticle(t, db, inferred, "https://example.com/weak-inferred", 40, []string{".NET"}, today)
-	seedArticle(t, db, inferred, "https://example.com/strong-inferred", 80, []string{".NET"}, today)
-	seedArticle(t, db, declared, "https://example.com/weak-declared", 40, []string{".NET"}, today)
-
-	interests := []string{".NET"}
-
+	ctx := t.Context()
+	now := time.Now()
+	first := seedSource(t, db, "first")
+	second := seedSource(t, db, "second")
+	low := seedArticle(t, db, first, "https://example.com/low-value", 60, []string{".NET"}, now)
+	valuable := seedArticle(t, db, second, "https://example.com/valuable", 60, []string{".NET"}, now)
+	seedArticle(t, db, first, "https://example.com/irrelevant", 59, []string{".NET"}, now)
+	if _, err := db.pool.Exec(ctx, `UPDATE articles SET reading_value=CASE WHEN id=$1 THEN 10 ELSE 90 END WHERE id IN ($1,$2)`, low, valuable); err != nil {
+		t.Fatal(err)
+	}
 	got, err := db.ArticlesByInterest(ctx, ".NET", 60, 50, 0)
 	if err != nil {
-		t.Fatalf("ArticlesByInterest: %v", err)
+		t.Fatal(err)
 	}
-	if !containsURL(got, "https://example.com/weak-declared") {
-		t.Error("a declared source scoring 40 is missing from its interest tab")
+	if len(got) != 2 || got[0].ID != valuable || got[1].ID != low {
+		t.Fatalf("reading order = %+v", got)
 	}
-	if containsURL(got, "https://example.com/weak-inferred") {
-		t.Error("an inferred article scoring 40 reached the tab; the threshold is not applied")
+	if got[0].Score != 81 || got[1].Score != 25 {
+		t.Errorf("priorities = %d / %d", got[0].Score, got[1].Score)
 	}
-	if !containsURL(got, "https://example.com/strong-inferred") {
-		t.Error("an inferred article scoring 80 is missing from the tab")
+	count, err := db.GenerateDigest(ctx, now, 60, []string{".NET"})
+	if err != nil || count != 2 {
+		t.Fatalf("digest count = %d, %v", count, err)
 	}
-
-	// And the same rule in the latest selection.
-	selected, err := db.GenerateDigest(ctx, today, 60, interests)
-	if err != nil {
-		t.Fatalf("GenerateDigest: %v", err)
-	}
-	if selected != 2 {
-		t.Errorf("digest selected %d articles, want 2 (the strong one and the declared one)", selected)
-	}
-
 	digest, err := db.LatestDigest(ctx)
 	if err != nil {
-		t.Fatalf("LatestDigest: %v", err)
+		t.Fatal(err)
 	}
-	if !containsURL(digest.Articles, "https://example.com/weak-declared") {
-		t.Error("a declared source scoring 40 is missing from the latest selection")
+	if len(digest.Articles) != 2 || digest.Articles[0].ID != valuable || digest.Articles[1].ID != low {
+		t.Fatalf("digest order = %+v", digest.Articles)
 	}
 }
 
@@ -174,7 +160,7 @@ func TestDigestUsesTheLastTwentyFourHours(t *testing.T) {
 	db := testStore(t)
 	ctx := context.Background()
 	end := time.Date(2026, 8, 16, 5, 0, 0, 0, time.UTC)
-	source := seedSource(t, db, "feed", nil)
+	source := seedSource(t, db, "feed")
 
 	inside := seedArticle(t, db, source, "https://example.com/inside", 80,
 		[]string{".NET"}, end.Add(-23*time.Hour))
@@ -206,8 +192,8 @@ func TestArticlesOutsideEveryInterestAreNeverShown(t *testing.T) {
 	ctx := context.Background()
 	today := time.Now()
 
-	declared := seedSource(t, db, "declared", []string{".NET"})
-	seedArticle(t, db, declared, "https://example.com/off-topic", 95, []string{"Gardening"}, today)
+	source := seedSource(t, db, "feed")
+	seedArticle(t, db, source, "https://example.com/off-topic", 95, []string{"Gardening"}, today)
 
 	selected, err := db.GenerateDigest(ctx, today, 60, []string{".NET"})
 	if err != nil {
@@ -223,33 +209,6 @@ func TestArticlesOutsideEveryInterestAreNeverShown(t *testing.T) {
 	}
 	if len(archive) != 0 {
 		t.Errorf("archive returned %d articles, want 0", len(archive))
-	}
-}
-
-// Declared categories reach the database from the configuration, and are
-// overwritten from it on every sync rather than accumulating.
-func TestDeclaredCategoriesFollowTheConfiguration(t *testing.T) {
-	db := testStore(t)
-	ctx := context.Background()
-
-	id := seedSource(t, db, "feed", []string{".NET"})
-
-	declared, err := db.DeclaredCategories(ctx)
-	if err != nil {
-		t.Fatalf("DeclaredCategories: %v", err)
-	}
-	if got := declared[id]; len(got) != 1 || got[0] != ".NET" {
-		t.Errorf("declared = %v, want [.NET]", got)
-	}
-
-	// Remove it from the configuration: the database must follow.
-	seedSource(t, db, "feed", nil)
-	declared, err = db.DeclaredCategories(ctx)
-	if err != nil {
-		t.Fatalf("DeclaredCategories: %v", err)
-	}
-	if _, still := declared[id]; still {
-		t.Error("the source still declares categories after they were removed from the configuration")
 	}
 }
 

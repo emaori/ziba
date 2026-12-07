@@ -27,25 +27,17 @@ func (s *Store) SyncSources(ctx context.Context, configured []domain.Source) ([]
 	keep := make([]int64, 0, len(configured))
 
 	for _, src := range configured {
-		// A nil slice is sent as NULL, and the column is NOT NULL. "Declares
-		// nothing" is an empty list, not an absent one.
-		categories := src.Categories
-		if categories == nil {
-			categories = []string{}
-		}
-
 		// (type, url) is the natural key: it is what the user actually edits.
 		row := tx.QueryRow(ctx, `
-			INSERT INTO sources (name, type, url, enabled, categories, roundup, browser_fetch, collect_from)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			INSERT INTO sources (name, type, url, enabled, roundup, browser_fetch, collect_from)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)
 			ON CONFLICT (type, url) DO UPDATE
 			SET name = EXCLUDED.name, enabled = EXCLUDED.enabled,
-			    categories = EXCLUDED.categories,
 			    roundup = EXCLUDED.roundup,
 			    browser_fetch = EXCLUDED.browser_fetch,
 			    collect_from = EXCLUDED.collect_from
 			RETURNING id, created_at`,
-			src.Name, string(src.Type), src.URL, src.Enabled, categories,
+			src.Name, string(src.Type), src.URL, src.Enabled,
 			src.Roundup, src.BrowserFetch, formatCollectFrom(src.CollectFrom))
 
 		// created_at is deliberately not in the UPDATE list: it records when the
@@ -112,7 +104,12 @@ func (s *Store) SaveRawItems(ctx context.Context, items []domain.RawItem) (int, 
 //
 // Retained newsletter messages live separately from these processing inputs.
 func (s *Store) UnprocessedRawItems(ctx context.Context, limit int) ([]domain.RawItem, error) {
-	return s.queueOf(ctx, domain.ItemKindArticle, limit, time.Now())
+	return s.UnprocessedRawItemsBefore(ctx, limit, time.Now())
+}
+
+// UnprocessedRawItemsBefore attempts a failed retrieval at most once per run.
+func (s *Store) UnprocessedRawItemsBefore(ctx context.Context, limit int, before time.Time) ([]domain.RawItem, error) {
+	return s.queueOf(ctx, domain.ItemKindArticle, limit, before)
 }
 
 // UnexpandedRoundups returns the collected issues of link digests that have not
@@ -183,31 +180,6 @@ func queueQuery(kind string) string {
 // after maxFailures.
 func (s *Store) RecordRawItemFailure(ctx context.Context, id int64, message string, maxFailures int) error {
 	return s.recordFailure(ctx, "raw_items", id, message, maxFailures)
-}
-
-// DeclaredCategories returns, per source id, the categories that source
-// declares. Sources that declare none are absent from the map.
-//
-// The analysis stage reads these database-owned settings to assign categories
-// instead of inferring them.
-func (s *Store) DeclaredCategories(ctx context.Context) (map[int64][]string, error) {
-	rows, err := s.pool.Query(ctx,
-		`SELECT id, categories FROM sources WHERE cardinality(categories) > 0`)
-	if err != nil {
-		return nil, fmt.Errorf("query declared categories: %w", err)
-	}
-	defer rows.Close()
-
-	declared := make(map[int64][]string)
-	for rows.Next() {
-		var id int64
-		var categories []string
-		if err := rows.Scan(&id, &categories); err != nil {
-			return nil, fmt.Errorf("read declared categories: %w", err)
-		}
-		declared[id] = categories
-	}
-	return declared, rows.Err()
 }
 
 // SaveArticle stores an article and reports whether it was new. An article
@@ -344,22 +316,22 @@ func (s *Store) recordFailure(ctx context.Context, table string, id int64, messa
 func (s *Store) SaveAnalysis(ctx context.Context, a domain.Article) error {
 	quality := a.ContentQuality
 	if quality == "" {
-		// Compatibility for callers compiled against the older Article shape.
-		// New pipeline results always carry an explicit value.
+		// Manually prepared analysis can omit this optional judgment.
+		// Pipeline results always carry an explicit value.
 		quality = domain.ContentComplete
 	}
 	tag, err := s.pool.Exec(ctx, `
 		UPDATE articles
 		SET categories = $2, entities = $3, tone = $4,
 		    summary = $5, content_quality = $6, content_quality_reason = $7,
-		    score = $8, score_reason = $9, processed_at = $10,
-		    input_tokens = $11, output_tokens = $12,
+		    relevance = $8, reading_value = $9, score_reason = $10, processed_at = $11,
+		    input_tokens = $12, output_tokens = $13,
 		    failure_count = 0, last_attempt_at = NULL,
 		    last_error = '', failed_at = NULL
 		WHERE id = $1`,
 		a.ID, a.Categories, a.Entities, a.Tone,
 		a.Summary, quality, a.ContentQualityReason,
-		int16(a.Score), a.ScoreReason, a.AnalyzedAt,
+		a.Relevance, a.ReadingValue, a.ScoreReason, a.AnalyzedAt,
 		a.InputTokens, a.OutputTokens)
 	if err != nil {
 		return fmt.Errorf("save analysis for article %d: %w", a.ID, err)
