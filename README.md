@@ -9,12 +9,11 @@ Ziba is a self-hosted personal content aggregator. It collects articles from
 configured sources, processes them with AI, and presents them as a personalized
 magazine.
 
-Sources and interests are configured through the setup wizard and Settings,
-and stored in PostgreSQL. An article is collected from
-its source and appears in the last-24-hours digest only if it matches an interest and
-meets the configured minimum relevance. Every source follows the same policy;
-source-specific interests are no longer configured. Eligible articles are
-summarized when usable text is available and ordered by reading priority:
+Sources and interests are configured through the setup wizard and Settings and
+stored in PostgreSQL. Each article is assessed against the reader's global
+interests. It appears in the last-24-hours digest only if it matches an interest
+and meets the configured minimum relevance. Eligible articles are summarized
+when usable text is available and ordered by reading priority:
 **70% reading value + 30% relevance**, rounded to the nearest integer (halves up).
 
 The supported source types are:
