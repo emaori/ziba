@@ -30,6 +30,8 @@ jobs:
       GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Trust checkout for revision metadata in the build container
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Test evaluation controls and production adapters
         run: go test -race ./internal/evaluation ./internal/pipeline ./internal/job ./cmd/ziba ./cmd/ziba-eval
       - name: Build both binaries and check production isolation
