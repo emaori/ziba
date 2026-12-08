@@ -22,7 +22,18 @@ func evaluateCmd(ctx context.Context, args []string) error {
 	if len(args) > 0 && (args[0] == "review" || args[0] == "compare") {
 		return evaluateSavedCmd(args[0], args[1:])
 	}
-	flags := flag.NewFlagSet("evaluate", flag.ContinueOnError)
+	flags := flag.NewFlagSet("ziba-eval", flag.ContinueOnError)
+	flags.Usage = func() {
+		fmt.Fprint(flags.Output(), `usage:
+  ziba-eval [flags]
+  ziba-eval review -report FILE -feedback FILE [-out DIR]
+  ziba-eval compare -baseline FILE -candidate FILE [-out DIR]
+  ziba-eval version
+
+flags:
+`)
+		flags.PrintDefaults()
+	}
 	mode := flags.String("mode", "offline", "offline, live or replay")
 	providers := flags.String("providers", "openai,claude", "comma-separated providers; live requires one")
 	path := flags.String("suite", "", "custom version-1 JSON suite; default is embedded")
@@ -162,7 +173,7 @@ func evaluateCmd(ctx context.Context, args []string) error {
 }
 
 func evaluateSavedCmd(command string, args []string) error {
-	f := flag.NewFlagSet("evaluate "+command, flag.ContinueOnError)
+	f := flag.NewFlagSet("ziba-eval "+command, flag.ContinueOnError)
 	baseline := f.String("baseline", "", "baseline report.json (never modified)")
 	candidate := f.String("candidate", "", "candidate report.json for comparison")
 	report := f.String("report", "", "report.json to annotate")

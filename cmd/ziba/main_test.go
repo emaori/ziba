@@ -13,6 +13,7 @@ func TestRun(t *testing.T) {
 	}{
 		{name: "no arguments asks for usage", args: nil, wantErr: errUsage},
 		{name: "unknown command asks for usage", args: []string{"bogus"}, wantErr: errUsage},
+		{name: "evaluation belongs to its separate binary", args: []string{"evaluate"}, wantErr: errUsage},
 		{name: "version succeeds", args: []string{"version"}},
 	}
 

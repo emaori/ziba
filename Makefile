@@ -1,4 +1,5 @@
 BINARY  := ziba
+EVAL_BINARY := ziba-eval
 PKG     := github.com/emaori/ziba
 IMAGE   := ghcr.io/emaori/ziba
 BROWSER_IMAGE := ghcr.io/emaori/ziba-browser
@@ -35,12 +36,39 @@ COMPOSE        := docker --context $(DOCKER_CONTEXT) compose
 SSH_HOST ?=
 DB_PORT  ?= 5432
 
-.PHONY: build run test test-integration fmt vet tidy check clean \
+# Live evaluation uses the configured provider unless explicitly overridden.
+# Defaults bound a one-trial scenario run; ARGS can select cases and tune limits.
+EVAL_PROVIDER ?=
+EVAL_MAX_REQUESTS ?= 40
+EVAL_MAX_TOKENS ?= 250000
+EVAL_MAX_OUTPUT_TOKENS ?= 1200
+
+.PHONY: build build-eval eval eval-live run test test-integration fmt vet tidy check clean \
         capture dryrun realrun dev image deploy up down restart ps logs app-logs db-psql db-tunnel migrate collect process digest run-once serve
 
 ## build: compile the binary into bin/
 build:
 	go build -ldflags "-X main.version=$(VERSION)" -o bin/$(BINARY) ./cmd/$(BINARY)
+
+## build-eval: compile the separate development tool into bin/
+build-eval:
+	go build -ldflags "-X main.version=$(VERSION)" -o bin/$(EVAL_BINARY) ./cmd/$(EVAL_BINARY)
+
+## eval: run the scenario suite offline; ARGS selects cases or adds SQL checks
+## Force offline mode last so this target never starts paid provider requests.
+eval:
+	go run ./cmd/$(EVAL_BINARY) $(ARGS) -mode offline
+
+## eval-live: run scenarios against the configured real AI provider (costs money)
+## Load .env when present, or use exported keys/models. No application DB is used.
+eval-live:
+	set -a; if [ -f ./.env ]; then . ./.env || exit $$?; fi; set +a; \
+	eval_provider="$(EVAL_PROVIDER)"; \
+	if [ -z "$$eval_provider" ]; then eval_provider="$${ZIBA_AI_PROVIDER:-openai}"; fi; \
+	if [ "$$eval_provider" = anthropic ]; then eval_provider=claude; fi; \
+	go run ./cmd/$(EVAL_BINARY) -providers "$$eval_provider" \
+	  -max-requests "$(EVAL_MAX_REQUESTS)" -max-tokens "$(EVAL_MAX_TOKENS)" \
+	  -max-output-tokens "$(EVAL_MAX_OUTPUT_TOKENS)" $(ARGS) -mode live -allow-live
 
 ## run: build and run, e.g. make run ARGS=version
 run:

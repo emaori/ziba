@@ -1,17 +1,23 @@
 # AI evaluation
 
-`ziba evaluate` runs a versioned suite against the production OpenAI and Claude
+`ziba-eval` runs a versioned suite against the production OpenAI and Claude
 adapters, their actual prompts/schemas, and the production pipeline. It bypasses
 application setup and never reads the production database URL. No production
 articles, summaries, scores or configuration are read or changed.
 
+This is a separate development binary in `cmd/ziba-eval`. Its runner, scripted
+provider transport, disposable SQL checks and embedded scenarios are excluded
+from the production `ziba` binary and Docker image. `make build` builds the app;
+`make build-eval` builds `bin/ziba-eval`. The examples below can also use that
+binary in place of `go run ./cmd/ziba-eval`.
+
 ## Run offline
 
 ```sh
-go run ./cmd/ziba evaluate -out /tmp/ziba-offline-1
-go run ./cmd/ziba evaluate -list
-go run ./cmd/ziba evaluate -cases threshold-equal,threshold-below
-go run ./cmd/ziba evaluate -tags semantic -split heldout -providers claude
+make eval ARGS="-out /tmp/ziba-offline-1"
+make eval ARGS="-list"
+make eval ARGS="-cases threshold-equal,threshold-below"
+make eval ARGS="-tags semantic -split heldout -providers claude"
 ```
 
 Every output directory must be new. Omitting `-out` creates a temporary directory.
@@ -20,6 +26,10 @@ NOT RUN rows for filtered cases and SKIP reasons for missing infrastructure.
 The command fails on automatic failures, baseline regressions or no executed
 cases. REVIEW is a successful automatic run still requiring semantic review.
 
+`make eval` does not load `.env` and enforces offline mode, including when ARGS
+contains a different mode. Use the standalone tool directly for replay, review
+and comparison. Ordinary Go tests remain available through `make test`.
+
 Offline uses invented responses through an intercepting transport. It never
 forwards network requests, even if API keys, model names or production database
 settings are present. It verifies decoding, clamping, rounding, classification
@@ -27,7 +37,7 @@ constraints, eligibility, summary gating, failure handling and token accounting.
 Its classification and score metrics describe scripts, not model intelligence.
 It does not use the keyword-based offline analyzer as a semantic oracle.
 
-The embedded [suite](../internal/evaluation/scenarios.json) has 46 scenarios and
+The embedded [suite](../internal/evaluation/scenarios.json) has 46 synthetic scenarios and
 a rule-to-TEST-PLAN matrix. It includes semantic relationships, overlap,
 off-topic and incidental mentions, partial matches, reader preferences, formats,
 English/Italian, evidence availability, long inputs and protocol boundaries.
@@ -39,7 +49,7 @@ The historical 32-article review is optional; no production IDs are required.
 docker run --rm --name ziba-evaluation -d -p 127.0.0.1:55432:5432 \
   -e POSTGRES_USER=evaluation -e POSTGRES_PASSWORD=evaluation \
   -e POSTGRES_DB=ziba_eval_local postgres:17-alpine
-go run ./cmd/ziba evaluate \
+go run ./cmd/ziba-eval \
   -test-database-url 'postgres://evaluation:evaluation@127.0.0.1:55432/ziba_eval_local?sslmode=disable' \
   -out /tmp/ziba-offline-sql-1
 docker stop ziba-evaluation
@@ -68,12 +78,32 @@ Set the chosen provider key (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) and model
 names available to your account. `claude` selects the Anthropic adapter.
 
 ```sh
-go run ./cmd/ziba evaluate -mode live -allow-live -providers openai \
+go run ./cmd/ziba-eval -mode live -allow-live -providers openai \
   -fast-model "$ZIBA_FAST_MODEL" -capable-model "$ZIBA_CAPABLE_MODEL" \
   -cases direct-evidence,partial-high-value,direct-low-value,excellent-off-topic \
   -repeat 3 -max-requests 24 -max-tokens 250000 -max-output-tokens 1200 \
   -timeout 10m -out /tmp/ziba-live-candidate-1
 ```
+
+For local runs, `make eval-live` supplies live opt-in and bounded defaults, loads
+`.env` when present, and otherwise uses exported settings. It selects
+`ZIBA_AI_PROVIDER` (OpenAI when unset); `anthropic` maps to the Claude adapter.
+Override it with `EVAL_PROVIDER=openai` or `EVAL_PROVIDER=claude`. Model names and
+the matching API key must be configured; they have no invented defaults.
+
+```sh
+make eval-live ARGS="-cases direct-evidence,partial-high-value -out /tmp/ziba-live-1"
+make eval-live EVAL_PROVIDER=claude EVAL_MAX_REQUESTS=24 \
+  ARGS="-split heldout -repeat 3 -out /tmp/ziba-heldout-1"
+```
+
+Defaults are `EVAL_MAX_REQUESTS=40`, `EVAL_MAX_TOKENS=250000` and
+`EVAL_MAX_OUTPUT_TOKENS=1200`. Override those Make variables or pass the matching
+CLI flags in ARGS. ARGS also supports selection, trials, models, effort, prices
+and output paths. The target enforces live mode and opt-in; `make eval` enforces
+offline mode. Large selections/repeats may exhaust the chosen budgets and must
+be reviewed with the reported SKIP/FAIL reasons. Running `ziba-eval` directly
+never loads `.env` automatically.
 
 All three positive limits and `-allow-live` are required. No model defaults are
 invented. OpenAI reasoning effort can be supplied with `-fast-effort` and
@@ -120,7 +150,7 @@ and clarity where a summary exists. Keep null for unreviewed dimensions. Use
 `worth_reading: false`; these answer different questions.
 
 ```sh
-go run ./cmd/ziba evaluate review \
+go run ./cmd/ziba-eval review \
   -report /tmp/ziba-live-candidate-1/report.json \
   -feedback /tmp/ziba-live-candidate-1/feedback.json \
   -out /tmp/ziba-live-reviewed-1
@@ -149,9 +179,9 @@ automatically or bulk re-assess the existing archive.
 ## Replay and compare
 
 ```sh
-go run ./cmd/ziba evaluate -mode replay \
+go run ./cmd/ziba-eval -mode replay \
   -replay /tmp/ziba-offline-1/report.json -out /tmp/ziba-replay-1
-go run ./cmd/ziba evaluate compare \
+go run ./cmd/ziba-eval compare \
   -baseline /tmp/ziba-offline-1/report.json \
   -candidate /tmp/ziba-replay-1/report.json -out /tmp/ziba-comparison-1
 ```
@@ -200,10 +230,10 @@ model output simply to make the suite pass.
 5. Add controlled relations (`priority_above`, `categories_equal`,
    `relevance_within`, `value_within`, `value_not_higher`) with explicit tolerances.
    A missing filtered counterpart reports SKIP.
-6. Run `go run ./cmd/ziba evaluate -suite path.json`, review changes, and use
+6. Run `go run ./cmd/ziba-eval -suite path.json`, review changes, and use
    live review where new semantic behavior is claimed. Keep a newly discovered
    case outside the tuning set until the first validation run.
 
 The JSON decoder rejects unknown fields, broken rule/case references, invalid
 bands, duplicate IDs and excessive fixture sizes before execution. The default
-suite and CLI controls have tests in `internal/evaluation` and `cmd/ziba`.
+suite and CLI controls have tests in `internal/evaluation` and `cmd/ziba-eval`.

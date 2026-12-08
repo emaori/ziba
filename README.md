@@ -234,15 +234,18 @@ blocking other ingestion work.
 
 ## Local development and checks
 
-Use `go run ./cmd/ziba evaluate` for isolated, rule-driven AI evaluation through
-both production provider adapters. Offline runs never call providers; live runs
-require explicit opt-in and budgets. Reports support replay, baseline comparison
-and human review. See the [evaluation guide](docs/ai-evaluation.md) for scenario
-coverage, disposable SQL checks, CI and how to assess the initial scoring weights.
+Use `make eval` for rule-driven offline AI evaluation and `make eval-live` for
+budgeted runs against the configured real AI provider. The separate `ziba-eval`
+development binary shares production adapters and pipeline rules; its runner,
+scripted responses and scenarios are excluded from the deployed `ziba` binary.
+Build it with `make build-eval`. See the [evaluation guide](docs/ai-evaluation.md)
+for selection, provider setup, replay, review, baseline comparison and CI.
 
 Use Go matching [go.mod](go.mod) and PostgreSQL. The Make targets for local
-commands require a `.env` file; the file is sourced by the recipes, while the
-binary itself reads process environment variables. Set `ZIBA_DATABASE_URL` to
+application commands require a `.env` file; the file is sourced by the recipes,
+while the binary itself reads process environment variables. `make eval` needs
+no `.env`; `make eval-live` loads it when present or uses exported settings.
+Set `ZIBA_DATABASE_URL` to
 your development database. For real analysis also set `ZIBA_AI_PROVIDER`, the
 matching API key, `ZIBA_FAST_MODEL` and `ZIBA_CAPABLE_MODEL`.
 

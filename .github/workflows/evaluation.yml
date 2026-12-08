@@ -31,13 +31,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Test evaluation controls and production adapters
-        run: go test -race ./internal/evaluation ./internal/pipeline ./internal/job ./cmd/ziba
+        run: go test -race ./internal/evaluation ./internal/pipeline ./internal/job ./cmd/ziba ./cmd/ziba-eval
+      - name: Build both binaries and check production isolation
+        run: |
+          make build build-eval
+          production_deps=$(go list -deps ./cmd/ziba)
+          case "$production_deps" in
+            *github.com/emaori/ziba/internal/evaluation*)
+              echo "::error::production binary depends on evaluation tooling"
+              exit 1
+              ;;
+          esac
       - name: Run versioned scenarios and disposable SQL checks
         run: >-
-          go run ./cmd/ziba evaluate -mode offline
-          -code-version "${{ github.sha }}"
-          -test-database-url "$ZIBA_EVAL_TEST_DATABASE_URL"
-          -out evaluation-results
+          make eval ARGS="-code-version ${{ github.sha }}
+          -test-database-url $ZIBA_EVAL_TEST_DATABASE_URL
+          -out evaluation-results"
       - name: Publish readable results
         if: always()
         run: |
