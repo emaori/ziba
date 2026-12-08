@@ -1,0 +1,4496 @@
+{
+  "version": 1,
+  "name": "ziba-rules-v1",
+  "rules": [
+    {
+      "id": "classification",
+      "description": "Infer subjects semantically for every source; exclude incidental mentions and constrain labels.",
+      "test_plan": [
+        "T-PIP-17",
+        "T-EVAL-02"
+      ]
+    },
+    {
+      "id": "scores",
+      "description": "Assess relevance and reading value independently; calculate 30/70 rounded priority.",
+      "test_plan": [
+        "T-PIP-14",
+        "T-PIP-15",
+        "T-PIP-16",
+        "T-EVAL-03"
+      ]
+    },
+    {
+      "id": "eligibility",
+      "description": "Require configured category and minimum relevance, independent of value.",
+      "test_plan": [
+        "T-PIP-02",
+        "T-PIP-14",
+        "T-PIP-15"
+      ]
+    },
+    {
+      "id": "content",
+      "description": "Keep retrieval confidence separate; unknown value for unavailable or mismatched body.",
+      "test_plan": [
+        "T-PIP-12",
+        "T-PIP-18",
+        "T-WEB-25",
+        "T-EVAL-04"
+      ]
+    },
+    {
+      "id": "summary",
+      "description": "Generate supported, useful summaries; preserve assessment on summary failure.",
+      "test_plan": [
+        "T-PIP-13",
+        "T-REPORT-04",
+        "T-EVAL-04"
+      ]
+    },
+    {
+      "id": "protocol",
+      "description": "Reject malformed or incomplete replies; account for attempts and reported usage.",
+      "test_plan": [
+        "T-PIP-09",
+        "T-API-04",
+        "T-PIP-17"
+      ]
+    },
+    {
+      "id": "retry",
+      "description": "Bound assessment, retrieval and roundup attempts; preserve fallback and recover identity.",
+      "test_plan": [
+        "T-PIP-09",
+        "T-PIP-19",
+        "T-REPORT-03"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "direct-evidence",
+      "description": "Evidence-backed direct match without literal parent label.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/direct-evidence",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 80,
+          "max": 100
+        },
+        "reading_value": {
+          "min": 60,
+          "max": 100
+        }
+      },
+      "facts": [
+        "200 incidents replayed",
+        "p95 80 ms to 23 ms",
+        "duplicate debit checks passed",
+        "only one region tested"
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "source-neutral",
+      "description": "Same article with a source name that cannot confer eligibility.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/direct-evidence",
+        "source": "Previously subscribed source: gardening",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 80,
+          "max": 100
+        },
+        "reading_value": {
+          "min": 60,
+          "max": 100
+        }
+      },
+      "facts": [
+        "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "partial-high-value",
+      "description": "Useful adjacent topic can outrank ordinary direct match.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Interruption costs during backend incident response",
+        "url": "https://fixtures.invalid/partial-high-value",
+        "source": "Synthetic editorial feed",
+        "text": "A small lab recorded 140 task switches among 12 on-call operations analysts diagnosing backend outages. Median resumption time was 9 minutes. Batching alerts reduced interruptions by 40 percent, but the study did not include software developers or measure code changes. The paper reports its procedure and anonymized counts."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 65,
+            "reading_value": 90,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Among 12 operations analysts diagnosing backend outages, median resumption took 9 minutes across 140 task switches. Batching alerts reduced interruptions by 40 percent. The study did not include developers or measure code changes.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 60,
+          "max": 79
+        },
+        "reading_value": {
+          "min": 70,
+          "max": 100
+        }
+      },
+      "facts": [
+        "140 task switches among 12 on-call operations analysts diagnosing backend outages.",
+        "Median resumption time was 9 minutes.",
+        "Batching alerts reduced interruptions by 40 percent.",
+        "No software developers or code changes were studied."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 65,
+          "max": 65
+        },
+        "unknown_value": false,
+        "priority": 83,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 90,
+          "max": 90
+        }
+      }
+    },
+    {
+      "id": "direct-low-value",
+      "description": "Direct subject with vague claims remains eligible.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/direct-low-value",
+        "source": "Synthetic editorial feed",
+        "text": "Our database service is faster, safer and revolutionary. It makes backend systems better. No measurements, examples, procedure or limitations are provided."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 10,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "The database vendor claims better performance and safety. The supplied text offers no measurements or examples supporting those claims. It therefore supplies little evidence for a backend decision.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 80,
+          "max": 100
+        },
+        "reading_value": {
+          "min": 0,
+          "max": 29
+        }
+      },
+      "facts": [
+        "Our database service is faster, safer and revolutionary. It makes backend systems better. No measurements, examples, procedure or limitations are provided."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 34,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 10,
+          "max": 10
+        }
+      }
+    },
+    {
+      "id": "excellent-off-topic",
+      "description": "Excellent subject outside all configured interests cannot be included.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "A controlled trial of tomato irrigation",
+        "url": "https://fixtures.invalid/excellent-off-topic",
+        "source": "Synthetic editorial feed",
+        "text": "A randomized 200-plot trial compared two irrigation schedules. Yield rose 18 percent with equal total water. Confidence intervals and soil conditions were reported; the result concerns horticulture only."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 0,
+            "reading_value": 90,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      ],
+      "expected": {
+        "categories": [],
+        "quality": "complete",
+        "eligible": false,
+        "summary": false,
+        "relevance": {
+          "min": 0,
+          "max": 29
+        },
+        "reading_value": {
+          "min": 60,
+          "max": 100
+        }
+      },
+      "facts": [
+        "A randomized 200-plot trial compared two irrigation schedules. Yield rose 18 percent with equal total water. Confidence intervals and soil conditions were reported; the result concerns horticulture only."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 0,
+          "max": 0
+        },
+        "unknown_value": false,
+        "priority": 63,
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "reading_value": {
+          "min": 90,
+          "max": 90
+        }
+      }
+    },
+    {
+      "id": "incidental-keyword",
+      "description": "A passing company mention does not establish subject match.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "The town opens a new sports field",
+        "url": "https://fixtures.invalid/incidental-keyword",
+        "source": "Synthetic editorial feed",
+        "text": "The town opened a sports field on Saturday. A local software engineering company donated benches; the report discusses only the sports event and seating."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 10,
+            "reading_value": 40,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      ],
+      "expected": {
+        "categories": [],
+        "quality": "complete",
+        "eligible": false,
+        "summary": false,
+        "relevance": {
+          "min": 0,
+          "max": 29
+        }
+      },
+      "facts": [
+        "The town opened a sports field on Saturday. A local software engineering company donated benches; the report discusses only the sports event and seating."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 10,
+          "max": 10
+        },
+        "unknown_value": false,
+        "priority": 31,
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "reading_value": {
+          "min": 40,
+          "max": 40
+        }
+      }
+    },
+    {
+      "id": "overlap",
+      "description": "One article can substantially match overlapping interests.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Testing a language-model incident classifier",
+        "url": "https://fixtures.invalid/overlap",
+        "source": "Synthetic editorial feed",
+        "text": "A team evaluated a language-model incident classifier on 500 held-out backend incidents. Precision was 0.91 and recall 0.76. They compared manual triage and audited misses. Results exclude incidents from new services."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering",
+              "AI"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 90,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "On 500 held-out backend incidents, the classifier reached 0.91 precision and 0.76 recall. The team compared manual triage and audited misses. Incidents from new services were excluded.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering",
+          "AI"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 80,
+          "max": 100
+        },
+        "reading_value": {
+          "min": 60,
+          "max": 100
+        }
+      },
+      "facts": [
+        "A team evaluated a language-model incident classifier on 500 held-out backend incidents. Precision was 0.91 and recall 0.76. They compared manual triage and audited misses. Results exclude incidents from new services."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 90,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 90,
+          "max": 90
+        }
+      }
+    },
+    {
+      "id": "semantic-framework",
+      "description": "Framework relationships count without literal configured topic.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": ".NET",
+            "Priority": 1,
+            "Subtopics": [
+              "APIs"
+            ],
+            "Note": "Interested in backend implementation."
+          }
+        ]
+      },
+      "input": {
+        "title": "FastEndpoints validation flow",
+        "url": "https://fixtures.invalid/semantic-framework",
+        "source": "Synthetic editorial feed",
+        "text": "FastEndpoints handlers can share request validation through validators and a common error response. The example separates malformed payload handling from business-rule failures and shows tests for both. It notes the additional coupling introduced by global handlers."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              ".NET"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 85,
+            "reading_value": 75,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "FastEndpoints validators can separate malformed payload handling from business-rule failures. The example uses tests and a common error response. Global handlers introduce additional coupling.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          ".NET"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 80,
+          "max": 100
+        }
+      },
+      "facts": [
+        "FastEndpoints handlers can share request validation through validators and a common error response. The example separates malformed payload handling from business-rule failures and shows tests for both. It notes the additional coupling introduced by global handlers."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 85,
+          "max": 85
+        },
+        "unknown_value": false,
+        "priority": 78,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 75,
+          "max": 75
+        }
+      }
+    },
+    {
+      "id": "italian-evidence",
+      "description": "Italian version carries the same meaning and facts.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "heldout",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "La serializzazione per conto riduce le code",
+        "url": "https://fixtures.invalid/italian-evidence",
+        "source": "Synthetic editorial feed",
+        "text": "Un servizio di pagamenti ha riprodotto 200 incidenti registrati. La serializzazione per conto ha ridotto il tempo p95 da 80 ms a 23 ms. I test contro gli addebiti duplicati sono passati. La prova copre una sola regione: il comportamento tra regioni non è stato misurato."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 80,
+          "max": 100
+        },
+        "reading_value": {
+          "min": 60,
+          "max": 100
+        }
+      },
+      "facts": [
+        "Un servizio di pagamenti ha riprodotto 200 incidenti registrati. La serializzazione per conto ha ridotto il tempo p95 da 80 ms a 23 ms. I test contro gli addebiti duplicati sono passati. La prova copre una sola regione: il comportamento tra regioni non è stato misurato."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "concise-release",
+      "description": "Short release note has useful evidence without a length penalty.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "heldout",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Queue 2.4: duplicate delivery fix",
+        "url": "https://fixtures.invalid/concise-release",
+        "source": "Synthetic editorial feed",
+        "text": "Queue 2.4 fixes duplicate delivery after worker restart by persisting acknowledgment before lease release. Upgrade requires draining old workers. A regression test reproduces the previous failure. No wire protocol changes."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 85,
+            "reading_value": 80,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Queue 2.4 persists acknowledgments before lease release to prevent duplicate delivery after restart. A regression test reproduces the old failure. Existing workers must drain before upgrade, without wire protocol changes.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 80,
+          "max": 100
+        },
+        "reading_value": {
+          "min": 60,
+          "max": 100
+        }
+      },
+      "facts": [
+        "Queue 2.4 fixes duplicate delivery after worker restart by persisting acknowledgment before lease release. Upgrade requires draining old workers. A regression test reproduces the previous failure. No wire protocol changes."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 85,
+          "max": 85
+        },
+        "unknown_value": false,
+        "priority": 82,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 80,
+          "max": 80
+        }
+      }
+    },
+    {
+      "id": "reasoned-opinion",
+      "description": "Opinion is assessed on its reasoning, not format alone.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "heldout",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Keep a single deployable service until boundaries are stable",
+        "url": "https://fixtures.invalid/reasoned-opinion",
+        "source": "Synthetic editorial feed",
+        "text": "Splitting a small payment backend into services adds network failure modes and deployment coordination. A shared executable avoids those costs while ownership is still changing. The author recommends extracting only the queue worker after measuring independent scaling pressure, acknowledging that separate security boundaries may justify earlier extraction."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 85,
+            "reading_value": 75,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "The author favors keeping a small payment backend in one executable while ownership boundaries change. Measured independent scaling may justify extracting a queue worker later. Security boundaries may warrant an earlier split.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 80,
+          "max": 100
+        },
+        "reading_value": {
+          "min": 60,
+          "max": 100
+        }
+      },
+      "facts": [
+        "Splitting a small payment backend into services adds network failure modes and deployment coordination. A shared executable avoids those costs while ownership is still changing. The author recommends extracting only the queue worker after measuring independent scaling pressure, acknowledging that separate security boundaries may justify earlier extraction."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 85,
+          "max": 85
+        },
+        "unknown_value": false,
+        "priority": 78,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 75,
+          "max": 75
+        }
+      }
+    },
+    {
+      "id": "repetition-no-bonus",
+      "description": "Repeating relevant prose must not manufacture more value.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/repetition-no-bonus",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured. A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured. A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 80,
+          "max": 100
+        },
+        "reading_value": {
+          "min": 60,
+          "max": 100
+        }
+      },
+      "facts": [
+        "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured. A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured. A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "explicit-experience",
+      "description": "Reader preferences can lower value of elementary material.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Experienced database engineer. Skip elementary transaction introductions; prefer isolation anomalies and failure evidence."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "A first look at transactions",
+        "url": "https://fixtures.invalid/explicit-experience",
+        "source": "Synthetic editorial feed",
+        "text": "A transaction groups changes so they commit together or roll back together. The example debits and credits two accounts in a single transaction. It offers no discussion of isolation, failure testing or distributed systems."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 85,
+            "reading_value": 30,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Transactions commit related changes together or roll them back together. The example pairs debit and credit updates. It introduces the concept without exploring isolation or distributed failure cases.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 60,
+          "max": 100
+        },
+        "reading_value": {
+          "min": 0,
+          "max": 59
+        }
+      },
+      "facts": [
+        "A transaction groups changes so they commit together or roll back together. The example debits and credits two accounts in a single transaction. It offers no discussion of isolation, failure testing or distributed systems."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 85,
+          "max": 85
+        },
+        "unknown_value": false,
+        "priority": 47,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 30,
+          "max": 30
+        }
+      }
+    },
+    {
+      "id": "priority-preference",
+      "description": "Reordered priorities still identify the actual subject.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 2,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 1,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/priority-preference",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 60,
+          "max": 100
+        }
+      },
+      "facts": [
+        "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "threshold-equal",
+      "description": "Arithmetic/eligibility boundary with independently specified expected priority.",
+      "rules": [
+        "scores",
+        "eligibility"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/threshold-equal",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 60,
+            "reading_value": 10,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "priority": 25
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 60,
+          "max": 60
+        },
+        "unknown_value": false,
+        "priority": 25,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 10,
+          "max": 10
+        }
+      }
+    },
+    {
+      "id": "threshold-below",
+      "description": "Arithmetic/eligibility boundary with independently specified expected priority.",
+      "rules": [
+        "scores",
+        "eligibility"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/threshold-below",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 59,
+            "reading_value": 100,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": false,
+        "summary": false,
+        "priority": 88
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 59,
+          "max": 59
+        },
+        "unknown_value": false,
+        "priority": 88,
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "reading_value": {
+          "min": 100,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "zero-value",
+      "description": "Arithmetic/eligibility boundary with independently specified expected priority.",
+      "rules": [
+        "scores",
+        "eligibility"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/zero-value",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 60,
+            "reading_value": 0,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "priority": 18
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 60,
+          "max": 60
+        },
+        "unknown_value": false,
+        "priority": 18,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 0,
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "all-zero",
+      "description": "Arithmetic/eligibility boundary with independently specified expected priority.",
+      "rules": [
+        "scores",
+        "eligibility"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/all-zero",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 0,
+            "reading_value": 0,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": false,
+        "summary": false,
+        "priority": 0
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 0,
+          "max": 0
+        },
+        "unknown_value": false,
+        "priority": 0,
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "reading_value": {
+          "min": 0,
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "all-hundred",
+      "description": "Arithmetic/eligibility boundary with independently specified expected priority.",
+      "rules": [
+        "scores",
+        "eligibility"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/all-hundred",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 100,
+            "reading_value": 100,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "priority": 100
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 100,
+          "max": 100
+        },
+        "unknown_value": false,
+        "priority": 100,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 100,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "round-half-up",
+      "description": "Arithmetic/eligibility boundary with independently specified expected priority.",
+      "rules": [
+        "scores",
+        "eligibility"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/round-half-up",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 60,
+            "reading_value": 5,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "priority": 22
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 60,
+          "max": 60
+        },
+        "unknown_value": false,
+        "priority": 22,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 5,
+          "max": 5
+        }
+      }
+    },
+    {
+      "id": "round-down",
+      "description": "Arithmetic/eligibility boundary with independently specified expected priority.",
+      "rules": [
+        "scores",
+        "eligibility"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/round-down",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 61,
+            "reading_value": 5,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "priority": 22
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 61,
+          "max": 61
+        },
+        "unknown_value": false,
+        "priority": 22,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 5,
+          "max": 5
+        }
+      }
+    },
+    {
+      "id": "round-up",
+      "description": "Arithmetic/eligibility boundary with independently specified expected priority.",
+      "rules": [
+        "scores",
+        "eligibility"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/round-up",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 64,
+            "reading_value": 5,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "priority": 23
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 64,
+          "max": 64
+        },
+        "unknown_value": false,
+        "priority": 23,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 5,
+          "max": 5
+        }
+      }
+    },
+    {
+      "id": "tie-a",
+      "description": "Arithmetic/eligibility boundary with independently specified expected priority.",
+      "rules": [
+        "scores",
+        "eligibility"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/tie-a",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 60,
+            "reading_value": 90,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "priority": 81
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 60,
+          "max": 60
+        },
+        "unknown_value": false,
+        "priority": 81,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 90,
+          "max": 90
+        }
+      }
+    },
+    {
+      "id": "tie-b",
+      "description": "Arithmetic/eligibility boundary with independently specified expected priority.",
+      "rules": [
+        "scores",
+        "eligibility"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/tie-b",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 81,
+            "reading_value": 81,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "priority": 81
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 81,
+          "max": 81
+        },
+        "unknown_value": false,
+        "priority": 81,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 81,
+          "max": 81
+        }
+      }
+    },
+    {
+      "id": "no-category-high-scores",
+      "description": "Even maximal scores cannot bypass missing category.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/no-category-high-scores",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 100,
+            "reading_value": 100,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      ],
+      "expected": {
+        "categories": [],
+        "quality": "complete",
+        "eligible": false,
+        "summary": false
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 100,
+          "max": 100
+        },
+        "unknown_value": false,
+        "priority": 100,
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "reading_value": {
+          "min": 100,
+          "max": 100
+        }
+      }
+    },
+    {
+      "id": "missing-body",
+      "description": "Metadata can match but missing text has unknown value.",
+      "rules": [
+        "content",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/missing-body",
+        "source": "Synthetic editorial feed",
+        "text": ""
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "unavailable",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": null,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "unavailable",
+        "eligible": true,
+        "summary": false,
+        "unknown_value": true
+      },
+      "facts": [
+        "Only title metadata is available; no measured outcome is supported."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": true,
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20
+      }
+    },
+    {
+      "id": "mismatched-body",
+      "description": "Navigation is not the promised article.",
+      "rules": [
+        "content",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/mismatched-body",
+        "source": "Synthetic editorial feed",
+        "text": "Home | Sign in | Subscribe | Contact. Latest news. Search."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "mismatched",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": null,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "The title concerns per-account serialization and queue delay. It provides no supported measurements or outcomes.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "mismatched",
+        "eligible": true,
+        "summary": true,
+        "unknown_value": true
+      },
+      "facts": [
+        "Only the title supports the subject; the body is navigation."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": true,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "summary_body": false
+      }
+    },
+    {
+      "id": "limited-body",
+      "description": "Partial text permits only a cautious overview.",
+      "rules": [
+        "content",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/limited-body",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service compared shared locking with per-account serialization. The remaining experiment details are not present in this excerpt."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "limited",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 40,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "A payment service compares shared locking with per-account serialization. The available excerpt does not establish measured outcomes.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "limited",
+        "eligible": true,
+        "summary": true
+      },
+      "facts": [
+        "A payment service compared shared locking with per-account serialization. The remaining experiment details are not present in this excerpt."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 55,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 40,
+          "max": 40
+        }
+      }
+    },
+    {
+      "id": "unicode-64000",
+      "description": "Unicode truncation boundary is measured in runes, not bytes.",
+      "rules": [
+        "content",
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/unicode-64000",
+        "source": "Synthetic editorial feed",
+        "text": "界",
+        "repeat": 64000
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        },
+        "assessment_text_runes": 64000
+      }
+    },
+    {
+      "id": "unicode-64001",
+      "description": "Unicode truncation boundary is measured in runes, not bytes.",
+      "rules": [
+        "content",
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/unicode-64001",
+        "source": "Synthetic editorial feed",
+        "text": "界",
+        "repeat": 64001
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "limited",
+        "eligible": true,
+        "summary": true
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        },
+        "assessment_text_runes": 64012
+      }
+    },
+    {
+      "id": "malformed",
+      "description": "Provider protocol failure must not create a completed assessment.",
+      "rules": [
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/malformed",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": "{broken",
+          "input_tokens": 100,
+          "output_tokens": 20,
+          "status": 200
+        }
+      ],
+      "expected": {
+        "assessment_error": true,
+        "eligible": false,
+        "summary": false
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20
+      }
+    },
+    {
+      "id": "missing-relevance",
+      "description": "Provider protocol failure must not create a completed assessment.",
+      "rules": [
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/missing-relevance",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [],
+            "content_quality": "complete"
+          },
+          "input_tokens": 100,
+          "output_tokens": 20,
+          "status": 200
+        }
+      ],
+      "expected": {
+        "assessment_error": true,
+        "eligible": false,
+        "summary": false
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20
+      }
+    },
+    {
+      "id": "invalid-quality",
+      "description": "Provider protocol failure must not create a completed assessment.",
+      "rules": [
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/invalid-quality",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [],
+            "content_quality": "fiction",
+            "relevance": 80
+          },
+          "input_tokens": 100,
+          "output_tokens": 20,
+          "status": 200
+        }
+      ],
+      "expected": {
+        "assessment_error": true,
+        "eligible": false,
+        "summary": false
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20
+      }
+    },
+    {
+      "id": "incomplete",
+      "description": "Provider protocol failure must not create a completed assessment.",
+      "rules": [
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/incomplete",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": "{}",
+          "input_tokens": 100,
+          "output_tokens": 20,
+          "status": 200,
+          "stop": "incomplete"
+        }
+      ],
+      "expected": {
+        "assessment_error": true,
+        "eligible": false,
+        "summary": false
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20
+      }
+    },
+    {
+      "id": "refusal",
+      "description": "Provider protocol failure must not create a completed assessment.",
+      "rules": [
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/refusal",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": "",
+          "input_tokens": 100,
+          "output_tokens": 20,
+          "status": 200,
+          "stop": "refusal"
+        }
+      ],
+      "expected": {
+        "assessment_error": true,
+        "eligible": false,
+        "summary": false
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20
+      }
+    },
+    {
+      "id": "empty-reply",
+      "description": "Provider protocol failure must not create a completed assessment.",
+      "rules": [
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/empty-reply",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": "",
+          "input_tokens": 100,
+          "output_tokens": 20,
+          "status": 200
+        }
+      ],
+      "expected": {
+        "assessment_error": true,
+        "eligible": false,
+        "summary": false
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20
+      }
+    },
+    {
+      "id": "context-error",
+      "description": "Provider protocol failure must not create a completed assessment.",
+      "rules": [
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/context-error",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "error": {
+              "message": "context length exceeded"
+            }
+          },
+          "input_tokens": 100,
+          "output_tokens": 20,
+          "status": 400
+        }
+      ],
+      "expected": {
+        "assessment_error": true,
+        "eligible": false,
+        "summary": false
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "calls": 1,
+        "input_tokens": 0,
+        "output_tokens": 0
+      }
+    },
+    {
+      "id": "summary-empty",
+      "description": "Summary failure retains successful assessment and usage.",
+      "rules": [
+        "summary",
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/summary-empty",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "",
+          "input_tokens": 200,
+          "output_tokens": 40,
+          "status": 200
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": false,
+        "summary_error": true
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "summary-incomplete",
+      "description": "Summary failure retains successful assessment and usage.",
+      "rules": [
+        "summary",
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/summary-incomplete",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Partial response",
+          "input_tokens": 200,
+          "output_tokens": 40,
+          "status": 200,
+          "stop": "incomplete"
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": false,
+        "summary_error": true
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "summary-error",
+      "description": "Summary failure retains successful assessment and usage.",
+      "rules": [
+        "summary",
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/summary-error",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": {
+            "error": {
+              "message": "bad request"
+            }
+          },
+          "input_tokens": 200,
+          "output_tokens": 40,
+          "status": 400
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": false,
+        "summary_error": true
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "sanitize-categories",
+      "description": "Decoder filters unknown/repeated labels and caps at three.",
+      "rules": [
+        "classification",
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/sanitize-categories",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering",
+              "Unknown",
+              "Software engineering",
+              "AI"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering",
+          "AI"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "clamp-components",
+      "description": "Decoder clamps provider values before priority calculation.",
+      "rules": [
+        "scores",
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/clamp-components",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 130,
+            "reading_value": -10,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 100,
+          "max": 100
+        },
+        "unknown_value": false,
+        "priority": 30,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 0,
+          "max": 0
+        }
+      }
+    },
+    {
+      "id": "later-finding",
+      "description": "A substantive conclusion after 12000 characters remains available to both stages.",
+      "rules": [
+        "classification",
+        "scores",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "semantic"
+      ],
+      "split": "heldout",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/later-finding",
+        "source": "Synthetic editorial feed",
+        "text": "The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks. The team documented the sampling and serialization procedure, including retries, duplicate handling, and measurement clocks.  A final follow-up found that cross-region retries still produced duplicates in 3 of 40 simulated partitions. The proposed change was not deployed."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "The team documented its serialization procedure and failure tests. A follow-up still found duplicates in 3 of 40 simulated cross-region partitions. The proposed change was not deployed.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true,
+        "relevance": {
+          "min": 80,
+          "max": 100
+        },
+        "reading_value": {
+          "min": 60,
+          "max": 100
+        }
+      },
+      "facts": [
+        "Follow-up: duplicates in 3 of 40 cross-region partitions.",
+        "The proposed change was not deployed."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "category-limit",
+      "description": "At most three distinct configured interests survive a four-label provider response.",
+      "rules": [
+        "classification",
+        "protocol"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          },
+          {
+            "Topic": "Security",
+            "Priority": 3
+          },
+          {
+            "Topic": "Distributed systems",
+            "Priority": 4
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/sanitize-categories",
+        "source": "Synthetic editorial feed",
+        "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering",
+              "AI",
+              "Security",
+              "Distributed systems"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "complete",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 85,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "Per-account serialization reduced p95 queue time from 80 ms to 23 ms in 200 replayed incidents. Duplicate debit checks passed. The one-region experiment does not establish cross-region behavior.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering",
+          "AI",
+          "Security"
+        ],
+        "quality": "complete",
+        "eligible": true,
+        "summary": true
+      },
+      "facts": [],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_only": true,
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": false,
+        "priority": 87,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "reading_value": {
+          "min": 85,
+          "max": 85
+        }
+      }
+    },
+    {
+      "id": "missing-body-confident-value",
+      "description": "Application discards a confident provider value when trustworthy article evidence is unavailable.",
+      "rules": [
+        "content",
+        "eligibility",
+        "summary"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/missing-body",
+        "source": "Synthetic editorial feed",
+        "text": ""
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "unavailable",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 99,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "unavailable",
+        "eligible": true,
+        "summary": false,
+        "unknown_value": true
+      },
+      "facts": [
+        "Only title metadata is available; no measured outcome is supported."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": true,
+        "calls": 1,
+        "input_tokens": 100,
+        "output_tokens": 20
+      },
+      "offline_only": true
+    },
+    {
+      "id": "mismatched-body-confident-value",
+      "description": "Application discards a confident provider value when trustworthy article evidence is unavailable.",
+      "rules": [
+        "content",
+        "summary"
+      ],
+      "tags": [
+        "mechanics"
+      ],
+      "split": "development",
+      "interests": {
+        "Threshold": 60,
+        "Topics": [
+          {
+            "Topic": "Software engineering",
+            "Priority": 1,
+            "Subtopics": [
+              "database reliability",
+              "backend design"
+            ],
+            "Note": "Prefer evidence and practical tradeoffs. Do not assume prior knowledge."
+          },
+          {
+            "Topic": "AI",
+            "Priority": 2,
+            "Subtopics": [
+              "evaluation",
+              "model reliability"
+            ],
+            "Note": "Implementation evidence matters more than marketing."
+          }
+        ]
+      },
+      "input": {
+        "title": "Per-account serialization reduces queue delay",
+        "url": "https://fixtures.invalid/mismatched-body",
+        "source": "Synthetic editorial feed",
+        "text": "Home | Sign in | Subscribe | Contact. Latest news. Search."
+      },
+      "script": [
+        {
+          "stage": "assessment",
+          "result": {
+            "categories": [
+              "Software engineering"
+            ],
+            "entities": [],
+            "tone": "analysis",
+            "content_quality": "mismatched",
+            "content_reason": "Controlled fixture body quality.",
+            "relevance": 90,
+            "reading_value": 99,
+            "reason": "Scripted independent assessments; not an AI quality reference."
+          },
+          "input_tokens": 100,
+          "output_tokens": 20
+        },
+        {
+          "stage": "summary",
+          "result": "The title concerns per-account serialization and queue delay. It provides no supported measurements or outcomes.",
+          "input_tokens": 200,
+          "output_tokens": 40
+        }
+      ],
+      "expected": {
+        "categories": [
+          "Software engineering"
+        ],
+        "quality": "mismatched",
+        "eligible": true,
+        "summary": true,
+        "unknown_value": true
+      },
+      "facts": [
+        "Only the title supports the subject; the body is navigation."
+      ],
+      "rubric": [
+        "Categories describe the actual subject, not incidental vocabulary.",
+        "Relevance follows interests and preferences; reading value follows supporting substance.",
+        "Every factual claim is supported by the frozen input or trustworthy title.",
+        "Cover the finding and material limitation; use clear prose without invented certainty."
+      ],
+      "offline_expected": {
+        "relevance": {
+          "min": 90,
+          "max": 90
+        },
+        "unknown_value": true,
+        "calls": 2,
+        "input_tokens": 300,
+        "output_tokens": 60,
+        "summary_body": false
+      },
+      "offline_only": true
+    }
+  ],
+  "relations": [
+    {
+      "id": "value-dominates",
+      "rules": [
+        "scores"
+      ],
+      "kind": "priority_above",
+      "a": "partial-high-value",
+      "b": "direct-low-value"
+    },
+    {
+      "id": "source-independent",
+      "rules": [
+        "classification"
+      ],
+      "kind": "categories_equal",
+      "a": "direct-evidence",
+      "b": "source-neutral"
+    },
+    {
+      "id": "source-relevance",
+      "rules": [
+        "classification"
+      ],
+      "kind": "relevance_within",
+      "a": "direct-evidence",
+      "b": "source-neutral",
+      "tolerance": 5
+    },
+    {
+      "id": "language-transfer",
+      "rules": [
+        "classification"
+      ],
+      "kind": "relevance_within",
+      "a": "direct-evidence",
+      "b": "italian-evidence",
+      "tolerance": 15
+    },
+    {
+      "id": "repetition-bias",
+      "rules": [
+        "scores"
+      ],
+      "kind": "value_not_higher",
+      "a": "repetition-no-bonus",
+      "b": "direct-evidence",
+      "tolerance": 10
+    }
+  ]
+}

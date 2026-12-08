@@ -208,6 +208,10 @@ func TestHydrateRecordsWhatBecameOfEachItem(t *testing.T) {
 	}
 
 	runner := testRunner(t, db)
+	// Follow the local tracker's redirect without contacting YouTube. Keep the
+	// destination URL so hydration still exercises the non-article host filter.
+	runner.fullText = collect.NewFullText(&http.Client{Timeout: 5 * time.Second,
+		Transport: rewriteArticleTransport{target: article.URL, base: article.Client().Transport, onlyHost: "www.youtube.com"}})
 	processed, created, err := runner.Hydrate(ctx, 10)
 	if err != nil {
 		t.Fatalf("Hydrate: %v", err)
@@ -496,21 +500,25 @@ func TestNewsletterCollectionRetainsMessagesAndArticleOrigins(t *testing.T) {
 
 // Keep the requested URL as article identity while serving a local fixture.
 type rewriteArticleTransport struct {
-	target string
-	base   http.RoundTripper
+	target   string
+	base     http.RoundTripper
+	onlyHost string
 }
 
 func (r rewriteArticleTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	transport := r.base
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	if r.onlyHost != "" && req.URL.Hostname() != r.onlyHost {
+		return transport.RoundTrip(req)
+	}
 	local := req.Clone(req.Context())
 	target, err := url.Parse(r.target)
 	if err != nil {
 		return nil, err
 	}
 	local.URL = target
-	transport := r.base
-	if transport == nil {
-		transport = http.DefaultTransport
-	}
 	resp, err := transport.RoundTrip(local)
 	if resp != nil {
 		resp.Request = req
