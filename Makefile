@@ -151,6 +151,12 @@ image-dev:
 	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE):latest-dev .
 	docker build -t $(BROWSER_IMAGE):latest-dev ./browser
 
+image-dev-api-only:
+	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE):latest-dev .
+
+image-dev-browser-only:
+	docker build -t $(BROWSER_IMAGE):latest-dev ./browser
+
 ## deploy: rebuild the image and bring the stack up (local by default)
 deploy: image up
 
