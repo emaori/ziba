@@ -21,3 +21,8 @@ coverage.out
 
 # OS noise
 .DS_Store
+
+.vscode
+
+._*
+

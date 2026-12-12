@@ -1,95 +1,73 @@
 # AI evaluation
 
-`ziba-eval` runs a versioned suite against the production OpenAI and Claude
-adapters, their actual prompts/schemas, and the production pipeline. It bypasses
-application setup and never reads the production database URL. No production
-articles, summaries, scores or configuration are read or changed.
+`ziba-eval` checks the production AI adapters and pipeline using a versioned
+[scenario suite](../internal/evaluation/scenarios.json). Offline runs use scripted
+replies; live runs call a real provider and cost money. The tool does not read or
+change the application database and is excluded from the deployed binary.
 
-This is a separate development binary in `cmd/ziba-eval`. Its runner, scripted
-provider transport, disposable SQL checks and embedded scenarios are excluded
-from the production `ziba` binary and Docker image. `make build` builds the app;
-`make build-eval` builds `bin/ziba-eval`. The examples below can also use that
-binary in place of `go run ./cmd/ziba-eval`.
+## Setup
 
-## Run offline
+Run commands from the repository root with the Go version required by
+[go.mod](../go.mod) (currently **1.26.2 or newer**). If an older Go installation
+fails with `GOTOOLCHAIN=local`, allow Go to download the required toolchain:
 
 ```sh
-make eval ARGS="-out /tmp/ziba-offline-1"
+export GOTOOLCHAIN=auto
+```
+
+Use the Make targets below, or build the standalone CLI for all commands:
+
+```sh
+make build-eval
+bin/ziba-eval -h          # All run flags and defaults
+bin/ziba-eval review -h   # Review flags
+bin/ziba-eval compare -h  # Comparison flags
+bin/ziba-eval version    # Build version
+```
+
+`go run ./cmd/ziba-eval` can replace `bin/ziba-eval` in any example.
+
+## List and run offline
+
+```sh
 make eval ARGS="-list"
-make eval ARGS="-cases threshold-equal,threshold-below"
+make eval
+make eval ARGS="-cases threshold-equal,threshold-below -out /tmp/ziba-offline-1"
 make eval ARGS="-tags semantic -split heldout -providers claude"
 ```
 
-Every output directory must be new. Omitting `-out` creates a temporary directory.
-Each run saves `report.json`, `report.md` and `feedback.json`. Reports include
-NOT RUN rows for filtered cases and SKIP reasons for missing infrastructure.
-The command fails on automatic failures, baseline regressions or no executed
-cases. REVIEW is a successful automatic run still requiring semantic review.
+`-list` prints **case ID, split, rule IDs and description**, then exits without
+running cases or writing reports. It lists the whole suite, including a custom
+`-suite`; selection filters do not narrow the listing. Tags are in the suite JSON.
 
-`make eval` does not load `.env` and enforces offline mode, including when ARGS
-contains a different mode. Use the standalone tool directly for replay, review
-and comparison. Ordinary Go tests remain available through `make test`.
+`make eval` enforces offline mode, does not load `.env` and makes no provider
+requests. It checks pipeline mechanics, not the quality of a real model.
 
-Offline uses invented responses through an intercepting transport. It never
-forwards network requests, even if API keys, model names or production database
-settings are present. It verifies decoding, clamping, rounding, classification
-constraints, eligibility, summary gating, failure handling and token accounting.
-Its classification and score metrics describe scripts, not model intelligence.
-It does not use the keyword-based offline analyzer as a semantic oracle.
+| Run flag | Meaning / default |
+| --- | --- |
+| `-h` | Show help and exit. |
+| `-list` | List scenarios and exit. |
+| `-mode MODE` | `offline` (default), `live` or `replay`. Use the standalone CLI for replay. |
+| `-suite FILE` | Custom version-1 JSON suite; default is embedded. |
+| `-cases ID,ID` | Run only these case IDs; default all. |
+| `-tags TAG,TAG` | Match any listed tag; default all. |
+| `-split NAME` | `development` or `heldout`; default both. |
+| `-providers openai,claude` | Default both; live requires exactly one. |
+| `-repeat N` | Trials per case/provider; default `1`, allowed `1–100`. |
+| `-out DIR` | Create a **new** directory; default a temporary directory. |
+| `-timeout 10m` | Whole-run deadline; must be positive. |
+| `-baseline FILE` | Compare the run with an existing `report.json`. |
+| `-replay FILE` | Saved `report.json`; requires `-mode replay`. |
+| `-test-database-url URL` | Optional disposable PostgreSQL checks; see below. |
+| `-code-version TEXT` | Override the recorded build/revision identity. |
 
-The embedded [suite](../internal/evaluation/scenarios.json) has 46 synthetic scenarios and
-a rule-to-TEST-PLAN matrix. It includes semantic relationships, overlap,
-off-topic and incidental mentions, partial matches, reader preferences, formats,
-English/Italian, evidence availability, long inputs and protocol boundaries.
-The historical 32-article review is optional; no production IDs are required.
+Case, tag and split filters combine: a case must satisfy each supplied filter.
 
-## Add disposable PostgreSQL checks
+## Run live
 
-```sh
-docker run --rm --name ziba-evaluation -d -p 127.0.0.1:55432:5432 \
-  -e POSTGRES_USER=evaluation -e POSTGRES_PASSWORD=evaluation \
-  -e POSTGRES_DB=ziba_eval_local postgres:17-alpine
-go run ./cmd/ziba-eval \
-  -test-database-url 'postgres://evaluation:evaluation@127.0.0.1:55432/ziba_eval_local?sslmode=disable' \
-  -out /tmp/ziba-offline-sql-1
-docker stop ziba-evaluation
-```
-
-Wait for `pg_isready` before running. For a CLI running in another container,
-use the database service name on its Docker network instead of localhost.
-The database name must start with `ziba_eval_`. Evaluation creates, migrates and
-drops a random schema; it never truncates an existing schema or drops a database.
-Connection, assertion and cleanup failures are FAIL, not SKIP. Without the
-explicit URL, four SQL/retry groups report SKIP. The groups exercise generated
-priority, eligibility, stable ordering/ties, NULL versus zero, bounded assessment,
-retrieval and roundup retries, retained fallbacks and recovery identity.
-
-`ZIBA_EVAL_TEST_DATABASE_URL` enables the evaluation package's SQL integration
-test. The older store/job tests use `ZIBA_DATABASE_URL` to create their own named
-test databases: point that variable only at disposable PostgreSQL when testing.
-
-The offline GitHub Actions workflow runs tests and the whole scenario suite
-against a disposable PostgreSQL service, with no provider credentials. JSON and
-Markdown reports are uploaded as artifacts, including when evaluation fails.
-
-## Run live explicitly
-
-Set the chosen provider key (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) and model
-names available to your account. `claude` selects the Anthropic adapter.
-
-```sh
-go run ./cmd/ziba-eval -mode live -allow-live -providers openai \
-  -fast-model "$ZIBA_FAST_MODEL" -capable-model "$ZIBA_CAPABLE_MODEL" \
-  -cases direct-evidence,partial-high-value,direct-low-value,excellent-off-topic \
-  -repeat 3 -max-requests 24 -max-tokens 250000 -max-output-tokens 1200 \
-  -timeout 10m -out /tmp/ziba-live-candidate-1
-```
-
-For local runs, `make eval-live` supplies live opt-in and bounded defaults, loads
-`.env` when present, and otherwise uses exported settings. It selects
-`ZIBA_AI_PROVIDER` (OpenAI when unset); `anthropic` maps to the Claude adapter.
-Override it with `EVAL_PROVIDER=openai` or `EVAL_PROVIDER=claude`. Model names and
-the matching API key must be configured; they have no invented defaults.
+Configure the provider key (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`),
+`ZIBA_FAST_MODEL` for assessment and `ZIBA_CAPABLE_MODEL` for summaries.
+`make eval-live` loads `.env` when present, otherwise uses exported variables.
 
 ```sh
 make eval-live ARGS="-cases direct-evidence,partial-high-value -out /tmp/ziba-live-1"
@@ -97,143 +75,116 @@ make eval-live EVAL_PROVIDER=claude EVAL_MAX_REQUESTS=24 \
   ARGS="-split heldout -repeat 3 -out /tmp/ziba-heldout-1"
 ```
 
-Defaults are `EVAL_MAX_REQUESTS=40`, `EVAL_MAX_TOKENS=250000` and
-`EVAL_MAX_OUTPUT_TOKENS=1200`. Override those Make variables or pass the matching
-CLI flags in ARGS. ARGS also supports selection, trials, models, effort, prices
-and output paths. The target enforces live mode and opt-in; `make eval` enforces
-offline mode. Large selections/repeats may exhaust the chosen budgets and must
-be reviewed with the reported SKIP/FAIL reasons. Running `ziba-eval` directly
-never loads `.env` automatically.
+The provider defaults to `ZIBA_AI_PROVIDER`, or `openai` when unset;
+`anthropic` maps to `claude`. `EVAL_PROVIDER` overrides it.
 
-All three positive limits and `-allow-live` are required. No model defaults are
-invented. OpenAI reasoning effort can be supplied with `-fast-effort` and
-`-capable-effort`; Claude uses its production adapter settings. The report saves
-effective request bodies, fingerprints, provider/model/settings, per-exchange
-and per-case latency, usage and repetition spans. It never saves credentials or
-headers. Treat reports as private when using custom article content.
+| Live flag | Make default / behavior |
+| --- | --- |
+| `-allow-live` | Required opt-in; `make eval-live` supplies it and `-mode live`. |
+| `-max-requests N` | `EVAL_MAX_REQUESTS=40`; counts HTTP attempts, including retries. |
+| `-max-tokens N` | `EVAL_MAX_TOKENS=250000`; cumulative budget with conservative reservation. |
+| `-max-output-tokens N` | `EVAL_MAX_OUTPUT_TOKENS=1200`; per call, including reasoning tokens. |
+| `-fast-model NAME`, `-capable-model NAME` | Override `ZIBA_FAST_MODEL` / `ZIBA_CAPABLE_MODEL`; both required. |
+| `-fast-effort LEVEL`, `-capable-effort LEVEL` | OpenAI reasoning effort; defaults from `ZIBA_FAST_EFFORT` / `ZIBA_CAPABLE_EFFORT`. |
+| `-input-price N`, `-output-price N` | Supply both nonnegative rates per million tokens to estimate cost. |
 
-The request budget counts every actual HTTP attempt, including SDK retries.
-Before each call the token budget reserves serialized request bytes plus 4096
-tokens of overhead and the output limit; reported usage replaces that reserve.
-Missing usage retains the conservative reservation and is explicitly counted.
-No call is started without room for that reservation. This is a conservative
-client-side control, not a provider billing guarantee. Reasoning tokens consume
-the output limit; set it high enough for your model to finish. Budget exhaustion
-partway through a case is FAIL; later cases SKIP. Entirely unstarted cases SKIP.
+Effort levels are `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`,
+subject to model support. Unset effort uses the provider default.
 
-The transport changes only the requested output cap. Prompts, schema, production
-tuning and all actual requests remain in the report. An incomplete reply is a
-failure, never a partial successful judgment. Currency estimates are omitted
-unless both `-input-price` and `-output-price` are supplied (currency units per
-million tokens), and every exchange reports usage. These simple estimates do
-not model provider cache discounts, service tiers or other billing adjustments.
+Override limits with Make variables or flags in `ARGS`. The standalone CLI never
+loads `.env` and requires explicit opt-in and all three positive limits.
+Budget exhaustion can fail an active case and skip later cases. Missing usage
+retains the reservation and suppresses cost estimates. Protocol fixtures skip
+in live mode. Use heldout cases for validation before using them to tune prompts.
 
-Protocol-injection cases SKIP in live mode; they belong to offline testing.
-For generalization, run `-split heldout` after tuning on development cases. The
-heldout label is a workflow convention, not a security barrier: once used to
-tune a prompt, rotate/add genuinely unseen scenarios before claiming generality.
+## Read and review results
 
-## Review quality and the initial weights
+Runs print their output path and save `report.md`, `report.json` and editable
+`feedback.json`. Reports include inputs, request/response bodies, settings,
+usage, latency and metrics. Keep reports containing private content private;
+credentials and headers are excluded.
 
-Automatic semantic criteria use exact subject labels and broad 0–100 bands.
-Full factual support, important omissions and clarity require reading the frozen
-input, gold facts and rubric in the report. Summary wording is never an exact
-match assertion. Automatic success in live/replay mode is REVIEW until those
-dimensions are reviewed. Some plausible category/score judgments may need a
-product decision; document the ambiguity before changing the expectation.
+| Status | Meaning |
+| --- | --- |
+| PASS | Checks passed; offline results establish mechanics only. |
+| FAIL | A check or required rubric rating failed. |
+| REVIEW | Automatic checks passed; human ratings are incomplete. |
+| SKIP | A case/check could not run; inspect its reason. |
+| NOT RUN | Filtered out or not started before the deadline. |
 
-Edit `feedback.json`: use true/false for agreement with classification,
-relevance and reading-value judgments, then summary factual support, coverage
-and clarity where a summary exists. Keep null for unreviewed dimensions. Use
-`worth_reading` for your independent judgment of the article's usefulness and
-`notes` for reasons. A correct low score can have `reading_value: true` and
-`worth_reading: false`; these answer different questions.
+Failures, baseline regressions or zero executed cases return a nonzero exit
+status. REVIEW alone does not fail the command.
+
+For live results, read the frozen input, gold facts and rubric, then edit
+`feedback.json`: rate `classification`, `relevance`, `reading_value`,
+`summary_supported`, `summary_coverage` and `summary_clear` with `true`/`false`;
+leave unreviewed fields `null`.
+`worth_reading` separately rates usefulness; `notes` records your reasoning.
 
 ```sh
-go run ./cmd/ziba-eval review \
-  -report /tmp/ziba-live-candidate-1/report.json \
-  -feedback /tmp/ziba-live-candidate-1/feedback.json \
-  -out /tmp/ziba-live-reviewed-1
+bin/ziba-eval review -report /tmp/ziba-live-1/report.json \
+  -feedback /tmp/ziba-live-1/feedback.json -out /tmp/ziba-reviewed-1
 ```
 
-This writes a separate annotated report. Complete positive rubric ratings make
-the case PASS; a negative rating makes it FAIL; missing ratings remain REVIEW.
-No summary means summary ratings are not required. Automated failures stay FAIL.
-Offline PASS still establishes mechanics only, regardless of annotations.
-
-Metrics include aggregate and per-provider category micro precision/recall,
-band agreement, unwanted/missed inclusion counts, expected ranking-pair
-agreement, reviewed summary support/coverage/clarity, and reviewed top-5
-usefulness. Null means no denominator; top-5 usefulness reports how many selected
-items were actually reviewed. Repeats report score spans and category variants,
-not an unsupported statistical confidence claim. Filtering changes denominators
-and the top-5 population; compare like selections.
-
-The 70/30 weights are an initial policy. Arithmetic PASS does not prove a good
-reading order. Review conflicting-component pairs and top-5 usefulness on live
-and heldout cases, including ordering inside a similar value band. Record
-undesirable relationships and alternatives in notes; agree a policy change
-before changing weights or expectations. This tool does not fit weights
-automatically or bulk re-assess the existing archive.
+Review writes a separate report. All required positive ratings yield PASS;
+negative rubric ratings yield FAIL; missing ratings retain REVIEW. Summary
+ratings are required only when a summary exists. Automatic failures remain FAIL.
 
 ## Replay and compare
 
 ```sh
-go run ./cmd/ziba-eval -mode replay \
-  -replay /tmp/ziba-offline-1/report.json -out /tmp/ziba-replay-1
-go run ./cmd/ziba-eval compare \
-  -baseline /tmp/ziba-offline-1/report.json \
+bin/ziba-eval -mode replay -replay /tmp/ziba-offline-1/report.json \
+  -out /tmp/ziba-replay-1
+bin/ziba-eval compare -baseline /tmp/ziba-offline-1/report.json \
   -candidate /tmp/ziba-replay-1/report.json -out /tmp/ziba-comparison-1
 ```
 
-A run may also take `-baseline path/report.json`. Replay uses the saved suite and
-provider response bodies through current adapters/pipeline, without network.
-Replay inherits the original selection, repeats, models, efforts and output
-limit unless explicitly overridden. Schema/prompt fingerprints are recorded
-separately, and changed request fingerprints appear in comparisons.
-Replay of recorded replies cannot validate the semantic quality of a new prompt
-or model. Use live trials and human review for that claim.
+Replay runs saved responses through current code without provider calls. It uses
+the saved suite (so `-suite` is invalid) and inherits selection, repeats, models,
+efforts and output limit unless overridden. New prompts/models need live runs
+and human review to establish semantic quality.
 
-Comparison aligns provider/case/trial. New failed checks or negative human
-ratings and removed execution coverage are regressions. Numeric movement inside
-bands and changed summary prose are visible differences for review, not automatic
-regressions. Changed input, script, expectations or rubric hashes are explicitly
-noncomparable and require baseline review. A historical failed check is still a
-failure even if it is not newly introduced. Review output shows baseline and
-candidate differences; neither file is silently rewritten.
+Comparison aligns provider/case/trial. New failures, negative human ratings and
+lost execution coverage are regressions. Changed inputs, scripts, expectations
+or rubrics require baseline review; score movement within bands and changed
+summary wording are observations. Compare matching selections and review the
+differences before retaining a report as the next baseline. Neither command
+overwrites the original reports. `review` also accepts `-baseline FILE`.
 
-To accept a new baseline, inspect all failures, REVIEW/SKIP/NOT RUN reasons,
-per-provider metrics and differences; record why each expectation/rubric change
-is correct; then deliberately retain the reviewed report as a new baseline in
-your chosen private artifact store or fixture location. Re-run the same heldout
-selection after a change. Never regenerate expected values from the current
-model output simply to make the suite pass.
+## Add PostgreSQL checks
 
-## Add a regression scenario
+Optional SQL checks require an explicit disposable database named `ziba_eval_*`:
 
-1. Copy the suite into a version-controlled JSON file, bump its name/versioned
-   revision, and add a unique case ID. Version 1 is the file format; the name and
-   content hash identify successive corpus revisions.
-2. Freeze title, URL, text, interests/priorities/notes and provenance. Use
-   synthetic or permitted content. Add rules, TEST-PLAN references, tags and a
-   development/heldout split. `repeat`/`suffix` on input can generate long text;
-   reports save the expanded content.
-3. Write independent expected labels, meaningful bands, eligibility and content
-   quality, plus gold facts and review rubric. Do not copy a model's answer as
-   the gold standard. Use `offline_expected` for exact injected components,
-   call counts, priority, body limits and usage, leaving semantic bands useful
-   across real model variation. `offline_only` marks protocol fixtures.
-4. Add an invented `script` assessment and optional summary. `result` is an
-   assessment object or a JSON string containing reply text; strings can model
-   malformed JSON. `stop` accepts `incomplete`/`refusal`; `status` can inject a
-   nonretryable HTTP failure. Specify provider-reported input/output tokens.
-5. Add controlled relations (`priority_above`, `categories_equal`,
-   `relevance_within`, `value_within`, `value_not_higher`) with explicit tolerances.
-   A missing filtered counterpart reports SKIP.
-6. Run `go run ./cmd/ziba-eval -suite path.json`, review changes, and use
-   live review where new semantic behavior is claimed. Keep a newly discovered
-   case outside the tuning set until the first validation run.
+```sh
+docker run --rm --name ziba-evaluation -d -p 127.0.0.1:55432:5432 \
+  -e POSTGRES_USER=evaluation -e POSTGRES_PASSWORD=evaluation \
+  -e POSTGRES_DB=ziba_eval_local postgres:17-alpine
+docker exec ziba-evaluation pg_isready -U evaluation -d ziba_eval_local
+# Once pg_isready succeeds:
+make eval ARGS="-test-database-url postgres://evaluation:evaluation@127.0.0.1:55432/ziba_eval_local?sslmode=disable"
+docker stop ziba-evaluation
+```
 
-The JSON decoder rejects unknown fields, broken rule/case references, invalid
-bands, duplicate IDs and excessive fixture sizes before execution. The default
-suite and CLI controls have tests in `internal/evaluation` and `cmd/ziba-eval`.
+Checks create, migrate and drop an owned random schema. Omitting the URL yields
+SKIP; connection, assertion or cleanup errors yield FAIL. Application database
+settings are ignored. `ZIBA_EVAL_TEST_DATABASE_URL` enables the evaluation
+package's SQL integration test; it does not configure the CLI.
+
+## Add scenarios
+
+Copy the [suite JSON](../internal/evaluation/scenarios.json), change its name
+for a new revision and keep `version: 1` (the file format). Add unique case IDs,
+frozen inputs/interests, rule and TEST-PLAN references, tags, split, independent
+expectations, gold facts and a review rubric. Supply an invented reply `script`;
+use `offline_expected` for exact scripted checks and `offline_only` for protocol
+fixtures. Optional relations compare paired cases. Validate with:
+
+```sh
+make eval ARGS="-suite path/to/suite.json"
+```
+
+Do not derive expectations from current model output. Offline success verifies
+mechanics; new semantic claims need live review. The
+[CI workflow](../.github/workflows/evaluation.yml) runs offline tests and SQL checks
+and uploads reports. See the [evaluation policy](https://github.com/emaori/ziba-docs/blob/main/EVALUATION.md)
+for acceptance criteria and interpretation of metrics and ranking weights.
