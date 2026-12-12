@@ -62,34 +62,51 @@ func Run(ctx context.Context, suite Suite, opts Options) (Report, error) {
 	if err := validateSelection(suite, opts); err != nil {
 		return r, err
 	}
+	selectedCases := 0
+	for _, c := range suite.Cases {
+		if selected(c, opts) {
+			selectedCases++
+		}
+	}
+	opts.progress(ProgressEvent{Stage: ProgressRunStarted, Cases: selectedCases, Total: selectedCases * len(opts.Providers) * opts.Repeat})
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	m := &meter{opts: opts}
-	for _, provider := range opts.Providers {
-		for _, c := range suite.Cases {
+	for _, c := range suite.Cases {
+		for _, provider := range opts.Providers {
 			for trial := 1; trial <= opts.Repeat; trial++ {
 				res := Result{CaseID: c.ID, Provider: provider, Trial: trial, InputHash: caseHash(c), Versions: pipeline.SpecificationVersions(c.Interests)}
+				notify := func(stage ProgressStage) {
+					opts.progress(ProgressEvent{Stage: stage, CaseID: c.ID, Provider: provider, Trial: trial, Repeat: opts.Repeat, Status: res.Status, Reason: progressReason(res), Duration: time.Duration(res.DurationMS) * time.Millisecond})
+				}
+				finish := func() {
+					r.Results = append(r.Results, res)
+					if selected(c, opts) {
+						notify(ProgressTestDone)
+					}
+				}
 				if !selected(c, opts) {
 					res.Status = NotRun
 					res.Reason = "selection filter"
-					r.Results = append(r.Results, res)
-					continue
-				}
-				if opts.Mode == "live" && c.OfflineOnly {
-					res.Status = Skip
-					res.Reason = "protocol fixture is offline only"
-					r.Results = append(r.Results, res)
+					finish()
 					continue
 				}
 				if err := ctx.Err(); err != nil {
 					res.Status = NotRun
 					res.Reason = err.Error()
-					r.Results = append(r.Results, res)
+					finish()
+					continue
+				}
+				notify(ProgressTestStarted)
+				if opts.Mode == "live" && c.OfflineOnly {
+					res.Status = Skip
+					res.Reason = "protocol fixture is offline only"
+					finish()
 					continue
 				}
 				if m.blocked != "" {
 					res.Status = Skip
 					res.Reason = m.blocked
-					r.Results = append(r.Results, res)
+					finish()
 					continue
 				}
 				m.provider, m.script, m.recorded, m.exchanges = provider, slices.Clone(c.Script), nil, nil
@@ -98,7 +115,7 @@ func Run(ctx context.Context, suite Suite, opts Options) (Report, error) {
 					if previous == nil || len(previous.Exchanges) == 0 || previous.InputHash != res.InputHash {
 						res.Status = Skip
 						res.Reason = "no matching recorded input/expectations"
-						r.Results = append(r.Results, res)
+						finish()
 						continue
 					}
 					m.recorded = slices.Clone(previous.Exchanges)
@@ -118,6 +135,7 @@ func Run(ctx context.Context, suite Suite, opts Options) (Report, error) {
 				if err != nil {
 					return r, err
 				}
+				analyzer = progressAnalyzer{Analyzer: analyzer, notify: notify}
 				p := pipeline.New(analyzer, c.Interests.Threshold, log)
 				summaryError := false
 				p.SetObserver(func(_ context.Context, problem domain.ProcessingProblem, recovered bool) {
@@ -128,6 +146,7 @@ func Run(ctx context.Context, suite Suite, opts Options) (Report, error) {
 				start := time.Now()
 				article, analysisErr := p.Analyze(ctx, c.Input.Article())
 				res.DurationMS = time.Since(start).Milliseconds()
+				notify(ProgressChecking)
 				res.Output = Output{Categories: article.Categories, Relevance: article.Relevance, ReadingValue: article.ReadingValue, Eligible: article.Eligible(domain.RelevanceScore(c.Interests.Threshold)), Quality: article.ContentQuality, ContentReason: article.ContentQualityReason, Reason: article.ScoreReason, Summary: article.Summary, InputTokens: article.InputTokens, OutputTokens: article.OutputTokens}
 				if article.Relevance != nil && article.ReadingValue != nil {
 					priority := article.Score
@@ -159,7 +178,7 @@ func Run(ctx context.Context, suite Suite, opts Options) (Report, error) {
 					res.Status = ReviewNeeded
 					res.Reason = "automated checks passed; semantic and summary rubric needs human review"
 				}
-				r.Results = append(r.Results, res)
+				finish()
 				if r.Evidence == "model" && !c.OfflineOnly && len(res.Exchanges) > 0 {
 					r.Feedback = append(r.Feedback, Feedback{CaseID: c.ID, Provider: provider, Trial: trial})
 				}
@@ -171,6 +190,7 @@ func Run(ctx context.Context, suite Suite, opts Options) (Report, error) {
 		cost := (float64(m.input)*(*opts.InputRate) + float64(m.output)*(*opts.OutputRate)) / 1e6
 		r.EstimatedCost = &cost
 	}
+	opts.progress(ProgressEvent{Stage: ProgressRunChecks})
 	r.Relations = checkRelations(r)
 	r.Database = databaseChecks(ctx, opts.DatabaseURL)
 	if err := ctx.Err(); err != nil {
@@ -182,6 +202,19 @@ func Run(ctx context.Context, suite Suite, opts Options) (Report, error) {
 		r.Differences = Compare(*opts.Baseline, r)
 	}
 	r.Finished = time.Now().UTC()
+	status := Pass
+	if r.Failed() {
+		status = Fail
+	} else if slices.ContainsFunc(r.Results, func(result Result) bool { return result.Status == ReviewNeeded }) {
+		status = ReviewNeeded
+	} else if !slices.ContainsFunc(r.Results, func(result Result) bool { return result.Status == Pass || result.Status == ReviewNeeded }) {
+		status = Skip
+	}
+	reason := ""
+	if err := ctx.Err(); err != nil {
+		reason = err.Error()
+	}
+	opts.progress(ProgressEvent{Stage: ProgressRunDone, Status: status, Reason: reason, Duration: r.Finished.Sub(r.Started)})
 	return r, nil
 }
 

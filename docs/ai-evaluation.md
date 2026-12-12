@@ -19,11 +19,22 @@ make eval ARGS="-cases threshold-equal,threshold-below"  # Run selected cases
 Offline tests use prewritten AI answers to check the application code. They need
 no keys, `.env` or database and make no AI calls. They do not measure model quality.
 
-`-list` prints case IDs, groups, rule IDs and descriptions without running tests.
-It always lists the whole suite, even when filters are supplied.
+`-list` groups cases under Development and Heldout, with counts, descriptions,
+rules and tags. Cases marked `[offline only]` skip live runs. It lists the whole
+suite without running tests, even when filters are supplied.
 
 Runs print the report location. **`-out` must name a directory that does not
 already exist.** Omit it to create a temporary directory.
+
+During a run, each case shows a live bar per provider/trial, the current step
+(assessment, summary or checks), elapsed time and final status. An overall bar
+tracks completed tests. The original totals line still appears at the end.
+Progress goes to stderr; reports and totals go to stdout.
+
+Use `-progress plain` for static text or `-progress off` for the original summary
+only. Auto mode uses plain text in CI, when stderr is redirected, and in very
+narrow or `TERM=dumb` terminals.
+`NO_COLOR=1` disables colors. Offline runs can finish too quickly to see animation.
 
 ## Choose a command
 
@@ -119,8 +130,9 @@ Use `-h`, `review -h` or `compare -h` for help; `version` prints the build versi
 | Flag | Meaning / default |
 | --- | --- |
 | `-mode MODE` | `offline` (default), `live` or `replay`. |
+| `-progress MODE` | `auto` (default), `plain` or `off`. |
 | `-suite FILE` | Custom suite JSON; default built-in. |
-| `-tags TAG,TAG` | Match any listed tag; tags are in the suite JSON. |
+| `-tags TAG,TAG` | Match any tag shown by `-list`. |
 | `-providers openai,claude` | Default both; live requires one. |
 | `-repeat N` | Runs per case/provider; default `1`, allowed `1–100`. |
 | `-timeout DURATION` | Run deadline; default `10m`. |

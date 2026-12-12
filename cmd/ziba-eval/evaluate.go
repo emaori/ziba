@@ -55,7 +55,8 @@ flags:
 	capableEffort := flags.String("capable-effort", os.Getenv("ZIBA_CAPABLE_EFFORT"), "OpenAI summary reasoning effort")
 	code := flags.String("code-version", evaluationCodeVersion(), "build/revision identity recorded with results")
 	timeout := flags.Duration("timeout", 10*time.Minute, "whole run deadline")
-	list := flags.Bool("list", false, "list scenario IDs, splits, rules and descriptions without running")
+	list := flags.Bool("list", false, "list scenarios grouped by split, without running")
+	progressMode := flags.String("progress", "auto", "progress display: auto, plain or off")
 	var inputRate, outputRate *float64
 	flags.Func("input-price", "currency units per million input tokens", func(s string) error { return parsePrice(s, &inputRate) })
 	flags.Func("output-price", "currency units per million output tokens", func(s string) error { return parsePrice(s, &outputRate) })
@@ -134,10 +135,7 @@ flags:
 		return err
 	}
 	if *list {
-		for _, c := range suite.Cases {
-			fmt.Printf("%s\t%s\t%s\t%s\n", c.ID, c.Split, strings.Join(c.Rules, ","), c.Description)
-		}
-		return nil
+		return listEvaluationCases(os.Stdout, suite)
 	}
 	if *baseline != "" {
 		b, e := readEvaluation(*baseline)
@@ -156,12 +154,19 @@ flags:
 	if *timeout <= 0 {
 		return fmt.Errorf("timeout must be positive")
 	}
-	ctx, cancel := context.WithTimeout(ctx, *timeout)
-	defer cancel()
-	r, err := evaluation.Run(ctx, suite, o)
+	progress, err := newEvaluationProgress(os.Stderr, *progressMode, *mode)
 	if err != nil {
 		return err
 	}
+	o.Progress = progress.Update
+	ctx, cancel := context.WithTimeout(ctx, *timeout)
+	defer cancel()
+	r, err := evaluation.Run(ctx, suite, o)
+	progress.Close(err)
+	if err != nil {
+		return err
+	}
+	progress.Diagnostics(r)
 	r.Baseline = *baseline
 	r.ReplayOf = *replay
 	dir, err := evaluation.Save(*out, r)
