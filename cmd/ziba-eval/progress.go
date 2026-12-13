@@ -158,7 +158,7 @@ func (p *evaluationProgress) Update(event evaluation.ProgressEvent) {
 		fmt.Fprintln(p.out, "\nFinal checks")
 		p.startContainer()
 		if p.terminal {
-			p.checks = p.container.AddSpinner(1, mpb.BarFillerOnComplete("✓"), mpb.PrependDecorators(decor.Name("  Rules and database ")), mpb.AppendDecorators(decor.OnComplete(decor.Elapsed(decor.ET_STYLE_GO), "done")))
+			p.checks = p.container.AddSpinner(1, mpb.BarWidth(1), mpb.BarFillerOnComplete("✓"), mpb.PrependDecorators(decor.Name("  Rules and database")), mpb.AppendDecorators(decor.OnComplete(decor.Elapsed(decor.ET_STYLE_GO), "done")))
 		} else {
 			fmt.Fprintln(p.out, "  Relations and database checks: RUNNING")
 		}
@@ -192,10 +192,10 @@ func (p *evaluationProgress) startContainer() {
 		return
 	}
 	p.container = mpb.New(mpb.WithOutput(p.out), mpb.WithWidth(100), mpb.WithRefreshRate(80*time.Millisecond), mpb.PopCompletedMode())
-	p.overall = p.container.New(0, p.barStyle(), mpb.BarPriority(100000), mpb.BarNoPop(),
-		mpb.PrependDecorators(decor.Name("  Overall ")),
+	p.overall = p.container.New(0, progressBarStyle(), mpb.BarPriority(100000), mpb.BarNoPop(),
+		mpb.PrependDecorators(decor.Name("  Overall")),
 		mpb.AppendDecorators(decor.Any(func(s decor.Statistics) string {
-			text := fmt.Sprintf(" %d/%d tests · %s", s.Current, p.total, progressDuration(time.Since(p.startedAt)))
+			text := fmt.Sprintf("%d/%d tests · %s", s.Current, p.total, progressDuration(time.Since(p.startedAt)))
 			return runewidth.Truncate(text, max(0, s.AvailableWidth-8), "…")
 		})))
 	// Keep the overall bar alive through the final cross-case/SQL checks.
@@ -205,7 +205,7 @@ func (p *evaluationProgress) startContainer() {
 
 func (p *evaluationProgress) newTestBar(test *evaluationTestProgress) *mpb.Bar {
 	color := func() string { return progressStatusColor(test.state.Load().(testProgressState).status) }
-	return p.container.New(3, p.barStyle(),
+	return p.container.New(3, progressBarStyle(),
 		mpb.PrependDecorators(progressColorDecorator{Decorator: decor.Any(func(s decor.Statistics) string {
 			state := test.state.Load().(testProgressState)
 			icon := progressIcon(state.status)
@@ -213,9 +213,9 @@ func (p *evaluationProgress) newTestBar(test *evaluationTestProgress) *mpb.Bar {
 				frames := []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
 				icon = frames[(time.Since(test.startedAt)/(80*time.Millisecond))%time.Duration(len(frames))]
 			}
-			width := max(4, min(18, s.AvailableWidth/3))
+			width := max(4, min(15, s.AvailableWidth/3))
 			label := runewidth.Truncate(test.label, width, "…")
-			return "  " + icon + " " + fmt.Sprintf("%-*s", width, label) + " "
+			return "  " + icon + " " + fmt.Sprintf("%-*s", width, label)
 		}), color: color, enabled: p.color}),
 		mpb.AppendDecorators(progressColorDecorator{Decorator: decor.Any(func(s decor.Statistics) string {
 			state := test.state.Load().(testProgressState)
@@ -223,13 +223,18 @@ func (p *evaluationProgress) newTestBar(test *evaluationTestProgress) *mpb.Bar {
 			if state.status == "" {
 				duration = time.Since(test.startedAt)
 			}
-			label := fmt.Sprintf(" %s · %s", state.activity, progressDuration(duration))
-			return runewidth.Truncate(label, max(0, s.AvailableWidth-8), "…")
+			// Reserve space for the bar and its surrounding spaces at narrow widths.
+			width := max(0, s.AvailableWidth-10)
+			label := fmt.Sprintf("%s · %s", state.activity, progressDuration(duration))
+			if runewidth.StringWidth(label) > width {
+				label = state.activity
+			}
+			return runewidth.Truncate(label, width, "…")
 		}), color: color, enabled: p.color}))
 }
 
-func (p *evaluationProgress) barStyle() mpb.BarFillerBuilder {
-	return mpb.BarStyle().Lbound("[").Rbound("]").Filler("━").Tip("╸").Padding("─")
+func progressBarStyle() mpb.BarFillerBuilder {
+	return mpb.BarStyle().Lbound("[").Rbound("]").Filler("█").Tip("█").Padding("░")
 }
 
 func (p *evaluationProgress) plainTestLine(label, bar, status, duration string) {

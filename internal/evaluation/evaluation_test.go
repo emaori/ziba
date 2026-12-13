@@ -310,7 +310,7 @@ func TestLiveRequiresOptInAndRespectsActualAttemptBudget(t *testing.T) {
 func TestLiveUsageRepeatsAndReviewRemainDistinct(t *testing.T) {
 	s := suiteForTest(t)
 	c := s.Cases[0]
-	o := Options{Mode: "live", Providers: []string{"openai"}, Repeat: 2, AllowLive: true, APIKey: "test", FastModel: "fixture-fast", CapableModel: "fixture-capable", MaxRequests: 4, MaxTokens: 200000, MaxOutputTokens: 256, Cases: []string{c.ID}}
+	o := Options{Mode: "live", Providers: []string{"openai"}, Repeat: 2, AllowLive: true, APIKey: "test", FastModel: "fixture-fast", CapableModel: "fixture-capable", MaxRequests: 4, MaxTokens: 15000, MaxOutputTokens: 256, Cases: []string{c.ID}}
 	i := 0
 	o.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		reply := c.Script[i%2]
@@ -322,7 +322,7 @@ func TestLiveUsageRepeatsAndReviewRemainDistinct(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Failed() || r.Requests != 4 || r.InputTokens != 600 || r.OutputTokens != 120 {
+	if r.Failed() || r.Requests != 4 || r.InputTokens != 600 || r.OutputTokens != 120 || r.UnreportedUsage != 0 {
 		t.Fatalf("usage/quality: %+v", r)
 	}
 	if len(r.Feedback) != 2 || len(r.Variation) != 1 || r.Variation[0].Trials != 2 || r.Variation[0].CategoryVariants != 1 {

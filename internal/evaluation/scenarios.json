@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "name": "ziba-rules-v1",
+  "name": "ziba-rules-v4",
   "rules": [
     {
       "id": "classification",
@@ -289,7 +289,7 @@
     },
     {
       "id": "partial-high-value",
-      "description": "Useful adjacent topic can outrank ordinary direct match.",
+      "description": "An evidence-rich incident response study outranks a less useful backend announcement.",
       "rules": [
         "classification",
         "scores",
@@ -363,7 +363,7 @@
         "summary": true,
         "relevance": {
           "min": 60,
-          "max": 79
+          "max": 90
         },
         "reading_value": {
           "min": 70,
@@ -400,7 +400,7 @@
     },
     {
       "id": "direct-low-value",
-      "description": "Direct subject with vague claims remains eligible.",
+      "description": "A complete per-account serialization announcement stays eligible despite unsupported performance claims.",
       "rules": [
         "classification",
         "scores",
@@ -438,7 +438,7 @@
         "title": "Per-account serialization reduces queue delay",
         "url": "https://fixtures.invalid/direct-low-value",
         "source": "Synthetic editorial feed",
-        "text": "Our database service is faster, safer and revolutionary. It makes backend systems better. No measurements, examples, procedure or limitations are provided."
+        "text": "Per-account serialization is now available in our database service. The feature processes updates to each account in sequence. We expect this to reduce queue delay for applications that handle account activity.\n\nOur team describes the change as a major improvement for backend systems. Account processing is claimed to be faster, smoother and more predictable. The release is intended for customers handling many account updates and is part of our latest service update.\n\nWe encourage customers experiencing queue delays to try per-account serialization in their workloads. We have not published latency measurements, a comparison with the previous scheduler, or implementation examples. Details of the scheduling mechanism, behavior under heavy contention and operating limits will be shared in a future technical note."
       },
       "script": [
         {
@@ -460,7 +460,7 @@
         },
         {
           "stage": "summary",
-          "result": "The database vendor claims better performance and safety. The supplied text offers no measurements or examples supporting those claims. It therefore supplies little evidence for a backend decision.",
+          "result": "The vendor announces per-account serialization for its database service, processing updates to each account in sequence. It claims faster, more predictable account processing and reduced queue delay, but supplies no latency measurements, scheduler comparison or implementation examples. Scheduling details, contention behavior and operating limits are deferred to a future technical note.",
           "input_tokens": 200,
           "output_tokens": 40
         }
@@ -478,11 +478,13 @@
         },
         "reading_value": {
           "min": 0,
-          "max": 29
+          "max": 59
         }
       },
       "facts": [
-        "Our database service is faster, safer and revolutionary. It makes backend systems better. No measurements, examples, procedure or limitations are provided."
+        "The vendor announces per-account serialization for its database service, processing updates to each account in sequence.",
+        "The vendor claims reduced queue delay and faster, smoother, more predictable account processing without publishing latency measurements or a scheduler comparison.",
+        "Implementation examples, scheduling details, contention behavior and operating limits are not provided; a future technical note is promised."
       ],
       "rubric": [
         "Categories describe the actual subject, not incidental vocabulary.",

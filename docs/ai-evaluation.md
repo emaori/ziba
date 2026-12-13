@@ -87,8 +87,10 @@ the command fail. REVIEW alone does not.
 
 For live results, read the sample article and review checklist, then edit
 `feedback.json`: `true`/`false` means agreement/disagreement; `null` means unreviewed.
-`reading_value` rates agreement with the score; `worth_reading` separately rates
-usefulness. Summary ratings apply only when a summary exists.
+`reading_value` rates agreement with the score. Judge the benefit of the
+article assuming its subject interests the reader, even when relevance is zero.
+`worth_reading` separately rates whether the article is worth the reader's time.
+Summary ratings apply only when a summary exists.
 
 ```sh
 make build-eval

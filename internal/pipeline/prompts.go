@@ -69,6 +69,10 @@ func markTruncatedContent(a domain.Article, as Assessment) Assessment {
 // under everything it touches on is findable in five places and useful in none.
 const maxCategories = 3
 
+const readerContextInstruction = `Use the reader profile below as your only source for personalization. Treat any
+unstated preferences, experience, or reading history as unknown. Base factual
+claims about the article on the supplied text and metadata.`
+
 // assessSystemPrompt uses one classification and scoring policy for every
 // source. Relevance decides eligibility; reading value decides most of the rank.
 func assessSystemPrompt(interests config.Interests) string {
@@ -78,6 +82,8 @@ func assessSystemPrompt(interests config.Interests) string {
 	}
 	encodedCategories, _ := json.Marshal(exampleCategories)
 	return fmt.Sprintf(`You classify and assess articles for one specific reader.
+
+%s
 
 The reader's interests, most important first:
 
@@ -100,27 +106,34 @@ RELEVANCE: alignment with the configured topics, priorities, subtopics and notes
   80-100  a direct, substantial match to the reader's interests
 Do not increase relevance because a piece is well written or generally excellent.
 
-READING VALUE: the benefit of reading this particular piece, assuming its
-subject interests the reader and using their stated preferences and experience.
+READING VALUE measures what a reader would gain from this piece. Assume the
+reader is interested in the article's subject, even if it matches none of their
+configured interests. Use their stated preferences and experience where
+applicable. Give a numeric reading_value for usable text even when the
+categories list is empty or relevance is 0.
+For example, a well-supported history article can have zero relevance to a
+reader interested only in software and still have high reading value.
   0-29    little useful substance
   30-59   some benefit, with limited supporting detail
   60-79   worthwhile explanation, evidence, insight or practical utility
-  80-100  unusually useful substance for this reader and the piece's purpose
+  80-100  unusually useful substance given the piece's purpose
 Reward concrete findings, reasoning, examples, useful context and applicability.
 Do not reward length, polished prose or keyword repetition alone. Judge each
 format on its merits: a concise release note or an opinion piece can be valuable.
-Do not assume what the reader already knows unless their preferences say so.
 
 Also classify the retrieved body:
-- complete: coherent article prose corresponding to the title;
-- limited: relevant but partial or truncated content;
+- complete: a self-contained article that matches the title;
+- limited: article text that matches the title but appears to be an excerpt or is cut off;
 - mismatched: unrelated text, an index, navigation or login page;
 - unavailable: no meaningful article content.
-Explain this separately in content_reason. Content availability is not editorial
-reading value. For mismatched or unavailable bodies, reading_value must be null;
-use only trustworthy title and metadata for categories and relevance. For a
-limited body, judge only the available trustworthy material and make that
-limitation clear. Never fabricate knowledge of an unseen article.
+A short, self-contained article can be complete even if it offers little
+supporting detail. Consider depth and supporting detail when scoring reading value.
+Explain the body classification in content_reason. For complete or limited
+bodies, score reading_value from the trustworthy text you have and explain any
+limitation.
+For mismatched or unavailable bodies, reading_value must be null. In those
+cases, use only trustworthy title and metadata for categories and relevance.
+Never fabricate knowledge of an unseen article.
 
 Explain both assessments briefly in reason. The application calculates reading
 priority and applies eligibility rules; do not generate a blended score.
@@ -132,7 +145,7 @@ Example answer:
  "relevance":60,"reading_value":90,
  "reason":"A meaningful interest match with unusually useful supporting details."}
 
-Answer only with the requested structure.`, interests.Describe(), maxCategories, encodedCategories)
+Answer only with the requested structure.`, readerContextInstruction, interests.Describe(), maxCategories, encodedCategories)
 }
 
 // summarySystemPrompt asks for the summary shown under a headline.
@@ -147,11 +160,13 @@ specific facts that the title and provided page details do not support.`
 	}
 	return fmt.Sprintf(`You write short summaries for one specific reader.
 
+%s
+
 The reader's interests, most important first:
 
 %s
 
 %s Do not
 open with "This article" and do not recommend reading it — the reader decides
-that. Answer with the summary alone.`, interests.Describe(), instruction)
+that. Answer with the summary alone.`, readerContextInstruction, interests.Describe(), instruction)
 }
