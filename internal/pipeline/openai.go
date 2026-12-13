@@ -47,11 +47,10 @@ type OpenAIOptions struct {
 	HTTPClient *http.Client
 }
 
-// reasoningModel matches model families that reject the temperature parameter.
-var reasoningModel = regexp.MustCompile(`^(o\d|gpt-5)`)
+// reasoningModel matches families we tune with reasoning effort instead of temperature.
+var reasoningModel = regexp.MustCompile(`^(o\d|gpt-5|gpt-6([.-]|$))`)
 
-// temperature returns zero for deterministic scoring, unless the model rejects
-// the parameter entirely.
+// temperature returns zero for deterministic scoring on models we tune with sampling.
 func temperature(model string) (float64, bool) {
 	if reasoningModel.MatchString(model) {
 		return 0, false
@@ -59,8 +58,7 @@ func temperature(model string) (float64, bool) {
 	return 0, true
 }
 
-// tune applies either temperature or reasoning effort, which are mutually
-// exclusive for the supported model families.
+// tune uses reasoning effort for reasoning models and temperature for other models.
 func tune(params *openai.ChatCompletionNewParams, model string, effort config.ReasoningEffort) {
 	if value, send := temperature(model); send {
 		params.Temperature = openai.Float(value)

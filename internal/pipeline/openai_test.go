@@ -1,13 +1,17 @@
 package pipeline
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/openai/openai-go/v3"
 
 	"github.com/emaori/ziba/internal/config"
+	"github.com/emaori/ziba/internal/domain"
 )
 
 // A model name is required. OpenAI renames and retires models faster than a
@@ -40,13 +44,7 @@ func TestNewOpenAIRequiresModels(t *testing.T) {
 	}
 }
 
-// The o-series and the GPT-5 line reject temperature outright, so sending it
-// fails the call rather than being ignored.
-//
-// The gpt-5 rows were once asserted the other way round, which is the whole
-// reason they are worth listing: the configured capable model is a gpt-5, and
-// the pipeline demotes a failed summary to a warning, so the mistake would have
-// cost every summary in a run without failing one of them.
+// Omit temperature for the model families we tune with reasoning effort.
 func TestTemperatureIsOmittedForReasoningModels(t *testing.T) {
 	tests := []struct {
 		model string
@@ -57,6 +55,8 @@ func TestTemperatureIsOmittedForReasoningModels(t *testing.T) {
 		{"gpt-5.6", false},
 		{"gpt-5.6-luna", false},
 		{"gpt-5", false},
+		{"gpt-6-luna", false},
+		{"gpt-6.1-terra", false},
 		{"o4-mini", false},
 		{"o3", false},
 		{"o1-preview", false},
@@ -122,11 +122,8 @@ func TestAssessmentPromptExplainsIndependentScores(t *testing.T) {
 	}
 }
 
-// The effort is the only setting that meaningfully moves the bill, because
-// reasoning tokens are billed as output and output costs six times input. The
-// rules that matter: it goes only to models that reason, it is left out when
-// unset so the provider chooses, and it is never sent alongside a temperature —
-// no model accepts both, so sending both would fail every call.
+// Send effort only to reasoning models and let the provider choose when unset.
+// Sampling-tuned models receive temperature instead.
 func TestReasoningEffortGoesOnlyToModelsThatReason(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -152,6 +149,65 @@ func TestReasoningEffortGoesOnlyToModelsThatReason(t *testing.T) {
 				t.Errorf("temperature sent = %v, want %v", got, tt.wantTemp)
 			}
 		})
+	}
+}
+
+func TestGPT6RequestsUseStageModelsAndEfforts(t *testing.T) {
+	requests := []struct {
+		model   string
+		effort  string
+		content string
+	}{
+		{
+			model: "gpt-6-luna", effort: "low",
+			content: `{"categories":["AI"],"entities":[],"tone":"analysis","content_quality":"complete","content_reason":"Complete article.","relevance":80,"reading_value":80,"reason":"Relevant findings."}`,
+		},
+		{
+			model: "gpt-6.1-terra", effort: "none",
+			content: "The study found no benefit.",
+		},
+	}
+
+	calls := 0
+	client := &http.Client{Transport: roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+		if calls >= len(requests) {
+			t.Fatal("unexpected OpenAI request")
+		}
+		want := requests[calls]
+		calls++
+		var body struct {
+			Model       string          `json:"model"`
+			Effort      string          `json:"reasoning_effort"`
+			Temperature json.RawMessage `json:"temperature"`
+		}
+		if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Model != want.model || body.Effort != want.effort || body.Temperature != nil {
+			t.Errorf("request %d: model=%q effort=%q temperature=%s, want %q/%q with temperature omitted",
+				calls, body.Model, body.Effort, body.Temperature, want.model, want.effort)
+		}
+		return providerReply("OpenAI", want.content, "stop"), nil
+	})}
+
+	analyzer, err := NewOpenAI(OpenAIOptions{
+		APIKey: "test-key", FastModel: "gpt-6-luna", CapableModel: "gpt-6.1-terra",
+		FastEffort: config.EffortLow, CapableEffort: config.EffortNone,
+		Interests: schemaInterests(), HTTPClient: client,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	article := domain.Article{Title: "Study results", FullText: "The study found no benefit."}
+	assessment, err := analyzer.Assess(context.Background(), article)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := analyzer.Summarize(context.Background(), article, assessment); err != nil {
+		t.Fatal(err)
+	}
+	if calls != len(requests) {
+		t.Errorf("sent %d requests, want %d", calls, len(requests))
 	}
 }
 

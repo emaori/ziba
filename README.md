@@ -65,8 +65,16 @@ debugging, not for daily use.
 ## Deploy
 
 Use the [compose.yaml](compose.yaml) file in the repository. Set the database
-password in both `POSTGRES_PASSWORD` and `ZIBA_DATABASE_URL`, select an AI
-provider and its model names, and supply its API key. Then start the stack:
+password in both `POSTGRES_PASSWORD` and `ZIBA_DATABASE_URL` and supply your
+OpenAI key. Compose selects GPT-6 Luna for assessment and GPT-6.1 Terra for
+summaries. To use different models, set both model variables in the shell or
+Compose `.env` file. To use Anthropic, also select it in Compose and provide
+its API key.
+
+When upgrading an existing deployment, pull a released Ziba image with GPT-6
+reasoning support before applying the new model settings. Remove old model
+overrides to inherit the defaults, or set both variables to the new model IDs.
+Then start the stack:
 
 ```sh
 docker compose up -d --wait
@@ -92,8 +100,8 @@ Compose deployment does not require a `.env` file.
 | `ZIBA_BROWSER_URL` | how Ziba reaches the Firefox feed helper | keep the Compose value `http://ziba-browser:3000` |
 | `ZIBA_AI_PROVIDER` | which company answers | `openai` or `anthropic` |
 | `OPENAI_API_KEY` | pays for it | **your key** — or `ANTHROPIC_API_KEY`, uncommented, if you chose anthropic |
-| `ZIBA_FAST_MODEL` | assesses every article | required for AI analysis; use a model available to your provider account |
-| `ZIBA_CAPABLE_MODEL` | writes the summaries | required for AI analysis; use a model available to your provider account |
+| `ZIBA_FAST_MODEL` | assesses every article | Compose defaults to `gpt-6-luna`. Set explicitly for direct CLI runs or when using a different model. |
+| `ZIBA_CAPABLE_MODEL` | writes the summaries | Compose defaults to `gpt-6.1-terra`. Set explicitly for direct CLI runs or when using a different model. |
 | `ZIBA_FAST_EFFORT` | reasoning effort for supported OpenAI model families | optional; Compose sets `low`; ignored by the Anthropic adapter |
 | `ZIBA_CAPABLE_EFFORT` | the same, for summaries | optional; Compose sets `low` |
 | `TZ` | which local clock the schedule follows | your zone, e.g. `Europe/Rome`; otherwise UTC |

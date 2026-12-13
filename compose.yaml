@@ -77,30 +77,14 @@ services:
       OPENAI_API_KEY:
       # ANTHROPIC_API_KEY:
 
-      # Which models. REQUIRED, whichever provider is chosen. Assessment —
-      # deciding the interests and the score — runs on the fast one for every
-      # article; summarization runs on the capable one, and only for articles
-      # above the threshold set in the web Settings page.
-      #
-      # There are no defaults on purpose: a model name written into a program is
-      # a claim about what exists, and a stale one fails at the first article
-      # rather than at startup. Take the current names from the provider's own
-      # documentation and use models available to your account.
-      ZIBA_FAST_MODEL:
-      ZIBA_CAPABLE_MODEL:
+      # OpenAI models for assessment and summaries. Override in your shell or
+      # Compose .env file. Supply both model IDs when switching providers.
+      ZIBA_FAST_MODEL: ${ZIBA_FAST_MODEL:-gpt-6-luna}
+      ZIBA_CAPABLE_MODEL: ${ZIBA_CAPABLE_MODEL:-gpt-6.1-terra}
 
-      # How hard each model thinks before answering: none, minimal, low, medium,
-      # high, xhigh, max.
-      #
-      # Set here although both are optional, because the provider's own default
-      # is the expensive one. Reasoning tokens are charged as output, output
-      # costs several times input, and a default of medium can cost more in
-      # thinking than the article costs to send. Neither job is hard: one picks
-      # categories from a fixed list and rounds a score to a multiple of five,
-      # the other writes four sentences.
-      #
-      # Used only by the OpenAI adapter for its supported reasoning-model
-      # families; ignored for other model families and by the Anthropic adapter.
+      # Luna and Terra accept none, low, medium, high, xhigh and max.
+      # Use low for both roles to limit billed reasoning tokens. The OpenAI
+      # adapter sends effort for supported families. Anthropic ignores it.
       ZIBA_FAST_EFFORT: low
       ZIBA_CAPABLE_EFFORT: low
 
