@@ -89,7 +89,7 @@ func assessmentSchema(interests config.Interests) map[string]any {
 			"content_quality": map[string]any{
 				"type":        "string",
 				"enum":        []string{"complete", "limited", "mismatched", "unavailable"},
-				"description": "Whether the retrieved body is trustworthy and sufficient for summarization.",
+				"description": "Whether the retrieved body matches the article and how much of it is present. Use limited for an excerpt or cutoff. Short, self-contained articles can be complete even with little supporting detail.",
 			},
 			"content_reason": map[string]any{
 				"type":        "string",

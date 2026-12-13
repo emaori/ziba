@@ -23,8 +23,10 @@ no keys, `.env` or database and make no AI calls. They do not measure model qual
 rules and tags. Cases marked `[offline only]` skip live runs. It lists the whole
 suite without running tests, even when filters are supplied.
 
-Runs print the report location. **`-out` must name a directory that does not
-already exist.** Omit it to create a temporary directory.
+`-out DIR` writes files directly into a new or existing directory. If any
+report filename is in use, the new files get a shared suffix, for example
+`report-2026-12-13T19-30-00Z.md`. The command prints the Markdown path.
+Omit `-out` to create a temporary directory.
 
 During a run, each case shows a live bar per provider/trial, the current step
 (assessment, summary or checks), elapsed time and final status. An overall bar
@@ -76,6 +78,8 @@ ones for the next independent check.
 | `report.json` | Saved inputs, AI exchanges and results for replay/comparison. |
 | `feedback.json` | Enter your ratings of real AI answers. |
 
+For a suffixed report, use the JSON and feedback files with the same suffix.
+
 **PASS**: checks passed. **REVIEW**: needs human ratings. **FAIL**: a check failed.
 **SKIP**: could not run; read the reason. **NOT RUN**: filtered out or not started
 before the deadline. Failures, regressions (explained below) or zero executed cases make
@@ -83,8 +87,10 @@ the command fail. REVIEW alone does not.
 
 For live results, read the sample article and review checklist, then edit
 `feedback.json`: `true`/`false` means agreement/disagreement; `null` means unreviewed.
-`reading_value` rates agreement with the score; `worth_reading` separately rates
-usefulness. Summary ratings apply only when a summary exists.
+`reading_value` rates agreement with the score. Judge the benefit of the
+article assuming its subject interests the reader, even when relevance is zero.
+`worth_reading` separately rates whether the article is worth the reader's time.
+Summary ratings apply only when a summary exists.
 
 ```sh
 make build-eval

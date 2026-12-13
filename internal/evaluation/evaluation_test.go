@@ -130,16 +130,20 @@ func TestReplayUsesSavedResponsesAndFrozenUnicodeInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir, err := Save(filepath.Join(t.TempDir(), "baseline"), baseline)
+	dir := filepath.Join(t.TempDir(), "baseline")
+	markdownPath, err := Save(dir, baseline)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Open(filepath.Join(dir, "report.json"))
+	if markdownPath != filepath.Join(dir, "report.md") {
+		t.Fatalf("unexpected first report path: %s", markdownPath)
+	}
+	jsonPath := filepath.Join(dir, "report.json")
+	baselineJSON, err := os.ReadFile(jsonPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved, err := ReadReport(f)
-	f.Close()
+	saved, err := ReadReport(bytes.NewReader(baselineJSON))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,8 +172,75 @@ func TestReplayUsesSavedResponsesAndFrozenUnicodeInputs(t *testing.T) {
 			}
 		}
 	}
-	if _, err = Save(dir, r); err == nil {
-		t.Fatal("silently overwrote baseline")
+	replayPath, err := Save(dir, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(replayPath) != dir || replayPath == markdownPath {
+		t.Fatalf("replay did not get a new report path inside %s: %s", dir, replayPath)
+	}
+	if data, err := os.ReadFile(jsonPath); err != nil || !bytes.Equal(data, baselineJSON) {
+		t.Fatalf("baseline report changed: %v", err)
+	}
+	replayedJSON, err := os.ReadFile(strings.TrimSuffix(replayPath, ".md") + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadReport(bytes.NewReader(replayedJSON)); err != nil || got.Mode != "replay" {
+		t.Fatalf("saved replay has mode %q: %v", got.Mode, err)
+	}
+}
+
+func TestSaveConcurrentRunsPreserveExistingFeedback(t *testing.T) {
+	dir := t.TempDir()
+	feedbackPath := filepath.Join(dir, "feedback.json")
+	const edited = `[{"notes":"Keep this review"}]`
+	if err := os.WriteFile(feedbackPath, []byte(edited), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	runs := []string{"first", "second", "third", "fourth"}
+	t.Run("save", func(t *testing.T) {
+		for _, run := range runs {
+			t.Run(run, func(t *testing.T) {
+				t.Parallel()
+				report := Report{CodeVersion: run}
+				saved, err := Save(dir, report)
+				if err != nil {
+					t.Fatal(err)
+				}
+				name := filepath.Base(saved)
+				if filepath.Dir(saved) != dir || !strings.HasPrefix(name, "report-") {
+					t.Fatalf("expected a suffixed report in %s, got %s", dir, saved)
+				}
+				stem := strings.TrimSuffix(name, ".md")
+				reportJSON, err := json.MarshalIndent(report, "", "  ")
+				if err != nil {
+					t.Fatal(err)
+				}
+				for name, want := range map[string][]byte{
+					name:           []byte(Markdown(report)),
+					stem + ".json": append(reportJSON, '\n'),
+					"feedback" + strings.TrimPrefix(stem, "report") + ".json": []byte("null\n"),
+				} {
+					data, err := os.ReadFile(filepath.Join(dir, name))
+					if err != nil || !bytes.Equal(data, want) {
+						t.Fatalf("incorrect contents of %s: %v", name, err)
+					}
+				}
+			})
+		}
+	})
+
+	if data, err := os.ReadFile(feedbackPath); err != nil || string(data) != edited {
+		t.Fatalf("edited feedback changed: %q, %v", data, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 3*len(runs)+1 {
+		t.Fatalf("expected a complete set for each run plus original feedback, got %v", entries)
 	}
 }
 
@@ -239,7 +310,7 @@ func TestLiveRequiresOptInAndRespectsActualAttemptBudget(t *testing.T) {
 func TestLiveUsageRepeatsAndReviewRemainDistinct(t *testing.T) {
 	s := suiteForTest(t)
 	c := s.Cases[0]
-	o := Options{Mode: "live", Providers: []string{"openai"}, Repeat: 2, AllowLive: true, APIKey: "test", FastModel: "fixture-fast", CapableModel: "fixture-capable", MaxRequests: 4, MaxTokens: 200000, MaxOutputTokens: 256, Cases: []string{c.ID}}
+	o := Options{Mode: "live", Providers: []string{"openai"}, Repeat: 2, AllowLive: true, APIKey: "test", FastModel: "fixture-fast", CapableModel: "fixture-capable", MaxRequests: 4, MaxTokens: 15000, MaxOutputTokens: 256, Cases: []string{c.ID}}
 	i := 0
 	o.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		reply := c.Script[i%2]
@@ -251,7 +322,7 @@ func TestLiveUsageRepeatsAndReviewRemainDistinct(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Failed() || r.Requests != 4 || r.InputTokens != 600 || r.OutputTokens != 120 {
+	if r.Failed() || r.Requests != 4 || r.InputTokens != 600 || r.OutputTokens != 120 || r.UnreportedUsage != 0 {
 		t.Fatalf("usage/quality: %+v", r)
 	}
 	if len(r.Feedback) != 2 || len(r.Variation) != 1 || r.Variation[0].Trials != 2 || r.Variation[0].CategoryVariants != 1 {

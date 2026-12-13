@@ -2,12 +2,14 @@ package evaluation
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 func ratio(n, d int) *float64 {
@@ -445,36 +447,96 @@ func ReadReport(reader io.Reader) (Report, error) {
 	return r, nil
 }
 
-// Save creates a fresh directory; accepting/replacing a baseline is a separate,
-// deliberate file operation by the reviewer, never a side effect of a run.
+// Save writes a report and feedback to dir and returns the Markdown path.
+// If any filename is taken, all three files receive the same unique suffix.
 func Save(dir string, r Report) (string, error) {
+	report, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	feedback, err := json.MarshalIndent(r.Feedback, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	report = append(report, '\n')
+	feedback = append(feedback, '\n')
+	markdown := []byte(Markdown(r))
+
 	if dir == "" {
-		var err error
 		dir, err = os.MkdirTemp("", "ziba-evaluation-")
 		if err != nil {
 			return "", err
 		}
-	} else {
-		if err := os.Mkdir(dir, 0700); err != nil {
-			return "", fmt.Errorf("create new report directory: %w", err)
+	} else if err := os.Mkdir(dir, 0700); err != nil {
+		if !errors.Is(err, os.ErrExist) {
+			return "", fmt.Errorf("create report directory: %w", err)
 		}
-	}
-	for _, file := range []struct {
-		name  string
-		value any
-	}{{"report.json", r}, {"feedback.json", r.Feedback}} {
-		data, err := json.MarshalIndent(file.value, "", "  ")
+		info, err := os.Stat(dir)
 		if err != nil {
-			return dir, err
+			return "", err
 		}
-		if err = os.WriteFile(filepath.Join(dir, file.name), append(data, '\n'), 0600); err != nil {
-			return dir, err
+		if !info.IsDir() {
+			return "", fmt.Errorf("report output path %q is not a directory", dir)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "report.md"), []byte(Markdown(r)), 0600); err != nil {
-		return dir, err
+
+	timestamp := time.Now().UTC().Format("2006-01-02T15-04-05Z")
+	suffix := ""
+	for attempt := 1; ; attempt++ {
+		name := "report" + suffix
+		occupied, err := writeReportFiles(dir, []reportFile{
+			{name + ".json", report},
+			{"feedback" + suffix + ".json", feedback},
+			{name + ".md", markdown},
+		})
+		if err != nil {
+			return "", err
+		}
+		if !occupied {
+			return filepath.Join(dir, name+".md"), nil
+		}
+		suffix = "-" + timestamp
+		if attempt > 1 {
+			suffix += fmt.Sprintf("-%d", attempt)
+		}
 	}
-	return dir, nil
+}
+
+type reportFile struct {
+	name string
+	data []byte
+}
+
+// Claim all report filenames before writing so overlapping runs cannot
+// overwrite each other. Release any files we claimed if the save fails.
+func writeReportFiles(dir string, files []reportFile) (occupied bool, err error) {
+	opened := make([]*os.File, 0, len(files))
+	defer func() {
+		for _, f := range opened {
+			err = errors.Join(err, f.Close())
+		}
+		if occupied || err != nil {
+			for _, f := range opened {
+				err = errors.Join(err, os.Remove(f.Name()))
+			}
+		}
+	}()
+	for _, file := range files {
+		f, err := os.OpenFile(filepath.Join(dir, file.name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if errors.Is(err, os.ErrExist) {
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		opened = append(opened, f)
+	}
+	for i, f := range opened {
+		if _, err := f.Write(files[i].data); err != nil {
+			return false, err
+		}
+	}
+	return false, nil
 }
 
 func Markdown(r Report) string {

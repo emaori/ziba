@@ -16,6 +16,8 @@ import (
 	"github.com/emaori/ziba/internal/evaluation"
 )
 
+const reportDirectoryHelp = "new or existing report directory (default: temporary directory). Adds a filename suffix if needed"
+
 // Evaluation deliberately bypasses config.Load/newSetup: neither production
 // database configuration nor application migrations belong in an evaluation.
 func evaluateCmd(ctx context.Context, args []string) error {
@@ -41,7 +43,7 @@ flags:
 	tags := flags.String("tags", "", "comma-separated tags (any match)")
 	split := flags.String("split", "", "development or heldout; empty runs both")
 	repeat := flags.Int("repeat", 1, "trials per selected case/provider")
-	out := flags.String("out", "", "new output directory; default creates a temporary directory")
+	out := flags.String("out", "", reportDirectoryHelp)
 	baseline := flags.String("baseline", "", "compare against this report.json without changing it")
 	replay := flags.String("replay", "", "saved report.json supplying frozen inputs and exchanges")
 	database := flags.String("test-database-url", "", "explicit disposable PostgreSQL ziba_eval_* URL; never inherited")
@@ -169,11 +171,11 @@ flags:
 	progress.Diagnostics(r)
 	r.Baseline = *baseline
 	r.ReplayOf = *replay
-	dir, err := evaluation.Save(*out, r)
+	reportPath, err := evaluation.Save(*out, r)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Evaluation report: %s/report.md\n", dir)
+	fmt.Printf("Evaluation report: %s\n", reportPath)
 	return evaluationResult(r)
 }
 
@@ -183,7 +185,7 @@ func evaluateSavedCmd(command string, args []string) error {
 	candidate := f.String("candidate", "", "candidate report.json for comparison")
 	report := f.String("report", "", "report.json to annotate")
 	feedback := f.String("feedback", "", "edited feedback.json with boolean ratings and notes")
-	out := f.String("out", "", "new output directory")
+	out := f.String("out", "", reportDirectoryHelp)
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -234,11 +236,11 @@ func evaluateSavedCmd(command string, args []string) error {
 		r.Differences = evaluation.Compare(b, r)
 		r.Baseline = *baseline
 	}
-	dir, err := evaluation.Save(*out, r)
+	reportPath, err := evaluation.Save(*out, r)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Evaluation report: %s/report.md\n", dir)
+	fmt.Printf("Evaluation report: %s\n", reportPath)
 	return evaluationResult(r)
 }
 

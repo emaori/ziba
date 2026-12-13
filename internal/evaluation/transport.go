@@ -170,7 +170,11 @@ func envelope(provider string, r Reply) (int, []byte) {
 		if stop == "refusal" {
 			stop = "content_filter"
 		}
-		result = map[string]any{"id": "evaluation", "object": "chat.completion", "model": "fixture", "choices": []any{map[string]any{"index": 0, "finish_reason": stop, "message": map[string]any{"role": "assistant", "content": content}}}, "usage": map[string]int{"prompt_tokens": r.InputTokens, "completion_tokens": r.OutputTokens, "total_tokens": r.InputTokens + r.OutputTokens}}
+		result = map[string]any{"id": "evaluation", "object": "chat.completion", "model": "fixture", "choices": []any{map[string]any{"index": 0, "finish_reason": stop, "message": map[string]any{"role": "assistant", "content": content}}}, "usage": map[string]any{
+			"prompt_tokens": r.InputTokens, "completion_tokens": r.OutputTokens, "total_tokens": r.InputTokens + r.OutputTokens,
+			"prompt_tokens_details":     map[string]int{"cached_tokens": 0},
+			"completion_tokens_details": map[string]int{"reasoning_tokens": 0},
+		}}
 	} else {
 		if stop == "" {
 			stop = "end_turn"
@@ -178,7 +182,11 @@ func envelope(provider string, r Reply) (int, []byte) {
 		if stop == "incomplete" {
 			stop = "max_tokens"
 		}
-		result = map[string]any{"id": "evaluation", "type": "message", "model": "fixture", "role": "assistant", "content": []any{map[string]any{"type": "text", "text": content}}, "stop_reason": stop, "usage": map[string]int{"input_tokens": r.InputTokens, "output_tokens": r.OutputTokens}}
+		result = map[string]any{"id": "evaluation", "type": "message", "model": "fixture", "role": "assistant", "content": []any{map[string]any{"type": "text", "text": content}}, "stop_reason": stop, "usage": map[string]any{
+			"input_tokens": r.InputTokens, "output_tokens": r.OutputTokens,
+			"cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
+			"cache_creation": map[string]int{"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 0},
+		}}
 	}
 	body, _ := json.Marshal(result)
 	return status, body
@@ -186,7 +194,7 @@ func envelope(provider string, r Reply) (int, []byte) {
 
 func readUsage(provider string, body []byte) (int, int, bool) {
 	var reply struct {
-		Usage map[string]int `json:"usage"`
+		Usage map[string]json.RawMessage `json:"usage"`
 	}
 	if json.Unmarshal(body, &reply) != nil || reply.Usage == nil {
 		return 0, 0, false
@@ -195,14 +203,33 @@ func readUsage(provider string, body []byte) (int, int, bool) {
 	if provider == "claude" {
 		in, out = "input_tokens", "output_tokens"
 	}
-	i, iok := reply.Usage[in]
-	o, ook := reply.Usage[out]
-	// Anthropic reports cache-read and cache-creation input separately.
-	i += reply.Usage["cache_read_input_tokens"] + reply.Usage["cache_creation_input_tokens"]
-	if !iok || !ook || i < 0 || o < 0 {
+	i, iok := usageCount(reply.Usage[in])
+	o, ook := usageCount(reply.Usage[out])
+	if !iok || !ook {
 		return 0, 0, false
 	}
+	// Other usage fields may contain nested objects. Only decode the aggregate
+	// counts; OpenAI's cached/reasoning details are already included in them.
+	if provider == "claude" {
+		for _, key := range []string{"cache_read_input_tokens", "cache_creation_input_tokens"} {
+			if raw, present := reply.Usage[key]; present {
+				count, ok := usageCount(raw)
+				if !ok || i+count < i {
+					return 0, 0, false
+				}
+				i += count
+			}
+		}
+	}
 	return i, o, true
+}
+
+func usageCount(raw json.RawMessage) (int, bool) {
+	var count *int
+	if json.Unmarshal(raw, &count) != nil || count == nil || *count < 0 {
+		return 0, false
+	}
+	return *count, true
 }
 
 func userText(provider string, body []byte) string {
