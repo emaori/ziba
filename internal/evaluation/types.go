@@ -281,4 +281,6 @@ type Options struct {
 	Baseline        *Report
 	// Transport is injected by tests; offline/replay never forward to it.
 	Transport http.RoundTripper
+	// Progress receives synchronous execution updates; it is not saved in reports.
+	Progress func(ProgressEvent)
 }
