@@ -10,7 +10,7 @@ import (
 func TestEvaluateDoesNotUseProductionSetup(t *testing.T) {
 	t.Setenv("ZIBA_DATABASE_URL", "not a database URL")
 	t.Setenv("OPENAI_API_KEY", "configured-but-never-used")
-	out := filepath.Join(t.TempDir(), "offline")
+	out := t.TempDir()
 	if err := evaluateCmd(context.Background(), []string{"-cases", "threshold-equal,threshold-below", "-out", out}); err != nil {
 		t.Fatal(err)
 	}
