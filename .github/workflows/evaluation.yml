@@ -105,9 +105,10 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Run all versioned scenarios without provider keys
-        run: >-
-          make eval ARGS="-code-version ${{ github.sha }}
-          -test-database-url $ZIBA_EVAL_TEST_DATABASE_URL
+        run: |
+          mkdir -p ci-results
+          make eval ARGS="-code-version ${{ github.sha }} \
+          -test-database-url $ZIBA_EVAL_TEST_DATABASE_URL \
           -out ci-results/evaluation"
       - name: Require all SQL scenario checks
         if: always()
