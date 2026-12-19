@@ -12,10 +12,10 @@ permissions:
 jobs:
   rules:
     runs-on: ubuntu-latest
-    container: golang:1.26.2
+    container: golang:1.27.5@sha256:4e7a11d248b16260caa034237b6215aeafa85cb8014fd8617b09f3456fd332ad
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
         env:
           POSTGRES_USER: evaluation
           POSTGRES_PASSWORD: evaluation
