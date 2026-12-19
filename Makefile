@@ -43,7 +43,7 @@ EVAL_MAX_REQUESTS ?= 40
 EVAL_MAX_TOKENS ?= 250000
 EVAL_MAX_OUTPUT_TOKENS ?= 1200
 
-.PHONY: build build-eval eval eval-live run test test-integration fmt vet tidy check clean \
+.PHONY: build build-eval eval eval-live run test test-integration fmt fmt-check vet tidy check clean browser-smoke \
         capture dryrun realrun dev image deploy up down restart ps logs app-logs db-psql db-tunnel migrate collect process digest run-once serve
 
 ## build: compile the binary into bin/
@@ -84,6 +84,16 @@ test:
 fmt:
 	go fmt ./...
 
+## fmt-check: reject formatting differences without changing the checkout
+fmt-check:
+	@unformatted="$$(gofmt -l $$(git ls-files '*.go'))" || exit $$?; \
+	  test -z "$$unformatted" || { printf '%s\n' "$$unformatted"; exit 1; }
+
+## browser-smoke: exercise real handlers/assets in Chromium using safe fixtures
+## Install the development-only tools first: npm ci --prefix ui; npm exec --prefix ui -- playwright install chromium
+browser-smoke:
+	go test -tags=browsersmoke -run '^TestBrowserSmoke$$' -count=1 -v -timeout 3m ./internal/web
+
 ## vet: report suspicious constructs
 vet:
 	go vet ./...
@@ -96,6 +106,7 @@ vet:
 	go vet -tags=dryrun ./...
 	go vet -tags=realrun ./...
 	go vet -tags=capture ./...
+	go vet -tags=browsersmoke ./...
 
 ## tidy: sync go.mod with the imports actually used
 tidy:
@@ -130,7 +141,7 @@ test-integration: .env
 	set -a; . ./.env; set +a; go test -tags=integration -count=1 -v -timeout 20m ./internal/integration/
 
 ## check: what should pass before a commit
-check: fmt vet test
+check: fmt-check vet test
 
 ## clean: remove build output
 clean:
