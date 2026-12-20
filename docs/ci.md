@@ -12,9 +12,23 @@ to main and manual dispatch. Independent jobs run in parallel:
 | Container builds | Application and Firefox helper, independently, Linux amd64, `push: false`; no registry login or deployment |
 | CI evidence and timing | Fails if any prerequisite failed, was canceled or skipped; summarizes job durations and the observed feedback window |
 
-SQL package skips, missing package completion or missing evaluation SQL checks
-fail the evidence guard. A successful `go test` or evaluation exit alone is
-insufficient. CI has no provider keys and uses job-local PostgreSQL services
+SQL package skips, missing package completion, missing named SQL tests or missing
+evaluation SQL checks fail the evidence guard. A successful `go test` or
+evaluation exit alone is insufficient. The Go guard requires these passing tests:
+
+| Package | Required SQL evidence |
+| --- | --- |
+| `internal/store` | `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
+| `internal/job` | `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
+| `internal/evaluation` | `TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips` |
+
+These cases use PostgreSQL helpers; a pure store unit test cannot substitute for
+them. Keep the guard and its regressions updated when renaming required tests or
+adding migration coverage. Guard regressions omit, skip and fail each required
+test while retaining successful package completion, and reject evidence with all
+migrations removed or only the pure store unit test left.
+
+CI has no provider keys and uses job-local PostgreSQL services
 with permission to create the fixed store/job test databases. Each job has its
 own instance; do not run concurrent copies of a package suite on one instance.
 
@@ -46,13 +60,25 @@ make browser-smoke
 Use a fresh evaluation output directory when running the guard: the CLI preserves
 earlier reports by suffixing new names. `make check` also works locally, but its
 test wrapper loads `.env` if present; never let that override the disposable URL.
-`make fmt` is the explicit command to fix formatting. CI never loads `.env`.
+`make fmt` is the explicit command to fix formatting. `make fmt-check` checks
+tracked and untracked non-ignored Go files, preserves filenames with whitespace
+or glob characters, and fails on Git discovery or gofmt errors. Its isolated
+temporary-repository regressions cover formatted passes, tracked/new formatting
+failures, unusual filenames, ignored files and discovery failures. CI never
+loads `.env`.
 
 Browser tools in `ui/` are development dependencies and excluded from the Docker
 context. Smoke tests run desktop 1280×900 light, phone 390×844 dark/touch, and
 phone with JavaScript disabled. They complete setup without collection, read
 escaped content, toggle/persist read state, navigate configuration, and check
-empty/404/500 states, keyboard focus and horizontal overflow. All HTTP browser
+empty/404/500 states, keyboard focus and horizontal overflow. Layout checks
+require the document client width to equal the configured viewport and reject
+scroll width beyond that client width independently; mobile `innerWidth` can
+expand with overflow. They also require the linked stylesheet's rules and
+applied body/main styles. Settings links wrap on narrow screens. Sources checks
+at 390 and 320 pixels require every Settings link to fit inside the navigation
+and viewport with a 44-pixel minimum height, then traverse all four links with
+Tab/Shift+Tab and activate Sources with Enter. All HTTP browser
 requests are limited to loopback fixture servers; no feeds, mailbox or external
 providers are contacted. Persistence here means the in-memory store across
 requests; database persistence is covered separately by SQL regressions.

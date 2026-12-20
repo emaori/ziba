@@ -14,7 +14,65 @@ test.beforeEach(async ({ page, request }) => {
 async function checkLayout(page) {
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('main')).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  const layout = await page.evaluate(() => {
+    const root = document.documentElement;
+    const link = document.querySelector('link[rel="stylesheet"][href="/static/style.css"]');
+    let stylesheetLoaded = false;
+    try {
+      stylesheetLoaded = Boolean(link?.sheet && !link.sheet.disabled && link.sheet.cssRules.length);
+    } catch {
+      // A blocked or inaccessible sheet must fail the same explicit assertion.
+    }
+    return {
+      clientWidth: root.clientWidth, scrollWidth: root.scrollWidth,
+      stylesheetLoaded,
+      bodyPadding: getComputedStyle(document.body).paddingLeft,
+      mainMaxWidth: getComputedStyle(document.querySelector('main')).maxWidth,
+    };
+  });
+  // Mobile innerWidth can expand to include overflow, hiding a broken layout.
+  expect(layout.clientWidth).toBe(page.viewportSize().width);
+  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
+  expect(layout.stylesheetLoaded).toBeTruthy();
+  expect(layout.bodyPadding).toBe('16px');
+  expect(layout.mainMaxWidth).toBe('672px');
+}
+
+async function checkSettingsNavigation(page) {
+  await checkLayout(page);
+  const nav = page.locator('.settings-nav');
+  await expect(nav.getByRole('link')).toHaveCount(4);
+  const geometry = await nav.evaluate(nav => {
+    const bounds = nav.getBoundingClientRect();
+    return {
+      clientWidth: nav.clientWidth, scrollWidth: nav.scrollWidth,
+      left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom,
+      links: [...nav.querySelectorAll('a')].map(link => link.getBoundingClientRect().toJSON()),
+    };
+  });
+  expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
+  for (const link of geometry.links) {
+    expect(link.left).toBeGreaterThanOrEqual(Math.max(0, geometry.left));
+    expect(link.right).toBeLessThanOrEqual(Math.min(page.viewportSize().width, geometry.right));
+    expect(link.top).toBeGreaterThanOrEqual(geometry.top);
+    expect(link.bottom).toBeLessThanOrEqual(geometry.bottom);
+    expect(link.height).toBeGreaterThanOrEqual(44);
+  }
+  const links = nav.getByRole('link');
+  await links.first().focus();
+  for (let index = 0; index < 4; index++) {
+    await expect(links.nth(index)).toBeFocused();
+    expect(await links.nth(index).evaluate(link => getComputedStyle(link).outlineStyle)).toBe('solid');
+    if (index < 3) await page.keyboard.press('Tab');
+  }
+  for (let index = 2; index >= 0; index--) {
+    await page.keyboard.press('Shift+Tab');
+    await expect(links.nth(index)).toBeFocused();
+  }
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/settings\/sources$/);
+  await expect(nav.getByRole('link', { name: 'Sources', exact: true })).toHaveClass('on');
 }
 
 test('complete the setup journey without collection', async ({ page }, info) => {
@@ -69,8 +127,17 @@ test('empty digest and configuration remain usable', async ({ page }, info) => {
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('link', { name: 'Sources', exact: true }).click();
   await expect(page.getByRole('table')).toContainText('Synthetic feed');
-  await checkLayout(page);
+  await expect(page.getByRole('table')).toContainText('https://example.invalid/feed');
+  await expect(page.getByRole('link', { name: 'Edit', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Add source' })).toBeVisible();
+  await checkSettingsNavigation(page);
   await page.screenshot({ path: info.outputPath('sources.png'), fullPage: true });
+  // Exercise wrapping below the standard phone profile without repeating all journeys.
+  if (page.viewportSize().width === 390) {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await checkSettingsNavigation(page);
+    await page.screenshot({ path: info.outputPath('sources-320.png'), fullPage: true });
+  }
 });
 
 test('missing article and unavailable storage show errors promptly', async ({ page }) => {

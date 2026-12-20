@@ -86,8 +86,7 @@ fmt:
 
 ## fmt-check: reject formatting differences without changing the checkout
 fmt-check:
-	@unformatted="$$(gofmt -l $$(git ls-files '*.go'))" || exit $$?; \
-	  test -z "$$unformatted" || { printf '%s\n' "$$unformatted"; exit 1; }
+	@bash .github/scripts/fmt-check.sh
 
 ## browser-smoke: exercise real handlers/assets in Chromium using safe fixtures
 ## Install the development-only tools first: npm ci --prefix ui; npm exec --prefix ui -- playwright install chromium

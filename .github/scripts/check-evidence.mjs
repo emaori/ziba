@@ -1,24 +1,38 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const sqlPackages = ['internal/store', 'internal/job', 'internal/evaluation']
-  .map(name => `github.com/emaori/ziba/${name}`);
+// These tests call the database helpers, which skip when SQL is unavailable.
+// Package success or a pure unit test alone cannot establish SQL coverage.
+const requiredGoTests = {
+  store: [
+    'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
+    'TestConfigurationMigrationPreservesExistingData',
+    'TestScoreFeedbackRemovalMigration',
+    'TestRetiredSourceTypesMigration',
+    'TestNewsletterProvenanceMigrationPreservesContent',
+    'TestArticleScoringMigrationPreservesArticles',
+  ],
+  job: ['TestHydrateRecordsWhatBecameOfEachItem', 'TestRetrievalFailureRetainsFallbackAndRecovers'],
+  evaluation: ['TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips'],
+};
 const sqlChecks = ['SQL priority/eligibility/order/ties', 'assessment bounded retries',
   'retrieval bounded retries and recovery', 'roundup bounded retries'];
 
 export function checkGoEvidence(text) {
   const events = text.trim().split('\n').map(line => JSON.parse(line));
-  for (const pkg of sqlPackages) {
+  for (const [name, tests] of Object.entries(requiredGoTests)) {
+    const pkg = `github.com/emaori/ziba/internal/${name}`;
     const records = events.filter(event => event.Package === pkg);
     if (!records.some(event => !event.Test && event.Action === 'pass') ||
-        !records.some(event => event.Test && event.Action === 'pass') ||
         records.some(event => event.Action === 'skip' || event.Action === 'fail')) {
       throw new Error(`required SQL package failed, skipped or absent: ${pkg}`);
     }
+    for (const test of tests) {
+      if (!records.some(event => event.Test === test && event.Action === 'pass')) {
+        throw new Error(`required SQL test did not pass: ${pkg}/${test}`);
+      }
+    }
   }
-  const sqlTest = events.find(event => event.Package === sqlPackages[2] &&
-    event.Test === 'TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips' && event.Action === 'pass');
-  if (!sqlTest) throw new Error('required SQL evaluation test did not pass');
   if (events.some(event => event.Action === 'fail')) throw new Error('Go tests failed');
 }
 

@@ -283,7 +283,8 @@ make check
 node --test browser/*.test.mjs
 ```
 
-`make check` rejects unformatted Go without changing files. PR CI also runs the
+`make check` rejects unformatted tracked and new non-ignored Go files without
+changing them, and fails if Git cannot discover the files. PR CI also runs the
 full suite with SQL, race detection and coverage, offline evaluation, desktop
 and phone browser smoke checks, and both container builds without publishing.
 See [CI and local verification](docs/ci.md) for reproduction and evidence.
