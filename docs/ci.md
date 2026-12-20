@@ -1,0 +1,144 @@
+# CI and local verification
+
+[Ziba CI](../.github/workflows/evaluation.yml) runs on every pull request, push
+to main and manual dispatch. Independent jobs run in parallel:
+
+| Check | Evidence |
+| --- | --- |
+| Formatting, tagged vet and builds | Read-only `make fmt-check`; vet for ordinary, integration, trace, dryrun, realrun, capture and browsersmoke builds; both binaries; production dependencies exclude evaluation code |
+| Go suite | Every ordinary package with `-count=1 -race -coverprofile`; disposable PostgreSQL 17; JSON events and coverage artifact |
+| Offline evaluation | Both production adapters with synthetic replies; all scenarios and four SQL checks; JSON/Markdown reports |
+| Browser checks | All helper tests and SQL guard regressions; real Chromium against Go handlers/templates/CSS/JS with synthetic in-memory stores |
+| Container builds | Application and Firefox helper, independently, Linux amd64, `push: false`; no registry login or deployment |
+| CI evidence and timing | Fails if any prerequisite failed, was canceled or skipped; summarizes job durations and the observed feedback window |
+
+SQL package skips, missing package completion, missing named SQL tests/subtests,
+incomplete provider/case results or missing evaluation SQL checks fail the evidence guard. A successful `go test` or
+evaluation exit alone is insufficient. The Go guard requires these passing tests:
+
+| Package | Required SQL evidence |
+| --- | --- |
+| `internal/store` | `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
+| `internal/job` | `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
+| `internal/evaluation` | `TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips` |
+
+These cases use PostgreSQL helpers; a pure store unit test cannot substitute for
+them. Keep the guard and its regressions updated when renaming required tests or
+adding migration coverage. Guard regressions omit, skip and fail each required
+test while retaining successful package completion, and reject evidence with all
+migrations removed or only the pure store unit test left. Both score-feedback
+upgrade subtests must pass even when their parent and package remain green.
+
+The full CI evaluation guard reads case identities from the versioned
+`internal/evaluation/scenarios.json`, independently of report selection/results.
+Every case, including heldout cases, must have exactly one PASS for `openai` and
+one for `claude` at trial 1. Missing cases/providers, duplicates (including
+same-total substitutions), unexpected identities, FAIL, SKIP and NOT RUN are
+rejected; all four SQL checks remain mandatory. No fixed result total is used.
+Intentional partial runs through `make eval ARGS="-split development"` or case,
+tag and provider filters remain available locally; they cannot satisfy this full
+CI guard.
+
+CI has no provider keys and uses job-local PostgreSQL services
+with permission to create the fixed store/job test databases. Each job has its
+own instance; do not run concurrent copies of a package suite on one instance.
+
+`image.yml` remains the separate semver-tag release path. PR builds cannot
+publish images, sign releases or deploy. Release validation still covers both
+amd64 and arm64; PR container checks cover amd64.
+
+## Reproduce checks
+
+Use the Go version in `go.mod`, Node 24, and an isolated PostgreSQL 17 instance
+owned by this test run. The two URLs below must point at that disposable server.
+The evaluation database name must begin with `ziba_eval_`.
+
+```sh
+export ZIBA_DATABASE_URL='postgres://test:test@127.0.0.1:55432/postgres?sslmode=disable'
+export ZIBA_EVAL_TEST_DATABASE_URL='postgres://test:test@127.0.0.1:55432/ziba_eval_local?sslmode=disable'
+make fmt-check vet build build-eval
+mkdir -p ci-results
+go test -count=1 -json -race -coverprofile ci-results/coverage.out ./... > ci-results/go-tests.jsonl
+node .github/scripts/check-evidence.mjs go ci-results/go-tests.jsonl
+make eval ARGS="-test-database-url $ZIBA_EVAL_TEST_DATABASE_URL -out ci-results/evaluation"
+node .github/scripts/check-evidence.mjs evaluation ci-results/evaluation/report.json
+node --test browser/*.test.mjs .github/scripts/*.test.mjs
+npm ci --prefix ui --ignore-scripts
+(cd ui && npx playwright install --with-deps chromium)
+make browser-smoke
+```
+
+Use a fresh evaluation output directory when running the guard: the CLI preserves
+earlier reports by suffixing new names. `make check` also works locally, but its
+test wrapper loads `.env` if present; never let that override the disposable URL.
+`make fmt` is the explicit command to fix formatting. `make fmt-check` checks
+tracked and untracked non-ignored Go files, preserves filenames with whitespace
+or glob characters, and fails on Git discovery or gofmt errors. Its isolated
+temporary-repository regressions cover formatted passes, tracked/new formatting
+failures, unusual filenames, ignored files and discovery failures. CI never
+loads `.env`.
+
+Browser tools in `ui/` are development dependencies and excluded from the Docker
+context. Smoke tests run desktop 1280×900 light, phone 390×844 dark/touch, and
+phone with JavaScript disabled. They complete setup without collection, read
+escaped content, toggle/persist read state, navigate configuration, and check
+empty/404/500 states, keyboard focus and horizontal overflow. Layout checks
+require the document client width to equal the configured viewport and reject
+scroll width beyond that client width independently; mobile `innerWidth` can
+expand with overflow. They also require the linked stylesheet's rules and
+applied body/main styles. Settings links wrap on narrow screens. Sources checks
+at 390 and 320 pixels require every Settings link to fit inside the navigation
+and viewport with a 44-pixel minimum height. Each link's internal scroll width
+and height must also fit its client dimensions so hidden overflow cannot crop
+the label. The keyboard journey opens Interests, verifies its URL, selected link
+and content, traverses all four links with Tab/Shift+Tab, then presses Enter on
+Sources and verifies the changed URL, selected link and source content. Isolated
+horizontal/vertical label cropping and blocked Enter controls must fail.
+All HTTP browser requests are limited to loopback fixture servers; no feeds,
+mailbox or external providers are contacted. Persistence here means the
+in-memory store across requests; database persistence is covered separately by
+SQL regressions.
+
+`make browser-smoke` also checks the fresh machine-readable Playwright JSON
+report against an independent mandatory profile × journey contract. Each of
+`desktop`, `phone` and `phone-no-js` must pass setup, reader/read-state,
+empty/configuration and missing-article/storage-error journeys exactly once.
+A green runner exit or a passing total cannot replace an omitted profile or
+journey. Skips, expected failures, failed/interrupted attempts, missing results,
+duplicates and retries are rejected. The JSON report is retained as
+`ui/results/report.json`. The make-level runner owns a unique temporary report
+outside Go test selection. `GOFLAGS=-skip=TestBrowserSmoke`, a skipped or renamed
+Go wrapper, or an old successful artifact cannot satisfy a new run. Regression
+controls exercise these cases with both clean and stale reports.
+
+Each journey also records its effective profile settings. Before the journey,
+resolved Playwright fixtures establish browser/mobile/viewport settings; browser
+observations verify touch, color scheme and actual page-script execution (a
+parser-inserted script, since automation evaluation still works with JS off).
+The guard requires this profile evidence per journey against fixed expectations:
+desktop Chromium 1280×900/light/no touch; phone Chromium 390×844/dark/mobile/touch
+with JS; phone-no-JS Chromium 390×844/light/mobile/touch without JS. A retained
+profile name cannot substitute a duplicate actual configuration. Config and
+resolved test-level overrides, missing annotations, omitted/skipped execution and
+restored controls are covered.
+
+Screenshots are retained for setup, reader and source settings in every profile;
+failures also retain traces and screenshots under `ui/results`. These are smoke
+checks, not a complete accessibility, real-device or visual design assessment.
+To use an installed Chromium, set `ZIBA_CHROMIUM_EXECUTABLE` to its executable.
+
+## Timing and evidence
+
+The last CI job records each completed job's seconds including tool setup and
+builds, and elapsed time from the first job start through the summary. Initial
+runner queue time is excluded; downstream waits are included. The target is
+300 seconds. A slow run remains fully checked and reports the overrun; do not
+remove tests or silently skip SQL to reach the target. Go/module, npm and image
+layer caches reduce repeat feedback time; record cold and warm runs separately.
+
+Artifacts are retained for 14 days. The summary and the exact commit/run link
+are the evidence for a PR. Confirm every named job and the final gate passed on
+the latest revision; the workflow file alone does not configure branch protection
+or grant merge permission. Live model quality, real mailboxes/publishers,
+cross-browser/device accessibility and long-running behavior need separate
+explicitly authorized checks.

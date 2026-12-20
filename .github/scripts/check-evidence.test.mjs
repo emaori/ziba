@@ -1,0 +1,184 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { browserReport } from './browser-smoke.fixture.mjs';
+import { checkGoEvidence, checkEvaluationEvidence, checkBrowserEvidence } from './check-evidence.mjs';
+
+const packages = ['store', 'job', 'evaluation'].map(name => `github.com/emaori/ziba/internal/${name}`);
+const required = [
+  ['TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
+    'TestConfigurationMigrationPreservesExistingData', 'TestScoreFeedbackRemovalMigration',
+    'TestScoreFeedbackRemovalMigration/from_version_16', 'TestScoreFeedbackRemovalMigration/from_version_17',
+    'TestRetiredSourceTypesMigration', 'TestNewsletterProvenanceMigrationPreservesContent',
+    'TestArticleScoringMigrationPreservesArticles'],
+  ['TestHydrateRecordsWhatBecameOfEachItem', 'TestRetrievalFailureRetainsFallbackAndRecovers'],
+  ['TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips'],
+];
+const passing = packages.flatMap((Package, index) => [
+  ...required[index].map(Test => ({ Package, Test, Action: 'pass' })),
+  { Package, Action: 'pass' },
+]);
+const encode = events => events.map(event => JSON.stringify(event)).join('\n');
+
+test('SQL guard accepts complete Go evidence and rejects skipped, missing, failed or truncated evidence', () => {
+  checkGoEvidence(encode(passing));
+  for (const Action of ['skip', 'fail']) {
+    for (const Package of packages) {
+      assert.throws(() => checkGoEvidence(encode([...passing, { Package, Test: 'TestMigration', Action }])));
+    }
+  }
+  assert.throws(() => checkGoEvidence(encode(passing.filter(event => event.Package !== packages[0]))));
+  assert.throws(() => checkGoEvidence(encode(passing.filter(event => event.Test))));
+  assert.throws(() => checkGoEvidence(encode(passing.filter(event => !event.Test))));
+  assert.throws(() => checkGoEvidence(''));
+  assert.throws(() => checkGoEvidence('{bad json'));
+});
+
+test('SQL guard requires each named database case even when its package passes', () => {
+  for (const record of passing.filter(event => event.Test)) {
+    const without = passing.filter(event => event !== record);
+    assert.throws(() => checkGoEvidence(encode(without)), /required SQL test did not pass/);
+    for (const Action of ['skip', 'fail']) {
+      assert.throws(() => checkGoEvidence(encode([...without, { ...record, Action }])), /SQL package/);
+    }
+  }
+  // Keep the store's real pure unit test and successful package completion.
+  const unitOnly = passing.filter(event => event.Package !== packages[0] || !event.Test);
+  unitOnly.push({ Package: packages[0], Test: 'TestStringSliceStoresOmittedValuesAsEmptyArray', Action: 'pass' });
+  assert.throws(() => checkGoEvidence(encode(unitOnly)), /required SQL test did not pass/);
+  const noMigrations = passing.filter(event => !event.Test?.includes('Migration'));
+  assert.throws(() => checkGoEvidence(encode(noMigrations)), /required SQL test did not pass/);
+});
+
+test('SQL guard rejects missing, skipped or failing evaluation checks even if the CLI exits successfully', () => {
+  const database = ['SQL priority/eligibility/order/ties', 'assessment bounded retries',
+    'retrieval bounded retries and recovery', 'roundup bounded retries'].map(name => ({ name, status: 'PASS' }));
+  const report = { mode: 'offline', database, results: evaluationResults() };
+  checkEvaluationEvidence(JSON.stringify(report));
+  for (const status of ['SKIP', 'FAIL', 'REVIEW', 'NOT RUN']) {
+    assert.throws(() => checkEvaluationEvidence(JSON.stringify({ ...report, database: [{ ...database[0], status }, ...database.slice(1)] })));
+  }
+  for (const invalid of [{}, { ...report, mode: 'live' }, { ...report, database: database.slice(1) },
+    { ...report, database: [...database, database[0]] }]) {
+    assert.throws(() => checkEvaluationEvidence(JSON.stringify(invalid)));
+  }
+});
+
+const versionedSuite = JSON.parse(readFileSync(new URL('../../internal/evaluation/scenarios.json', import.meta.url), 'utf8'));
+function evaluationResults() {
+  return versionedSuite.cases.flatMap(item => ['openai', 'claude'].map(provider => ({
+    case_id: item.id, provider, trial: 1, status: 'PASS',
+  })));
+}
+function evaluationReport() {
+  return { mode: 'offline', results: evaluationResults(), database: [
+    'SQL priority/eligibility/order/ties', 'assessment bounded retries',
+    'retrieval bounded retries and recovery', 'roundup bounded retries',
+  ].map(name => ({ name, status: 'PASS' })) };
+}
+
+test('migration parent and package PASS cannot replace either or both nested upgrade paths', () => {
+  const children = required[0].filter(name => name.includes('/from_version_'));
+  for (const omitted of [[children[0]], [children[1]], children]) {
+    const events = passing.filter(event => !omitted.includes(event.Test));
+    assert.throws(() => checkGoEvidence(encode(events)), /required SQL test did not pass/);
+    checkGoEvidence(encode(passing));
+  }
+});
+
+test('full evaluation requires each versioned case for each provider, independently of selection or report suite', () => {
+  const control = evaluationReport();
+  checkEvaluationEvidence(JSON.stringify(control));
+  for (let index = 0; index < control.results.length; index++) {
+    const without = control.results.filter((_, n) => n !== index);
+    const altered = { ...control, results: without };
+    assert.throws(() => checkEvaluationEvidence(JSON.stringify(altered)), /required evaluation case is absent/);
+    for (const status of ['FAIL', 'SKIP', 'NOT RUN', 'REVIEW']) {
+      altered.results = control.results.map((result, n) => n === index ? { ...result, status } : result);
+      assert.throws(() => checkEvaluationEvidence(JSON.stringify(altered)), /must pass exactly once/);
+    }
+    // Duplicate substitution keeps the passing total unchanged.
+    altered.results = [...without, without[0]];
+    assert.throws(() => checkEvaluationEvidence(JSON.stringify(altered)), /must pass exactly once/);
+    checkEvaluationEvidence(JSON.stringify(control));
+  }
+  const heldout = new Set(versionedSuite.cases.filter(item => item.split === 'heldout').map(item => item.id));
+  for (const results of [control.results.filter(result => !heldout.has(result.case_id)),
+    control.results.filter(result => result.provider !== 'claude'), []]) {
+    const filtered = { ...control, results, selection: { split: 'development', providers: ['openai'] },
+      suite: { cases: versionedSuite.cases.filter(item => !heldout.has(item.id)) } };
+    assert.throws(() => checkEvaluationEvidence(JSON.stringify(filtered)), /required evaluation case is absent/);
+  }
+  for (const change of [{ provider: 'unknown' }, { case_id: 'invented' }, { trial: 2 }]) {
+    assert.throws(() => checkEvaluationEvidence(JSON.stringify({ ...control,
+      results: [{ ...control.results[0], ...change }, ...control.results.slice(1)] })), /must pass exactly once/);
+  }
+  checkEvaluationEvidence(JSON.stringify(control));
+});
+
+// Contract from the required journeys, not Playwright's discovered/filtered tests.
+const journeys = [
+  'complete the setup journey without collection',
+  'read escaped content and persist read state with keyboard navigation',
+  'empty digest and configuration remain usable',
+  'missing article and unavailable storage show errors promptly',
+];
+
+test('browser guard requires every profile/journey PASS and rejects omissions, skips, failures and duplicate substitutions', () => {
+  const control = browserReport();
+  checkBrowserEvidence(JSON.stringify(control));
+  for (let journey = 0; journey < journeys.length; journey++) {
+    for (let profile = 0; profile < 3; profile++) {
+      const probe = mutate => {
+        const report = browserReport();
+        mutate(report.suites[0].specs[journey], profile);
+        assert.throws(() => checkBrowserEvidence(JSON.stringify(report)), /browser journey/);
+        checkBrowserEvidence(JSON.stringify(control));
+      };
+      probe((spec, n) => spec.tests.splice(n, 1));
+      for (const status of ['failed', 'skipped', 'interrupted', 'timedOut', 'NOT RUN']) {
+        probe((spec, n) => { spec.tests[n].results[0].status = status; });
+      }
+      probe((spec, n) => { spec.tests[n].results = []; });
+      probe((spec, n) => { spec.tests[n].results.push({ status: 'passed' }); });
+      probe((spec, n) => { spec.tests[n] = spec.tests[(n + 1) % 3]; });
+      // An expected failure is not passing smoke evidence.
+      probe((spec, n) => { spec.tests[n].expectedStatus = 'failed'; spec.tests[n].results[0].status = 'failed'; });
+    }
+    const omittedJourney = browserReport();
+    omittedJourney.suites[0].specs.splice(journey, 1);
+    assert.throws(() => checkBrowserEvidence(JSON.stringify(omittedJourney)), /required browser journey is absent/);
+  }
+  for (const profile of ['desktop', 'phone', 'phone-no-js']) {
+    const missingProfile = browserReport();
+    for (const spec of missingProfile.suites[0].specs) spec.tests = spec.tests.filter(test => test.projectName !== profile);
+    assert.throws(() => checkBrowserEvidence(JSON.stringify(missingProfile)), /required browser journey is absent/);
+  }
+  for (const report of [{}, { ...control, errors: [{ message: 'runner error' }] }, { ...control, suites: [] }]) {
+    assert.throws(() => checkBrowserEvidence(JSON.stringify(report)));
+  }
+  checkBrowserEvidence(JSON.stringify(control));
+});
+
+
+test('browser guard requires effective profile evidence, not only project names', () => {
+  const control = browserReport();
+  checkBrowserEvidence(JSON.stringify(control));
+  for (let profile = 0; profile < 3; profile++) {
+    for (const change of [ { viewport: { width: 1280, height: 844 } }, { hasTouch: 'wrong' },
+      { isMobile: 'wrong' }, { javaScriptEnabled: 'wrong' }, { colorScheme: 'wrong' }, { browserName: 'firefox' } ]) {
+      const report = browserReport();
+      const annotation = report.suites[0].specs[0].tests[profile].annotations[0];
+      annotation.description = JSON.stringify({ ...JSON.parse(annotation.description), ...change });
+      assert.throws(() => checkBrowserEvidence(JSON.stringify(report)), /browser profile does not match/);
+    }
+    for (const annotations of [[], [control.suites[0].specs[0].tests[profile].annotations[0], control.suites[0].specs[0].tests[profile].annotations[0]]]) {
+      const report = browserReport(); report.suites[0].specs[0].tests[profile].annotations = annotations;
+      assert.throws(() => checkBrowserEvidence(JSON.stringify(report)), /browser profile evidence/);
+    }
+  }
+  const duplicatePhone = browserReport();
+  duplicatePhone.suites[0].specs[0].tests[2].annotations = control.suites[0].specs[0].tests[1].annotations;
+  assert.throws(() => checkBrowserEvidence(JSON.stringify(duplicatePhone)), /browser profile does not match/);
+  checkBrowserEvidence(JSON.stringify(control));
+});

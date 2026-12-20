@@ -1,0 +1,137 @@
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+
+// These tests call the database helpers, which skip when SQL is unavailable.
+// Package success or a pure unit test alone cannot establish SQL coverage.
+const requiredGoTests = {
+  store: [
+    'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
+    'TestConfigurationMigrationPreservesExistingData',
+    'TestScoreFeedbackRemovalMigration',
+    'TestScoreFeedbackRemovalMigration/from_version_16',
+    'TestScoreFeedbackRemovalMigration/from_version_17',
+    'TestRetiredSourceTypesMigration',
+    'TestNewsletterProvenanceMigrationPreservesContent',
+    'TestArticleScoringMigrationPreservesArticles',
+  ],
+  job: ['TestHydrateRecordsWhatBecameOfEachItem', 'TestRetrievalFailureRetainsFallbackAndRecovers'],
+  evaluation: ['TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips'],
+};
+const sqlChecks = ['SQL priority/eligibility/order/ties', 'assessment bounded retries',
+  'retrieval bounded retries and recovery', 'roundup bounded retries'];
+
+export function checkGoEvidence(text) {
+  const events = text.trim().split('\n').map(line => JSON.parse(line));
+  for (const [name, tests] of Object.entries(requiredGoTests)) {
+    const pkg = `github.com/emaori/ziba/internal/${name}`;
+    const records = events.filter(event => event.Package === pkg);
+    if (!records.some(event => !event.Test && event.Action === 'pass') ||
+        records.some(event => event.Action === 'skip' || event.Action === 'fail')) {
+      throw new Error(`required SQL package failed, skipped or absent: ${pkg}`);
+    }
+    for (const test of tests) {
+      if (!records.some(event => event.Test === test && event.Action === 'pass')) {
+        throw new Error(`required SQL test did not pass: ${pkg}/${test}`);
+      }
+    }
+  }
+  if (events.some(event => event.Action === 'fail')) throw new Error('Go tests failed');
+}
+
+// Full CI expectations come from the versioned input, never a filtered report.
+const suite = JSON.parse(readFileSync(new URL('../../internal/evaluation/scenarios.json', import.meta.url), 'utf8'));
+const caseIDs = suite.cases.map(item => item.id);
+if (!caseIDs.length || caseIDs.some(id => typeof id !== 'string' || !id) || new Set(caseIDs).size !== caseIDs.length) {
+  throw new Error('versioned evaluation suite has invalid or duplicate case identities');
+}
+const providers = ['openai', 'claude'];
+
+export function checkEvaluationEvidence(text) {
+  const report = JSON.parse(text);
+  if (report.mode !== 'offline' || !Array.isArray(report.database)) {
+    throw new Error('offline evaluation SQL evidence is absent');
+  }
+  for (const name of sqlChecks) {
+    const matches = report.database.filter(check => check.name === name);
+    if (matches.length !== 1 || matches[0].status !== 'PASS') {
+      throw new Error(`required SQL evaluation failed, skipped or absent: ${name}`);
+    }
+  }
+  if (report.database.some(check => check.status !== 'PASS')) {
+    throw new Error('SQL evaluation contains non-passing checks');
+  }
+  if (!Array.isArray(report.results)) throw new Error('evaluation case results are absent');
+  const expected = new Set(caseIDs.flatMap(id => providers.map(provider => JSON.stringify([id, provider]))));
+  const seen = new Set();
+  for (const result of report.results) {
+    const key = JSON.stringify([result.case_id, result.provider]);
+    if (!expected.has(key) || seen.has(key) || result.trial !== 1 || result.status !== 'PASS') {
+      throw new Error(`evaluation case must pass exactly once: ${result.case_id}/${result.provider}`);
+    }
+    seen.add(key);
+  }
+  for (const key of expected) {
+    if (!seen.has(key)) throw new Error(`required evaluation case is absent: ${key}`);
+  }
+}
+
+// Fixed requirements, independent of Playwright project discovery/configuration.
+const smokeProfiles = {
+  desktop: { browserName: 'chromium', viewport: { width: 1280, height: 900 }, isMobile: false,
+    hasTouch: false, colorScheme: 'light', javaScriptEnabled: true },
+  phone: { browserName: 'chromium', viewport: { width: 390, height: 844 }, isMobile: true,
+    hasTouch: true, colorScheme: 'dark', javaScriptEnabled: true },
+  'phone-no-js': { browserName: 'chromium', viewport: { width: 390, height: 844 }, isMobile: true,
+    hasTouch: true, colorScheme: 'light', javaScriptEnabled: false },
+};
+
+export function checkSmokeProfile(name, profile) {
+  if (!Object.hasOwn(smokeProfiles, name) || !isDeepStrictEqual(profile, smokeProfiles[name])) {
+    throw new Error(`browser profile does not match required settings: ${name}`);
+  }
+}
+const smokeJourneys = [
+  'complete the setup journey without collection',
+  'read escaped content and persist read state with keyboard navigation',
+  'empty digest and configuration remain usable',
+  'missing article and unavailable storage show errors promptly',
+];
+
+export function checkBrowserEvidence(text) {
+  const report = JSON.parse(text);
+  if (!Array.isArray(report.suites) || !Array.isArray(report.errors) || report.errors.length) {
+    throw new Error('browser evidence is absent or contains runner errors');
+  }
+  const expected = new Set(Object.keys(smokeProfiles).flatMap(profile => smokeJourneys.map(journey => JSON.stringify([profile, journey]))));
+  const seen = new Set();
+  function visit(suite) {
+    for (const spec of suite.specs || []) {
+      for (const test of spec.tests || []) {
+        const key = JSON.stringify([test.projectName, spec.title]);
+        if (!expected.has(key) || seen.has(key) || !spec.ok || test.expectedStatus !== 'passed' ||
+            test.status !== 'expected' || !Array.isArray(test.results) || test.results.length !== 1 ||
+            test.results[0].status !== 'passed') {
+          throw new Error(`browser journey must pass exactly once: ${test.projectName}/${spec.title}`);
+        }
+        const profiles = (test.annotations || []).filter(annotation => annotation.type === 'ziba-profile');
+        if (profiles.length !== 1) throw new Error(`browser profile evidence is absent or duplicated: ${test.projectName}`);
+        checkSmokeProfile(test.projectName, JSON.parse(profiles[0].description));
+        seen.add(key);
+      }
+    }
+    for (const child of suite.suites || []) visit(child);
+  }
+  for (const suite of report.suites) visit(suite);
+  for (const key of expected) {
+    if (!seen.has(key)) throw new Error(`required browser journey is absent: ${key}`);
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [mode, file] = process.argv.slice(2);
+  const check = { go: checkGoEvidence, evaluation: checkEvaluationEvidence, browser: checkBrowserEvidence }[mode];
+  if (!check || !file) throw new Error('usage: node check-evidence.mjs go|evaluation|browser FILE');
+  check(readFileSync(file, 'utf8'));
+  console.log(`${mode}: required evidence passed`);
+}

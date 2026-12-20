@@ -1,4 +1,4 @@
-name: AI evaluation (offline)
+name: Ziba CI
 
 on:
   pull_request:
@@ -9,34 +9,26 @@ on:
 permissions:
   contents: read
 
+# Superseded PR runs can stop; release publishing has separate concurrency.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  rules:
+  static:
+    name: Formatting, tagged vet and builds
     runs-on: ubuntu-latest
-    container: golang:1.26.2
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_USER: evaluation
-          POSTGRES_PASSWORD: evaluation
-          POSTGRES_DB: ziba_eval_ci
-        options: >-
-          --health-cmd "pg_isready -U evaluation -d ziba_eval_ci"
-          --health-interval 5s --health-timeout 5s --health-retries 10
+    timeout-minutes: 10
     env:
-      # Only this disposable service is used. No provider keys or production URL.
-      ZIBA_EVAL_TEST_DATABASE_URL: postgres://evaluation:evaluation@postgres:5432/ziba_eval_ci?sslmode=disable
-      ZIBA_DATABASE_URL: postgres://evaluation:evaluation@postgres:5432/ziba_eval_ci?sslmode=disable
       GOTOOLCHAIN: local
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Trust checkout for revision metadata in the build container
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-      - name: Test evaluation controls and production adapters
-        run: go test -race ./internal/evaluation ./internal/pipeline ./internal/job ./cmd/ziba ./cmd/ziba-eval
-      - name: Build both binaries and check production isolation
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - run: make fmt-check vet build build-eval
+      - name: Check production isolation
         run: |
-          make build build-eval
           production_deps=$(go list -deps ./cmd/ziba)
           case "$production_deps" in
             *github.com/emaori/ziba/internal/evaluation*)
@@ -44,21 +36,177 @@ jobs:
               exit 1
               ;;
           esac
-      - name: Run versioned scenarios and disposable SQL checks
-        run: >-
-          make eval ARGS="-code-version ${{ github.sha }}
-          -test-database-url $ZIBA_EVAL_TEST_DATABASE_URL
-          -out evaluation-results"
-      - name: Publish readable results
+
+  go-tests:
+    name: Full Go suite, SQL, race and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: evaluation
+          POSTGRES_PASSWORD: evaluation
+          POSTGRES_DB: ziba_eval_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U evaluation -d ziba_eval_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ZIBA_EVAL_TEST_DATABASE_URL: postgres://evaluation:evaluation@127.0.0.1:5432/ziba_eval_ci?sslmode=disable
+      ZIBA_DATABASE_URL: postgres://evaluation:evaluation@127.0.0.1:5432/ziba_eval_ci?sslmode=disable
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Test every ordinary package, including SQL migrations
+        run: |
+          mkdir -p ci-results
+          if ! go test -json -count=1 -race -coverprofile ci-results/coverage.out ./... > ci-results/go-tests.jsonl; then
+            cat ci-results/go-tests.jsonl
+            exit 1
+          fi
+      - name: Require actual SQL execution
+        if: always()
+        run: node .github/scripts/check-evidence.mjs go ci-results/go-tests.jsonl
+      - name: Record coverage
+        run: go tool cover -func ci-results/coverage.out >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: go-test-evidence
+          path: ci-results/
+          if-no-files-found: error
+          retention-days: 14
+
+  evaluation:
+    name: Offline AI evaluation and SQL scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: evaluation
+          POSTGRES_PASSWORD: evaluation
+          POSTGRES_DB: ziba_eval_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U evaluation -d ziba_eval_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      ZIBA_EVAL_TEST_DATABASE_URL: postgres://evaluation:evaluation@127.0.0.1:5432/ziba_eval_ci?sslmode=disable
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Run all versioned scenarios without provider keys
+        run: |
+          mkdir -p ci-results
+          make eval ARGS="-code-version ${{ github.sha }} \
+          -test-database-url $ZIBA_EVAL_TEST_DATABASE_URL \
+          -out ci-results/evaluation"
+      - name: Require every provider/case and SQL scenario check
+        if: always()
+        run: node .github/scripts/check-evidence.mjs evaluation ci-results/evaluation/report.json
+      - name: Record readable results
         if: always()
         run: |
-          if test -f evaluation-results/report.md; then
-            cat evaluation-results/report.md >> "$GITHUB_STEP_SUMMARY"
+          if test -f ci-results/evaluation/report.md; then
+            cat ci-results/evaluation/report.md >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
           name: ai-evaluation-offline
-          path: evaluation-results/
-          if-no-files-found: warn
+          path: ci-results/evaluation/
+          if-no-files-found: error
           retention-days: 14
+
+  browser:
+    name: Browser helper and desktop/mobile smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: node --test browser/*.test.mjs .github/scripts/*.test.mjs
+      - run: npm ci --prefix ui --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+        working-directory: ui
+      - run: make browser-smoke
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: browser-smoke-evidence
+          path: ui/results/
+          if-no-files-found: error
+          retention-days: 14
+
+  images:
+    name: Container build (${{ matrix.image }}, no publish)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: application
+            context: .
+          - image: browser
+            context: ./browser
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+      - uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          push: false
+          build-args: VERSION=${{ github.sha }}
+          cache-from: type=gha,scope=ci-${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=ci-${{ matrix.image }}
+
+  ci:
+    name: CI evidence and timing
+    needs: [static, go-tests, evaluation, browser, images]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Measure this attempt, including setup and container builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" > /tmp/ci-jobs.json
+          node .github/scripts/ci-summary.mjs /tmp/ci-jobs.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Require every check to pass
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          node --input-type=module -e '
+            const jobs = JSON.parse(process.env.NEEDS_JSON);
+            for (const [name, job] of Object.entries(jobs)) {
+              if (job.result !== "success") throw new Error(`${name}: ${job.result}`);
+            }
+          '

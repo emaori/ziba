@@ -18,6 +18,9 @@
 
 # Test and coverage output
 coverage.out
+/ui/node_modules/
+/ui/results/
+/ci-results/
 
 # OS noise
 .DS_Store

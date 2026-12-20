@@ -5,9 +5,8 @@
 # rather than Docker Hub: one fewer secret to hold and to rotate.
 #
 # Tags only. A push of 1.2.3 publishes 1.2.3, 1.2, 1 and latest, and nothing
-# else publishes anything — no image is built from a branch or a pull request.
-# The cost of that is worth knowing: a Dockerfile that stops building is found
-# when a release is cut rather than when the change was merged.
+# else publishes anything. The separate CI workflow builds both images for
+# branches/PRs without publishing, so Dockerfile failures surface before release.
 #
 # A tag publishes only when the commit it points at is on main; see the check in
 # the job below.
