@@ -19,7 +19,7 @@ func TestDigestUsesTotalScoreThreshold(t *testing.T) {
 				if _, err := db.pool.Exec(ctx, `UPDATE sources SET type=$2 WHERE id=$1`, source, string(sourceType)); err != nil {
 					t.Fatal(err)
 				}
-				end := time.Now()
+				end := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 				var want []int64
 				// These expected totals are independent of the SQL-generated score.
 				for i, row := range []struct {
@@ -47,9 +47,55 @@ func TestDigestUsesTotalScoreThreshold(t *testing.T) {
 						want = append(want, id)
 					}
 				}
+				var justInside, atEnd int64
+				for _, fixture := range []struct {
+					name              string
+					when              time.Time
+					read, unprocessed bool
+				}{
+					{"read", end, true, false},
+					{"unprocessed", end, false, true},
+					{"lower-bound", end.Add(-24 * time.Hour), false, false},
+					{"just-inside", end.Add(-24*time.Hour + time.Microsecond), false, false},
+					{"end", end, false, false},
+					{"just-after", end.Add(time.Microsecond), false, false},
+				} {
+					id := seedArticle(t, db, source, "https://example.com/window/"+fixture.name, 100, []string{"AI"}, fixture.when)
+					if fixture.read {
+						if err := db.SetArchived(ctx, id, true); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if fixture.unprocessed {
+						if _, err := db.pool.Exec(ctx, `UPDATE articles SET processed_at=NULL WHERE id=$1`, id); err != nil {
+							t.Fatal(err)
+						}
+					}
+					switch fixture.name {
+					case "just-inside":
+						justInside = id
+					case "end":
+						atEnd = id
+					}
+				}
+				// These two score-100 survivors surround the original score-100 row
+				// by publication time and descending ID; every other total is lower.
+				want = append([]int64{atEnd, want[0], justInside}, want[1:]...)
 				count, err := db.GenerateDigest(ctx, end, domain.RelevanceScore(threshold), []string{"AI"})
-				if err != nil || count != len(want) {
-					t.Fatalf("digest count = %d, %v; want %d", count, err, len(want))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if count != len(want) {
+					t.Errorf("digest count = %d; want %d", count, len(want))
+				}
+				// Check what generation actually stored before the read query can
+				// hide an incorrectly selected read or unprocessed article.
+				var stored []int64
+				if err := db.pool.QueryRow(ctx, `SELECT array_agg(article_id ORDER BY ordinal) FROM digest_articles`).Scan(&stored); err != nil {
+					t.Fatal(err)
+				}
+				if !slices.Equal(stored, want) {
+					t.Fatalf("stored digest IDs = %v; want %v", stored, want)
 				}
 				digest, err := db.LatestDigest(ctx)
 				if err != nil {

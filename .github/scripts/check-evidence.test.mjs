@@ -7,6 +7,16 @@ import { checkGoEvidence, checkEvaluationEvidence, checkBrowserEvidence } from '
 const packages = ['store', 'job', 'evaluation'].map(name => `github.com/emaori/ziba/internal/${name}`);
 const required = [
   ['TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
+    'TestDigestUsesTotalScoreThreshold',
+    'TestLatestDigestRechecksStoredScoreThreshold',
+    'TestDigestUsesTotalScoreThreshold/rss/threshold_0',
+    'TestDigestUsesTotalScoreThreshold/rss/threshold_60',
+    'TestDigestUsesTotalScoreThreshold/rss/threshold_90',
+    'TestDigestUsesTotalScoreThreshold/rss/threshold_100',
+    'TestDigestUsesTotalScoreThreshold/newsletter/threshold_0',
+    'TestDigestUsesTotalScoreThreshold/newsletter/threshold_60',
+    'TestDigestUsesTotalScoreThreshold/newsletter/threshold_90',
+    'TestDigestUsesTotalScoreThreshold/newsletter/threshold_100',
     'TestConfigurationMigrationPreservesExistingData', 'TestScoreFeedbackRemovalMigration',
     'TestScoreFeedbackRemovalMigration/from_version_16', 'TestScoreFeedbackRemovalMigration/from_version_17',
     'TestRetiredSourceTypesMigration', 'TestNewsletterProvenanceMigrationPreservesContent',
@@ -48,6 +58,37 @@ test('SQL guard requires each named database case even when its package passes',
   assert.throws(() => checkGoEvidence(encode(unitOnly)), /required SQL test did not pass/);
   const noMigrations = passing.filter(event => !event.Test?.includes('Migration'));
   assert.throws(() => checkGoEvidence(encode(noMigrations)), /required SQL test did not pass/);
+});
+
+test('digest parents and complete source/threshold matrix must pass exactly once', () => {
+  const digest = required[0].filter(name => name.startsWith('TestDigestUsesTotalScoreThreshold') ||
+    name === 'TestLatestDigestRechecksStoredScoreThreshold');
+  checkGoEvidence(encode(passing));
+  for (const Test of digest) {
+    const without = passing.filter(event => event.Test !== Test);
+    // Other children, the parent and package remain green when one is omitted.
+    assert.throws(() => checkGoEvidence(encode(without)), /required SQL test did not pass exactly once/);
+    for (const Action of ['skip', 'fail', 'NOT RUN']) {
+      assert.throws(() => checkGoEvidence(encode([...without, { Package: packages[0], Test, Action }])), /SQL package/);
+    }
+    const duplicate = { Package: packages[0], Test, Action: 'pass' };
+    assert.throws(() => checkGoEvidence(encode([...passing, duplicate])), /did not pass exactly once/);
+    const another = digest.find(name => name !== Test);
+    const sameCount = passing.map(event => event.Test === another ? duplicate : event);
+    assert.equal(sameCount.length, passing.length);
+    assert.throws(() => checkGoEvidence(encode(sameCount)), /did not pass exactly once/);
+    checkGoEvidence(encode(passing));
+  }
+  for (const omitted of [
+    digest.filter(name => name.includes('/rss/')),
+    digest.filter(name => name.includes('/newsletter/')),
+    digest.filter(name => name.includes('/')),
+    digest,
+  ]) {
+    const events = passing.filter(event => !omitted.includes(event.Test));
+    assert.throws(() => checkGoEvidence(encode(events)), /required SQL test did not pass exactly once/);
+    checkGoEvidence(encode(passing));
+  }
 });
 
 test('SQL guard rejects missing, skipped or failing evaluation checks even if the CLI exits successfully', () => {
