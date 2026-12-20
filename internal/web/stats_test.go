@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"encoding/json"
+	"flag"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -280,15 +282,16 @@ func statisticsRows(t *testing.T, body, label, class string) [][]string {
 	return rows
 }
 
+var statisticsCalendarChild = flag.Bool("ziba-stats-calendar-child", false, "run calendar-date assertions in a fresh test process")
+
+const statisticsCalendarCompletionPrefix = "ZIBA_STATS_CALENDAR_COMPLETED "
+
 // time.Local is initialized once per process. Exercise each deployment timezone
 // in a fresh test process, and prove that the requested west-of-UTC zone is used.
 func TestStatisticsCalendarDates(t *testing.T) {
-	if zone := os.Getenv("ZIBA_STATS_DATE_ZONE"); zone != "" {
+	if *statisticsCalendarChild {
+		zone := time.Local.String()
 		_, offset := date(2026, 12, 20).In(time.Local).Zone()
-		expectedOffset := map[string]int{"UTC": 0, "Europe/Rome": 3600, "America/New_York": -18000}[zone]
-		if time.Local.String() != zone || offset != expectedOffset {
-			t.Fatalf("timezone ineffective: location=%s offset=%d, want %s/%d", time.Local, offset, zone, expectedOffset)
-		}
 		_, body := get(t, newTestServer(t, statisticsFixture(1, 1, 1)), "/stats?sources=2026-12-20")
 		for _, want := range []string{
 			`href="/day?date=2026-12-20" aria-label="Articles published on 20 December 2026">20 Dec 2026</a>`,
@@ -307,19 +310,129 @@ func TestStatisticsCalendarDates(t *testing.T) {
 		if got := shortDate(date(2026, 12, 20)); got != instantWant {
 			t.Errorf("instant date=%s, want %s", got, instantWant)
 		}
+		if t.Failed() {
+			return
+		}
+		completion, err := json.Marshal(statisticsCalendarCompletion{
+			Test: t.Name(), Zone: zone, Offset: &offset, Status: "PASS",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Printf("%s%s\n", statisticsCalendarCompletionPrefix, completion)
 		return
 	}
 	executable, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, zone := range []string{"UTC", "Europe/Rome", "America/New_York"} {
-		t.Run(zone, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestStatisticsCalendarDates$", "-test.v")
-			cmd.Env = append(os.Environ(), "TZ="+zone, "ZIBA_STATS_DATE_ZONE="+zone)
+	// These requirements are independent of the settings and evidence returned by
+	// each child. A successful process exit alone does not prove a test ran.
+	for _, expected := range []struct {
+		zone   string
+		offset int
+	}{{"UTC", 0}, {"Europe/Rome", 3600}, {"America/New_York", -18000}} {
+		t.Run(expected.zone, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestStatisticsCalendarDates$", "-test.v", "-ziba-stats-calendar-child")
+			cmd.Env = append(os.Environ(), "TZ="+expected.zone)
 			output, err := cmd.CombinedOutput()
 			if err != nil {
-				t.Fatalf("calendar dates in %s: %v\n%s", zone, err, output)
+				t.Fatalf("calendar dates in %s: %v\n%s", expected.zone, err, output)
+			}
+			if err := validateStatisticsCalendarChild(output, expected.zone, expected.offset); err != nil {
+				t.Fatalf("calendar dates in %s: %v\n%s", expected.zone, err, output)
+			}
+		})
+	}
+}
+
+type statisticsCalendarCompletion struct {
+	Test   string `json:"test"`
+	Zone   string `json:"zone"`
+	Offset *int   `json:"offset"` // Missing evidence must not stand in for UTC's zero offset.
+	Status string `json:"status"`
+}
+
+func validateStatisticsCalendarChild(output []byte, zone string, offset int) error {
+	var completions []statisticsCalendarCompletion
+	passes, otherOutcomes := 0, 0
+	for _, line := range strings.Split(string(output), "\n") {
+		if record, ok := strings.CutPrefix(line, statisticsCalendarCompletionPrefix); ok {
+			var completion statisticsCalendarCompletion
+			if err := json.Unmarshal([]byte(record), &completion); err != nil {
+				return fmt.Errorf("invalid calendar completion: %w", err)
+			}
+			completions = append(completions, completion)
+		}
+		// The named outcome appears after the test and its cleanups finish. It
+		// catches a late skip or cleanup failure after a completion was printed.
+		if strings.HasPrefix(line, "--- PASS: TestStatisticsCalendarDates (") {
+			passes++
+		}
+		if strings.HasPrefix(line, "--- SKIP: TestStatisticsCalendarDates (") || strings.HasPrefix(line, "--- FAIL: TestStatisticsCalendarDates (") {
+			otherOutcomes++
+		}
+	}
+	if len(completions) != 1 || passes != 1 || otherOutcomes != 0 {
+		return fmt.Errorf("calendar child must complete and pass exactly once: completions=%d passes=%d other outcomes=%d", len(completions), passes, otherOutcomes)
+	}
+	got := completions[0]
+	if got.Test != "TestStatisticsCalendarDates" || got.Status != "PASS" || got.Zone != zone || got.Offset == nil || *got.Offset != offset {
+		observedOffset := "missing"
+		if got.Offset != nil {
+			observedOffset = strconv.Itoa(*got.Offset)
+		}
+		return fmt.Errorf("calendar child evidence mismatch: test=%q status=%q zone=%q offset=%s, want TestStatisticsCalendarDates PASS in %s/%d", got.Test, got.Status, got.Zone, observedOffset, zone, offset)
+	}
+	return nil
+}
+
+func TestStatisticsCalendarChildEvidence(t *testing.T) {
+	// Independent evidence examples model one successful New York execution.
+	record := `ZIBA_STATS_CALENDAR_COMPLETED {"test":"TestStatisticsCalendarDates","zone":"America/New_York","offset":-18000,"status":"PASS"}` + "\n"
+	passed := "--- PASS: TestStatisticsCalendarDates (0.00s)\nPASS\n"
+	for _, tt := range []struct {
+		name, output string
+		wantError    bool
+	}{
+		{"passed", record + passed, false},
+		{"omitted completion", passed, true},
+		{"no matching test", "testing: warning: no tests to run\nPASS\n", true},
+		{"skipped", "--- SKIP: TestStatisticsCalendarDates (0.00s)\nPASS\n", true},
+		{"late skip", record + "--- SKIP: TestStatisticsCalendarDates (0.00s)\nPASS\n", true},
+		{"cleanup failure", record + "--- FAIL: TestStatisticsCalendarDates (0.00s)\nFAIL\n", true},
+		{"not run", record, true},
+		{"duplicate completion", record + record + passed, true},
+		{"duplicate pass", record + passed + passed, true},
+		{"wrong test identity", strings.ReplaceAll(record+passed, "TestStatisticsCalendarDates", "TestOtherCalendarDates"), true},
+		{"wrong zone", strings.ReplaceAll(record, "America/New_York", "UTC") + passed, true},
+		{"wrong offset", strings.ReplaceAll(record, "-18000", "0") + passed, true},
+		{"failed completion", strings.ReplaceAll(record, `"status":"PASS"`, `"status":"FAIL"`) + passed, true},
+		{"skipped completion", strings.ReplaceAll(record, `"status":"PASS"`, `"status":"SKIP"`) + passed, true},
+		{"unexecuted completion", strings.ReplaceAll(record, `"status":"PASS"`, `"status":"NOT RUN"`) + passed, true},
+		{"malformed completion", "ZIBA_STATS_CALENDAR_COMPLETED invalid\n" + passed, true},
+		{"restored", record + passed, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateStatisticsCalendarChild([]byte(tt.output), "America/New_York", -18000)
+			if (err != nil) != tt.wantError {
+				t.Fatalf("validation error=%v, want error=%v", err, tt.wantError)
+			}
+		})
+	}
+	for _, tt := range []struct {
+		name, offsetField string
+		wantError         bool
+	}{
+		{"UTC explicit zero offset", `,"offset":0`, false},
+		{"UTC missing offset", "", true},
+		{"UTC null offset", `,"offset":null`, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			output := `ZIBA_STATS_CALENDAR_COMPLETED {"test":"TestStatisticsCalendarDates","zone":"UTC","status":"PASS"` + tt.offsetField + "}\n" + passed
+			err := validateStatisticsCalendarChild([]byte(output), "UTC", 0)
+			if (err != nil) != tt.wantError {
+				t.Fatalf("validation error=%v, want error=%v", err, tt.wantError)
 			}
 		})
 	}

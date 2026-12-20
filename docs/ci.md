@@ -101,7 +101,12 @@ preserved totals, keyboard fragment focus and Back, 320px wrapping and enlarged
 text. Date-specific source labels and figures catch disclosure of another day’s
 rows; both paging directions and the actual interest-token table are checked.
 Stats calendar dates are verified in fresh UTC, Europe/Rome and America/New_York
-processes. Empty and unavailable Stats use separate safe fixture states. Layout checks
+processes. An explicit test flag selects child mode; ambient variables cannot
+bypass the parent matrix. Each child must provide exactly one completion with
+its observed zone, offset and test identity, plus its final named PASS outcome.
+Missing, skipped, duplicate or mismatched evidence fails, including late skips
+and cleanup failures after the completion was emitted. Empty and unavailable
+Stats use separate safe fixture states. Layout checks
 require the document client width to equal the configured viewport and reject
 scroll width beyond that client width independently; mobile `innerWidth` can
 expand with overflow. They also require the linked stylesheet's rules and
