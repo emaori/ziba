@@ -12,13 +12,13 @@ to main and manual dispatch. Independent jobs run in parallel:
 | Container builds | Application and Firefox helper, independently, Linux amd64, `push: false`; no registry login or deployment |
 | CI evidence and timing | Fails if any prerequisite failed, was canceled or skipped; summarizes job durations and the observed feedback window |
 
-SQL package skips, missing package completion, missing named SQL tests or missing
+SQL package skips, missing package completion, missing named SQL tests/subtests, incomplete provider/case results or missing
 evaluation SQL checks fail the evidence guard. A successful `go test` or
 evaluation exit alone is insufficient. The Go guard requires these passing tests:
 
 | Package | Required SQL evidence |
 | --- | --- |
-| `internal/store` | `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
+| `internal/store` | `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
 | `internal/job` | `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
 | `internal/evaluation` | `TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips` |
 
@@ -26,7 +26,18 @@ These cases use PostgreSQL helpers; a pure store unit test cannot substitute for
 them. Keep the guard and its regressions updated when renaming required tests or
 adding migration coverage. Guard regressions omit, skip and fail each required
 test while retaining successful package completion, and reject evidence with all
-migrations removed or only the pure store unit test left.
+migrations removed or only the pure store unit test left. Both score-feedback
+upgrade subtests must pass even when their parent and package remain green.
+
+The full CI evaluation guard reads case identities from the versioned
+`internal/evaluation/scenarios.json`, independently of report selection/results.
+Every case, including heldout cases, must have exactly one PASS for `openai` and
+one for `claude` at trial 1. Missing cases/providers, duplicates (including
+same-total substitutions), unexpected identities, FAIL, SKIP and NOT RUN are
+rejected; all four SQL checks remain mandatory. No fixed result total is used.
+Intentional partial runs through `make eval ARGS="-split development"` or case,
+tag and provider filters remain available locally; they cannot satisfy this full
+CI guard.
 
 CI has no provider keys and uses job-local PostgreSQL services
 with permission to create the fixed store/job test databases. Each job has its
@@ -87,6 +98,16 @@ All HTTP browser requests are limited to loopback fixture servers; no feeds,
 mailbox or external providers are contacted. Persistence here means the
 in-memory store across requests; database persistence is covered separately by
 SQL regressions.
+
+`make browser-smoke` also checks the fresh machine-readable Playwright JSON
+report against an independent mandatory profile × journey contract. Each of
+`desktop`, `phone` and `phone-no-js` must pass setup, reader/read-state,
+empty/configuration and missing-article/storage-error journeys exactly once.
+A green runner exit or a passing total cannot replace an omitted profile or
+journey. Skips, expected failures, failed/interrupted attempts, missing results,
+duplicates and retries are rejected. The JSON report is retained as
+`ui/results/report.json`; stale reports cannot satisfy a new run. Guard
+regressions exercise passing, failing, omitted, skipped and restored controls.
 
 Screenshots are retained for setup, reader and source settings in every profile;
 failures also retain traces and screenshots under `ui/results`. These are smoke

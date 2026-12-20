@@ -8,6 +8,8 @@ const requiredGoTests = {
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
     'TestConfigurationMigrationPreservesExistingData',
     'TestScoreFeedbackRemovalMigration',
+    'TestScoreFeedbackRemovalMigration/from_version_16',
+    'TestScoreFeedbackRemovalMigration/from_version_17',
     'TestRetiredSourceTypesMigration',
     'TestNewsletterProvenanceMigrationPreservesContent',
     'TestArticleScoringMigrationPreservesArticles',
@@ -36,6 +38,14 @@ export function checkGoEvidence(text) {
   if (events.some(event => event.Action === 'fail')) throw new Error('Go tests failed');
 }
 
+// Full CI expectations come from the versioned input, never a filtered report.
+const suite = JSON.parse(readFileSync(new URL('../../internal/evaluation/scenarios.json', import.meta.url), 'utf8'));
+const caseIDs = suite.cases.map(item => item.id);
+if (!caseIDs.length || caseIDs.some(id => typeof id !== 'string' || !id) || new Set(caseIDs).size !== caseIDs.length) {
+  throw new Error('versioned evaluation suite has invalid or duplicate case identities');
+}
+const providers = ['openai', 'claude'];
+
 export function checkEvaluationEvidence(text) {
   const report = JSON.parse(text);
   if (report.mode !== 'offline' || !Array.isArray(report.database)) {
@@ -50,12 +60,60 @@ export function checkEvaluationEvidence(text) {
   if (report.database.some(check => check.status !== 'PASS')) {
     throw new Error('SQL evaluation contains non-passing checks');
   }
+  if (!Array.isArray(report.results)) throw new Error('evaluation case results are absent');
+  const expected = new Set(caseIDs.flatMap(id => providers.map(provider => JSON.stringify([id, provider]))));
+  const seen = new Set();
+  for (const result of report.results) {
+    const key = JSON.stringify([result.case_id, result.provider]);
+    if (!expected.has(key) || seen.has(key) || result.trial !== 1 || result.status !== 'PASS') {
+      throw new Error(`evaluation case must pass exactly once: ${result.case_id}/${result.provider}`);
+    }
+    seen.add(key);
+  }
+  for (const key of expected) {
+    if (!seen.has(key)) throw new Error(`required evaluation case is absent: ${key}`);
+  }
+}
+
+const smokeProfiles = ['desktop', 'phone', 'phone-no-js'];
+const smokeJourneys = [
+  'complete the setup journey without collection',
+  'read escaped content and persist read state with keyboard navigation',
+  'empty digest and configuration remain usable',
+  'missing article and unavailable storage show errors promptly',
+];
+
+export function checkBrowserEvidence(text) {
+  const report = JSON.parse(text);
+  if (!Array.isArray(report.suites) || !Array.isArray(report.errors) || report.errors.length) {
+    throw new Error('browser evidence is absent or contains runner errors');
+  }
+  const expected = new Set(smokeProfiles.flatMap(profile => smokeJourneys.map(journey => JSON.stringify([profile, journey]))));
+  const seen = new Set();
+  function visit(suite) {
+    for (const spec of suite.specs || []) {
+      for (const test of spec.tests || []) {
+        const key = JSON.stringify([test.projectName, spec.title]);
+        if (!expected.has(key) || seen.has(key) || !spec.ok || test.expectedStatus !== 'passed' ||
+            test.status !== 'expected' || !Array.isArray(test.results) || test.results.length !== 1 ||
+            test.results[0].status !== 'passed') {
+          throw new Error(`browser journey must pass exactly once: ${test.projectName}/${spec.title}`);
+        }
+        seen.add(key);
+      }
+    }
+    for (const child of suite.suites || []) visit(child);
+  }
+  for (const suite of report.suites) visit(suite);
+  for (const key of expected) {
+    if (!seen.has(key)) throw new Error(`required browser journey is absent: ${key}`);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [mode, file] = process.argv.slice(2);
-  const check = { go: checkGoEvidence, evaluation: checkEvaluationEvidence }[mode];
-  if (!check || !file) throw new Error('usage: node check-evidence.mjs go|evaluation FILE');
+  const check = { go: checkGoEvidence, evaluation: checkEvaluationEvidence, browser: checkBrowserEvidence }[mode];
+  if (!check || !file) throw new Error('usage: node check-evidence.mjs go|evaluation|browser FILE');
   check(readFileSync(file, 'utf8'));
-  console.log(`${mode}: required SQL evidence passed`);
+  console.log(`${mode}: required evidence passed`);
 }

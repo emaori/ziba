@@ -110,7 +110,7 @@ jobs:
           make eval ARGS="-code-version ${{ github.sha }} \
           -test-database-url $ZIBA_EVAL_TEST_DATABASE_URL \
           -out ci-results/evaluation"
-      - name: Require all SQL scenario checks
+      - name: Require every provider/case and SQL scenario check
         if: always()
         run: node .github/scripts/check-evidence.mjs evaluation ci-results/evaluation/report.json
       - name: Record readable results

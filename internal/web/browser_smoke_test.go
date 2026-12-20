@@ -113,9 +113,28 @@ func TestBrowserSmoke(t *testing.T) {
 	}
 	cmd := exec.CommandContext(t.Context(), "node", "ui/node_modules/@playwright/test/cli.js", "test", "--config", "ui/playwright.config.mjs")
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "ZIBA_SMOKE_URLS="+string(encoded))
+	report := filepath.Join(t.TempDir(), "browser-report.json")
+	cmd.Env = append(os.Environ(), "ZIBA_SMOKE_URLS="+string(encoded), "ZIBA_SMOKE_REPORT="+report)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
-		t.Fatalf("browser smoke: %v", err)
+	runErr := cmd.Run()
+	// Use a fresh report so a prior successful run cannot hide omitted execution.
+	evidence, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatalf("browser smoke report: %v (runner: %v)", err, runErr)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "ui/results"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ui/results/report.json"), evidence, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if runErr != nil {
+		t.Fatalf("browser smoke: %v", runErr)
+	}
+	guard := exec.CommandContext(t.Context(), "node", ".github/scripts/check-evidence.mjs", "browser", report)
+	guard.Dir = root
+	guard.Stdout, guard.Stderr = os.Stdout, os.Stderr
+	if err := guard.Run(); err != nil {
+		t.Fatalf("browser smoke evidence: %v", err)
 	}
 }

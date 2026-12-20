@@ -8,7 +8,7 @@ export default defineConfig({
   forbidOnly: true,
   retries: 0,
   timeout: 20_000,
-  reporter: [['list']],
+  reporter: [['list'], ['json', { outputFile: process.env.ZIBA_SMOKE_REPORT || 'ui/results/report.json' }]],
   use: {
     browserName: 'chromium',
     launchOptions: { executablePath: process.env.ZIBA_CHROMIUM_EXECUTABLE || undefined },
