@@ -14,8 +14,8 @@ func ClampScore(value RelevanceScore) RelevanceScore {
 	return min(max(value, 0), 100)
 }
 
-// Eligible separates topic fit from reading priority. A low-value article
-// can qualify, while an excellent article with no matching interest cannot.
+// Eligible checks the relevance policy for summaries and interest pages.
+// Digest selection separately gates on the total reading priority.
 func (a Article) Eligible(threshold RelevanceScore) bool {
 	return a.Relevance != nil && *a.Relevance >= threshold && len(a.Categories) > 0
 }

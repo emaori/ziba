@@ -82,7 +82,10 @@ async function checkSettingsNavigation(page) {
   await expect(page).toHaveURL(/\/settings\/interests$/);
   await expect(nav.getByRole('link', { name: 'Interests', exact: true })).toHaveClass('on');
   await expect(page.getByRole('heading', { name: 'Interests', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Minimum relevance', { exact: true })).toHaveValue('60');
+  await expect(page.getByLabel('Minimum score', { exact: true })).toHaveValue('60');
+  await expect(page.getByLabel('Minimum score', { exact: true })).toHaveAttribute('aria-describedby', 'score-threshold-help');
+  await expect(page.locator('#score-threshold-help')).toContainText('The digest uses total reading priority');
+  await expect(page.locator('#score-threshold-help')).toContainText('when it is next generated');
   const links = nav.getByRole('link');
   await links.first().focus();
   for (let index = 0; index < 4; index++) {
@@ -103,7 +106,7 @@ async function checkSettingsNavigation(page) {
   await expect(nav.getByRole('link', { name: 'Sources', exact: true })).toHaveClass('on');
   await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
   await expect(page.getByRole('table')).toContainText('Synthetic feed');
-  await expect(page.getByLabel('Minimum relevance', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Minimum score', { exact: true })).toHaveCount(0);
 }
 
 test('complete the setup journey without collection', async ({ page }, info) => {

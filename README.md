@@ -12,9 +12,11 @@ magazine.
 Sources and interests are configured through the setup wizard and Settings and
 stored in PostgreSQL. Each article is assessed against the reader's global
 interests. It appears in the last-24-hours digest only if it matches an interest
-and meets the configured minimum relevance. Eligible articles are summarized
-when usable text is available and ordered by reading priority:
-**70% reading value + 30% relevance**, rounded to the nearest integer (halves up).
+and its total reading priority meets the configured minimum score. Reading priority
+is **70% reading value + 30% relevance**, rounded to the nearest integer (halves up).
+The digest excludes unknown totals and orders qualifying articles by this score.
+Interest pages and summarization continue to use the relevance component against
+the same configured threshold; usable text is also required for summarization.
 
 The supported source types are:
 
@@ -30,7 +32,8 @@ Models from OpenAI and Anthropic are supported.
 Each article goes through two stages. **Assessment** says what the article is
 about and independently estimates relevance and reading value, in one fast-model
 call. Relevance measures topic fit; reading value measures the benefit of reading
-the piece. Low reading value can lower an eligible article without excluding it.
+the piece. Low reading value can exclude an article from the digest while it
+remains eligible for its interest page and summary.
 **Summarization** writes a summary aimed at those interests on the capable model,
 subject to the minimum relevance and content-quality rules above.
 
@@ -45,8 +48,11 @@ Migration 0022 retains existing articles, bodies, summaries, read state and dige
 membership. Their old mixed-meaning scores become unknown components/priority;
 existing articles are not automatically re-assessed or charged for a bulk run.
 
-Articles below the threshold keep their score and stay browsable in the archive.
-They are not summarized or promoted until they meet the minimum relevance.
+Articles below the digest threshold keep their score and stay browsable in the
+archive and day view when they match an interest. Summarization requires minimum
+relevance, independently of digest selection. Saved digests recheck current totals
+against their recorded threshold and omit read or no-longer-assessed articles.
+Changing the threshold affects the digest at its next generation.
 The archive and day view include read and below-threshold articles that match a
 configured interest. Articles matching no current interest remain stored and
 are excluded from those lists.
