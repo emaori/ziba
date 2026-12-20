@@ -47,7 +47,11 @@ async function checkSettingsNavigation(page) {
     return {
       clientWidth: nav.clientWidth, scrollWidth: nav.scrollWidth,
       left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom,
-      links: [...nav.querySelectorAll('a')].map(link => link.getBoundingClientRect().toJSON()),
+      links: [...nav.querySelectorAll('a')].map(link => ({
+        ...link.getBoundingClientRect().toJSON(), label: link.textContent.trim(),
+        clientWidth: link.clientWidth, scrollWidth: link.scrollWidth,
+        clientHeight: link.clientHeight, scrollHeight: link.scrollHeight,
+      })),
     };
   });
   expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
@@ -57,7 +61,16 @@ async function checkSettingsNavigation(page) {
     expect(link.top).toBeGreaterThanOrEqual(geometry.top);
     expect(link.bottom).toBeLessThanOrEqual(geometry.bottom);
     expect(link.height).toBeGreaterThanOrEqual(44);
+    expect(link.scrollWidth, `${link.label}: horizontal label overflow`).toBeLessThanOrEqual(link.clientWidth);
+    expect(link.scrollHeight, `${link.label}: vertical label overflow`).toBeLessThanOrEqual(link.clientHeight);
   }
+  // Start on a different section so Enter must navigate, rather than merely
+  // leaving the expected Sources URL and selected link unchanged.
+  await nav.getByRole('link', { name: 'Interests', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/interests$/);
+  await expect(nav.getByRole('link', { name: 'Interests', exact: true })).toHaveClass('on');
+  await expect(page.getByRole('heading', { name: 'Interests', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Minimum relevance', { exact: true })).toHaveValue('60');
   const links = nav.getByRole('link');
   await links.first().focus();
   for (let index = 0; index < 4; index++) {
@@ -70,9 +83,15 @@ async function checkSettingsNavigation(page) {
     await expect(links.nth(index)).toBeFocused();
   }
   await page.keyboard.press('Tab');
+  await expect(links.nth(1)).toBeFocused();
+  await expect(page).toHaveURL(/\/settings\/interests$/);
+  await expect(nav.getByRole('link', { name: 'Sources', exact: true })).not.toHaveClass('on');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/settings\/sources$/);
   await expect(nav.getByRole('link', { name: 'Sources', exact: true })).toHaveClass('on');
+  await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
+  await expect(page.getByRole('table')).toContainText('Synthetic feed');
+  await expect(page.getByLabel('Minimum relevance', { exact: true })).toHaveCount(0);
 }
 
 test('complete the setup journey without collection', async ({ page }, info) => {

@@ -77,11 +77,16 @@ scroll width beyond that client width independently; mobile `innerWidth` can
 expand with overflow. They also require the linked stylesheet's rules and
 applied body/main styles. Settings links wrap on narrow screens. Sources checks
 at 390 and 320 pixels require every Settings link to fit inside the navigation
-and viewport with a 44-pixel minimum height, then traverse all four links with
-Tab/Shift+Tab and activate Sources with Enter. All HTTP browser
-requests are limited to loopback fixture servers; no feeds, mailbox or external
-providers are contacted. Persistence here means the in-memory store across
-requests; database persistence is covered separately by SQL regressions.
+and viewport with a 44-pixel minimum height. Each link's internal scroll width
+and height must also fit its client dimensions so hidden overflow cannot crop
+the label. The keyboard journey opens Interests, verifies its URL, selected link
+and content, traverses all four links with Tab/Shift+Tab, then presses Enter on
+Sources and verifies the changed URL, selected link and source content. Isolated
+horizontal/vertical label cropping and blocked Enter controls must fail.
+All HTTP browser requests are limited to loopback fixture servers; no feeds,
+mailbox or external providers are contacted. Persistence here means the
+in-memory store across requests; database persistence is covered separately by
+SQL regressions.
 
 Screenshots are retained for setup, reader and source settings in every profile;
 failures also retain traces and screenshots under `ui/results`. These are smoke
