@@ -97,7 +97,7 @@
         {{range .ByDay}}
           <tr class="day-total">
             <td class="statistics-date">
-              <a href="{{dayLink .Day ""}}" aria-label="Articles published on {{.Day.Format "2 January 2006"}}">{{shortDate .Day}}</a>
+              <a href="{{dayLink .Day ""}}" aria-label="Articles published on {{.Day.Format "2 January 2006"}}">{{.Day.Format "2 Jan 2006"}}</a>
               {{if .Sources}}<a id="sources-{{.Day.Format "2006-01-02"}}" href="{{.ToggleURL}}" aria-expanded="{{.Expanded}}" aria-label="{{if .Expanded}}Hide{{else}}Show{{end}} sources for {{.Day.Format "2 January 2006"}}">{{if .Expanded}}Hide sources{{else}}Show sources ({{len .Sources}}){{end}}</a>{{end}}
             </td>
             <td class="n">{{.Collected}}</td>
@@ -186,7 +186,7 @@
       <tbody>
         {{range .TokensByDay}}
           <tr>
-            <td>{{shortDate .Day}}</td>
+            <td>{{.Day.Format "2 Jan 2006"}}</td>
             <td class="n">{{.Articles}}</td>
             <td class="n">{{thousands .Input}}</td>
             <td class="n">{{thousands .Output}}</td>

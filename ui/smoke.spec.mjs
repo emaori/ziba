@@ -196,6 +196,8 @@ async function checkStatistics(page, info) {
   const collectionNav = page.getByRole('navigation', { name: 'Collection day history' });
   const analysisNav = page.getByRole('navigation', { name: 'Analysis day history' });
   await expect(collection.locator('.day-total')).toHaveCount(5);
+  await expect(collection.getByRole('link', { name: 'Articles published on 20 December 2026', exact: true })).toHaveText('20 Dec 2026');
+  await expect(analysis.locator('tbody tr').first().locator('td').first()).toHaveText('19 Dec 2026');
   await expect(collection.locator('.day-source')).toHaveCount(0);
   await expect(analysis.locator('tbody tr')).toHaveCount(5);
   await expect(collectionNav).toContainText('Days 1–5 of 30');
@@ -203,6 +205,8 @@ async function checkStatistics(page, info) {
   await expect(collectionNav.getByRole('link', { name: 'Newer' })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath('stats.png'), fullPage: true });
   const overview = await page.locator('.figures').allTextContents();
+  const interestTokens = page.getByRole('table', { name: 'Tokens by interest', exact: true });
+  const interestRows = await interestTokens.locator('tbody').allTextContents();
   const sources = collection.getByRole('link', { name: 'Show sources for 20 December 2026', exact: true });
   await sources.focus();
   await page.keyboard.press('Enter');
@@ -211,7 +215,7 @@ async function checkStatistics(page, info) {
   await expect(hide).toBeFocused();
   await expect(hide).toHaveAttribute('aria-expanded', 'true');
   await expect(collection.locator('.day-source')).toHaveCount(20);
-  await expect(collection.locator('.day-source').last()).toContainText('Synthetic source 20');
+  await expect(collection.locator('.day-source').last()).toContainText('Synthetic source 20 on 2026-12-20');
   await hide.click();
   await expect(collection.locator('.day-source')).toHaveCount(0);
   await expect(sources).toBeFocused();
@@ -221,6 +225,11 @@ async function checkStatistics(page, info) {
   await expect(analysisNav).toContainText('Days 6–10 of 30');
   await expect(collectionNav).toContainText('Days 1–5 of 30');
   await expect(collection.locator('.day-source')).toHaveCount(20);
+  await analysisNav.getByRole('link', { name: 'Newer' }).click();
+  await expect(analysisNav).toContainText('Days 1–5 of 30');
+  await expect(collectionNav).toContainText('Days 1–5 of 30');
+  await expect(collection.locator('.day-source')).toHaveCount(20);
+  await analysisNav.getByRole('link', { name: 'Older' }).click();
   const older = collectionNav.getByRole('link', { name: 'Older' });
   await older.focus();
   await page.keyboard.press('Enter');
@@ -229,14 +238,24 @@ async function checkStatistics(page, info) {
   await expect(analysisNav).toContainText('Days 6–10 of 30');
   await expect(collection.locator('.day-source')).toHaveCount(0);
   expect(await page.locator('.figures').allTextContents()).toEqual(overview);
+  expect(await interestTokens.locator('tbody').allTextContents()).toEqual(interestRows);
+  await collectionNav.getByRole('link', { name: 'Newer' }).click();
+  await expect(collectionNav).toContainText('Days 1–5 of 30');
+  await expect(analysisNav).toContainText('Days 6–10 of 30');
+  await expect(collection.locator('.day-source')).toHaveCount(0);
+  await older.click();
+  await expect(collectionNav).toContainText('Days 6–10 of 30');
   for (let index = 2; index < 6; index++) await older.click();
   await expect(collectionNav).toContainText('Days 26–30 of 30');
   await expect(older).toHaveCount(0);
   await expect(collection.locator('.day-total')).toHaveCount(5);
   const date = collection.getByRole('link', { name: 'Articles published on 31 October 2026', exact: true });
   await expect(date).toHaveAttribute('href', '/day?date=2026-10-31');
+  await expect(date).toHaveText('31 Oct 2026');
   await collection.getByRole('link', { name: 'Show sources for 31 October 2026', exact: true }).click();
   await expect(collection.locator('.day-source')).toHaveCount(20);
+  await expect(collection.locator('.day-source').last()).toContainText('Synthetic source 20 on 2026-10-31');
+  expect(await interestTokens.locator('tbody').allTextContents()).toEqual(interestRows);
   await checkLayout(page);
   await page.screenshot({ path: info.outputPath('stats-last-expanded.png'), fullPage: true });
   if (page.viewportSize().width === 390) {

@@ -98,7 +98,10 @@ empty/404/500 states, keyboard focus and horizontal overflow. The existing
 empty/configuration journey also checks 30-date Statistics histories with twenty
 sources per collection date: independent five-date paging, source disclosure,
 preserved totals, keyboard fragment focus and Back, 320px wrapping and enlarged
-text. Empty and unavailable Stats use separate safe fixture states. Layout checks
+text. Date-specific source labels and figures catch disclosure of another day’s
+rows; both paging directions and the actual interest-token table are checked.
+Stats calendar dates are verified in fresh UTC, Europe/Rome and America/New_York
+processes. Empty and unavailable Stats use separate safe fixture states. Layout checks
 require the document client width to equal the configured viewport and reject
 scroll width beyond that client width independently; mobile `innerWidth` can
 expand with overflow. They also require the linked stylesheet's rules and
@@ -170,3 +173,9 @@ PostgreSQL or external services:
 ZIBA_SMOKE_PREVIEW=/tmp/ziba-preview.json go test -tags=browsersmoke \
   -run '^TestBrowserSmoke$' -count=1 -v -timeout=30m ./internal/web
 ```
+
+To inspect Stats in a server timezone west of UTC, prefix the preview command
+with `TZ=America/New_York`. The synthetic UTC-midnight calendar dates must still
+show 20 December 2026 for collection and 19 December 2026 for analysis, matching
+their action labels and date links. Stats formats these database calendar dates
+directly; local formatting of article and other event timestamps is unchanged.

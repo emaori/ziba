@@ -4,10 +4,14 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	nethtml "golang.org/x/net/html"
 
@@ -28,7 +32,7 @@ func statisticsFixture(collection, analysis, sources int) *statisticsFixtureStor
 	for i := range collection {
 		day := store.DayTally{Tally: store.Tally{Day: date(2026, 12, 20).AddDate(0, 0, -2*i)}}
 		for j := range sources {
-			source := store.Tally{Source: fmt.Sprintf("Synthetic source %02d with a long descriptive name", j+1), Links: j + 1, Stored: j, Messages: 1, Roundups: 1, Duplicate: 1, Skipped: 2, Pending: 3}
+			source := store.Tally{Source: fmt.Sprintf("Synthetic source %02d on %s with a long descriptive name", j+1, day.Day.Format("2006-01-02")), Links: j + 10 + 10*i, Stored: j + 2 + 4*i, Messages: i + 1, Roundups: 1, Duplicate: i + 1, Skipped: 2 + 2*i, Pending: 3 + 3*i}
 			day.Sources = append(day.Sources, source)
 			day.Links += source.Links
 			day.Stored += source.Stored
@@ -119,7 +123,7 @@ func TestStatisticsHistoryBoundaries(t *testing.T) {
 					t.Error("unexpected pagination visibility")
 				}
 				for i := (page - 1) * 5; i < min(page*5, count); i++ {
-					if !strings.Contains(body, f.days[i].Day.Format("2006-01-02")) || !strings.Contains(analysis, shortDate(f.tokens[i].Day)) {
+					if !strings.Contains(body, f.days[i].Day.Format("2006-01-02")) || !strings.Contains(analysis, f.tokens[i].Day.Format("2 Jan 2006")) {
 						t.Errorf("page %d missing date %d", page, i)
 					}
 				}
@@ -152,7 +156,7 @@ func TestStatisticsHistoryNavigationAndSources(t *testing.T) {
 	if strings.Contains(collapsed, `class="day-source"`) {
 		t.Error("source details did not close")
 	}
-	// Global figures, queues, sources and interest tokens never change with a day page.
+	// Global figures, queues and sources never change with a day page.
 	prefix := func(body string) string { return body[:strings.Index(body, `id="collection-days"`)] }
 	_, first := get(t, h, "/stats")
 	if prefix(body) != prefix(first) {
@@ -202,18 +206,28 @@ func TestStatisticsHistoryRetainsEveryFigure(t *testing.T) {
 		path := fmt.Sprintf("/stats?collected_page=%d&analyzed_page=%d&sources=%s", index/5+1, index/5+1, day.Format("2006-01-02"))
 		_, body := get(t, h, path)
 		totals := statisticsRows(t, body, "By day collected, and by source within it", "day-total")
-		if got := totals[index%5][1:]; !reflect.DeepEqual(got, []string{"250", "210", "190", "20", "40", "40", "60"}) {
+		if len(totals) != 5 {
+			t.Fatalf("day %d: total rows=%d, want 5", index, len(totals))
+		}
+		wantTotals := []string{strconv.Itoa(430 + 220*index), strconv.Itoa(390 + 200*index), strconv.Itoa(230 + 80*index), strconv.Itoa(20 + 20*index), strconv.Itoa(40 + 40*index), strconv.Itoa(40 + 20*index), strconv.Itoa(60 + 60*index)}
+		if got := totals[index%5][1:]; !reflect.DeepEqual(got, wantTotals) {
 			t.Errorf("day %d total cells=%v", index, got)
 		}
 		sources := statisticsRows(t, body, "By day collected, and by source within it", "day-source")
+		if len(sources) != 20 {
+			t.Fatalf("day %d: source rows=%d, want 20", index, len(sources))
+		}
 		for source := range 20 {
-			want := []string{fmt.Sprintf("Synthetic source %02d with a long descriptive name", source+1), strconv.Itoa(source + 3), strconv.Itoa(source + 1), strconv.Itoa(source), "1", "2", "2", "3"}
+			want := []string{fmt.Sprintf("Synthetic source %02d on %s with a long descriptive name", source+1, day.Format("2006-01-02")), strconv.Itoa(source + 12 + 11*index), strconv.Itoa(source + 10 + 10*index), strconv.Itoa(source + 2 + 4*index), strconv.Itoa(1 + index), strconv.Itoa(2 + 2*index), strconv.Itoa(2 + index), strconv.Itoa(3 + 3*index)}
 			if !reflect.DeepEqual(sources[source], want) {
 				t.Errorf("day %d source %d=%v, want %v", index, source, sources[source], want)
 			}
 		}
 		tokens := statisticsRows(t, body, "By day analyzed", "")
-		want := []string{shortDate(date(2026, 12, 19).AddDate(0, 0, -3*index)), strconv.Itoa(index + 1), thousands(int64(1000 + index)), strconv.Itoa(100 + index), thousands(int64(1100 + 2*index)), thousands(int64((1100 + 2*index) / (index + 1)))}
+		if len(tokens) != 5 {
+			t.Fatalf("analysis day %d: rows=%d, want 5", index, len(tokens))
+		}
+		want := []string{date(2026, 12, 19).AddDate(0, 0, -3*index).Format("2 Jan 2006"), strconv.Itoa(index + 1), thousands(int64(1000 + index)), strconv.Itoa(100 + index), thousands(int64(1100 + 2*index)), thousands(int64((1100 + 2*index) / (index + 1)))}
 		if !reflect.DeepEqual(tokens[index%5], want) {
 			t.Errorf("analysis day %d=%v, want %v", index, tokens[index%5], want)
 		}
@@ -264,4 +278,170 @@ func statisticsRows(t *testing.T, body, label, class string) [][]string {
 	}
 	walk(doc, false)
 	return rows
+}
+
+// time.Local is initialized once per process. Exercise each deployment timezone
+// in a fresh test process, and prove that the requested west-of-UTC zone is used.
+func TestStatisticsCalendarDates(t *testing.T) {
+	if zone := os.Getenv("ZIBA_STATS_DATE_ZONE"); zone != "" {
+		_, offset := date(2026, 12, 20).In(time.Local).Zone()
+		expectedOffset := map[string]int{"UTC": 0, "Europe/Rome": 3600, "America/New_York": -18000}[zone]
+		if time.Local.String() != zone || offset != expectedOffset {
+			t.Fatalf("timezone ineffective: location=%s offset=%d, want %s/%d", time.Local, offset, zone, expectedOffset)
+		}
+		_, body := get(t, newTestServer(t, statisticsFixture(1, 1, 1)), "/stats?sources=2026-12-20")
+		for _, want := range []string{
+			`href="/day?date=2026-12-20" aria-label="Articles published on 20 December 2026">20 Dec 2026</a>`,
+			`id="sources-2026-12-20"`, `aria-label="Hide sources for 20 December 2026"`,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("calendar date disagrees with action in %s: missing %s", zone, want)
+			}
+		}
+		rows := statisticsRows(t, body, "By day analyzed", "")
+		if len(rows) != 1 || rows[0][0] != "19 Dec 2026" {
+			t.Errorf("analysis calendar date in %s=%v, want 19 Dec 2026", zone, rows)
+		}
+		// Instant formatting elsewhere must continue to follow the local timezone.
+		instantWant := map[string]string{"UTC": "20 Dec 2026", "Europe/Rome": "20 Dec 2026", "America/New_York": "19 Dec 2026"}[zone]
+		if got := shortDate(date(2026, 12, 20)); got != instantWant {
+			t.Errorf("instant date=%s, want %s", got, instantWant)
+		}
+		return
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, zone := range []string{"UTC", "Europe/Rome", "America/New_York"} {
+		t.Run(zone, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestStatisticsCalendarDates$", "-test.v")
+			cmd.Env = append(os.Environ(), "TZ="+zone, "ZIBA_STATS_DATE_ZONE="+zone)
+			output, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("calendar dates in %s: %v\n%s", zone, err, output)
+			}
+		})
+	}
+}
+
+func TestStatisticsHistoryPagerDirections(t *testing.T) {
+	h := newTestServer(t, statisticsFixture(30, 30, 20))
+	for collection := 1; collection <= 6; collection++ {
+		for analysis := 1; analysis <= 6; analysis++ {
+			selected := date(2026, 12, 20).AddDate(0, 0, -2*((collection-1)*5+2)).Format("2006-01-02")
+			_, body := get(t, h, fmt.Sprintf("/stats?collected_page=%d&analyzed_page=%d&sources=%s", collection, analysis, selected))
+			for _, series := range []string{"Collection", "Analysis"} {
+				links := statisticsNavigationLinks(t, body, series+" day history")
+				for _, direction := range []struct {
+					name  string
+					delta int
+				}{{"Newer", -1}, {"Older", 1}} {
+					c, a, source := collection, analysis, selected
+					if series == "Collection" {
+						c += direction.delta
+						source = ""
+					} else {
+						a += direction.delta
+					}
+					got, exists := links[direction.name]
+					if c < 1 || c > 6 || a < 1 || a > 6 {
+						if exists {
+							t.Errorf("%s %d/%d: unexpected %s", series, collection, analysis, direction.name)
+						}
+						continue
+					}
+					query := url.Values{}
+					if c > 1 {
+						query.Set("collected_page", strconv.Itoa(c))
+					}
+					if a > 1 {
+						query.Set("analyzed_page", strconv.Itoa(a))
+					}
+					if source != "" {
+						query.Set("sources", source)
+					}
+					want := "/stats"
+					if len(query) > 0 {
+						want += "?" + query.Encode()
+					}
+					want += "#" + strings.ToLower(series) + "-days"
+					if !exists || got != want {
+						t.Errorf("%s %d/%d %s href=%q, want %q", series, collection, analysis, direction.name, got, want)
+						continue
+					}
+					destinationURL, err := url.Parse(got)
+					if err != nil {
+						t.Fatal(err)
+					}
+					destinationURL.Fragment = ""
+					code, destination := get(t, h, destinationURL.String())
+					if code != http.StatusOK {
+						t.Fatalf("pager destination status=%d", code)
+					}
+					for _, rangeText := range []string{fmt.Sprintf("Days %d–%d of 30", (c-1)*5+1, c*5), fmt.Sprintf("Days %d–%d of 30", (a-1)*5+1, a*5)} {
+						if !strings.Contains(destination, rangeText) {
+							t.Errorf("%s destination missing %s", got, rangeText)
+						}
+					}
+					wantSources := 0
+					if source != "" {
+						wantSources = 20
+					}
+					if gotRows := len(statisticsRows(t, destination, "By day collected, and by source within it", "day-source")); gotRows != wantSources {
+						t.Errorf("%s selected source rows=%d, want %d", got, gotRows, wantSources)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestStatisticsHistoryPreservesInterestRows(t *testing.T) {
+	h := newTestServer(t, statisticsFixture(30, 30, 20))
+	grouped := func(value string) string { return strings.ReplaceAll(value, " ", thousandsSeparator) }
+	want := [][]string{{"AI", "25", grouped("1 200 000"), grouped("12 000"), grouped("1 212 000"), grouped("48 480")}, {"Computer Science", "15", grouped("704 322"), grouped("8 480"), grouped("712 802"), grouped("47 520")}}
+	for collection := 1; collection <= 6; collection++ {
+		for analysis := 1; analysis <= 6; analysis++ {
+			_, body := get(t, h, fmt.Sprintf("/stats?collected_page=%d&analyzed_page=%d", collection, analysis))
+			if got := statisticsRows(t, body, "Tokens by interest", ""); !reflect.DeepEqual(got, want) {
+				t.Errorf("collection %d analysis %d interest rows=%v, want %v", collection, analysis, got, want)
+			}
+		}
+	}
+}
+
+func statisticsNavigationLinks(t *testing.T, body, label string) map[string]string {
+	t.Helper()
+	doc, err := nethtml.Parse(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := map[string]string{}
+	var walk func(*nethtml.Node, bool)
+	walk = func(n *nethtml.Node, inNav bool) {
+		if n.Data == "nav" {
+			for _, attr := range n.Attr {
+				if attr.Key == "aria-label" && attr.Val == label {
+					inNav = true
+				}
+			}
+		}
+		if inNav && n.Data == "a" {
+			for _, attr := range n.Attr {
+				if attr.Key == "href" && n.FirstChild != nil {
+					for _, name := range []string{"Newer", "Older"} {
+						if strings.Contains(n.FirstChild.Data, name) {
+							links[name] = attr.Val
+						}
+					}
+				}
+			}
+		}
+		for child := n.FirstChild; child != nil; child = child.NextSibling {
+			walk(child, inNav)
+		}
+	}
+	walk(doc, false)
+	return links
 }
