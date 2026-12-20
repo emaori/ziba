@@ -1,8 +1,20 @@
 import { test, expect } from '@playwright/test';
+import { checkSmokeProfile } from '../.github/scripts/check-evidence.mjs';
 
 const urls = JSON.parse(process.env.ZIBA_SMOKE_URLS || '{}');
 
-test.beforeEach(async ({ page, request }) => {
+test.beforeEach(async ({ page, request, isMobile, browserName }, info) => {
+  // Check real browser behavior before each journey. page.evaluate itself can
+  // run with JS disabled, so use a parser-inserted script to test page scripts.
+  await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><script>window.__zibaSmokeJavaScript = true</script>');
+  const observed = await page.evaluate(() => ({
+    javaScriptEnabled: window.__zibaSmokeJavaScript === true,
+    hasTouch: navigator.maxTouchPoints > 0,
+    colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+  }));
+  const profile = { browserName, viewport: page.viewportSize(), isMobile, ...observed };
+  checkSmokeProfile(info.project.name, profile);
+  info.annotations.push({ type: 'ziba-profile', description: JSON.stringify(profile) });
   expect(Object.keys(urls)).toHaveLength(4);
   for (const url of Object.values(urls)) expect((await request.get(`${url}/__reset`)).ok()).toBeTruthy();
   // Even an accidental new external asset cannot contact a publisher/provider.

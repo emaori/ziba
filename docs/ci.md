@@ -12,8 +12,8 @@ to main and manual dispatch. Independent jobs run in parallel:
 | Container builds | Application and Firefox helper, independently, Linux amd64, `push: false`; no registry login or deployment |
 | CI evidence and timing | Fails if any prerequisite failed, was canceled or skipped; summarizes job durations and the observed feedback window |
 
-SQL package skips, missing package completion, missing named SQL tests/subtests, incomplete provider/case results or missing
-evaluation SQL checks fail the evidence guard. A successful `go test` or
+SQL package skips, missing package completion, missing named SQL tests/subtests,
+incomplete provider/case results or missing evaluation SQL checks fail the evidence guard. A successful `go test` or
 evaluation exit alone is insufficient. The Go guard requires these passing tests:
 
 | Package | Required SQL evidence |
@@ -106,8 +106,21 @@ empty/configuration and missing-article/storage-error journeys exactly once.
 A green runner exit or a passing total cannot replace an omitted profile or
 journey. Skips, expected failures, failed/interrupted attempts, missing results,
 duplicates and retries are rejected. The JSON report is retained as
-`ui/results/report.json`; stale reports cannot satisfy a new run. Guard
-regressions exercise passing, failing, omitted, skipped and restored controls.
+`ui/results/report.json`. The make-level runner owns a unique temporary report
+outside Go test selection. `GOFLAGS=-skip=TestBrowserSmoke`, a skipped or renamed
+Go wrapper, or an old successful artifact cannot satisfy a new run. Regression
+controls exercise these cases with both clean and stale reports.
+
+Each journey also records its effective profile settings. Before the journey,
+resolved Playwright fixtures establish browser/mobile/viewport settings; browser
+observations verify touch, color scheme and actual page-script execution (a
+parser-inserted script, since automation evaluation still works with JS off).
+The guard requires this profile evidence per journey against fixed expectations:
+desktop Chromium 1280×900/light/no touch; phone Chromium 390×844/dark/mobile/touch
+with JS; phone-no-JS Chromium 390×844/light/mobile/touch without JS. A retained
+profile name cannot substitute a duplicate actual configuration. Config and
+resolved test-level overrides, missing annotations, omitted/skipped execution and
+restored controls are covered.
 
 Screenshots are retained for setup, reader and source settings in every profile;
 failures also retain traces and screenshots under `ui/results`. These are smoke

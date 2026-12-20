@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 // These tests call the database helpers, which skip when SQL is unavailable.
 // Package success or a pure unit test alone cannot establish SQL coverage.
@@ -75,7 +76,21 @@ export function checkEvaluationEvidence(text) {
   }
 }
 
-const smokeProfiles = ['desktop', 'phone', 'phone-no-js'];
+// Fixed requirements, independent of Playwright project discovery/configuration.
+const smokeProfiles = {
+  desktop: { browserName: 'chromium', viewport: { width: 1280, height: 900 }, isMobile: false,
+    hasTouch: false, colorScheme: 'light', javaScriptEnabled: true },
+  phone: { browserName: 'chromium', viewport: { width: 390, height: 844 }, isMobile: true,
+    hasTouch: true, colorScheme: 'dark', javaScriptEnabled: true },
+  'phone-no-js': { browserName: 'chromium', viewport: { width: 390, height: 844 }, isMobile: true,
+    hasTouch: true, colorScheme: 'light', javaScriptEnabled: false },
+};
+
+export function checkSmokeProfile(name, profile) {
+  if (!Object.hasOwn(smokeProfiles, name) || !isDeepStrictEqual(profile, smokeProfiles[name])) {
+    throw new Error(`browser profile does not match required settings: ${name}`);
+  }
+}
 const smokeJourneys = [
   'complete the setup journey without collection',
   'read escaped content and persist read state with keyboard navigation',
@@ -88,7 +103,7 @@ export function checkBrowserEvidence(text) {
   if (!Array.isArray(report.suites) || !Array.isArray(report.errors) || report.errors.length) {
     throw new Error('browser evidence is absent or contains runner errors');
   }
-  const expected = new Set(smokeProfiles.flatMap(profile => smokeJourneys.map(journey => JSON.stringify([profile, journey]))));
+  const expected = new Set(Object.keys(smokeProfiles).flatMap(profile => smokeJourneys.map(journey => JSON.stringify([profile, journey]))));
   const seen = new Set();
   function visit(suite) {
     for (const spec of suite.specs || []) {
@@ -99,6 +114,9 @@ export function checkBrowserEvidence(text) {
             test.results[0].status !== 'passed') {
           throw new Error(`browser journey must pass exactly once: ${test.projectName}/${spec.title}`);
         }
+        const profiles = (test.annotations || []).filter(annotation => annotation.type === 'ziba-profile');
+        if (profiles.length !== 1) throw new Error(`browser profile evidence is absent or duplicated: ${test.projectName}`);
+        checkSmokeProfile(test.projectName, JSON.parse(profiles[0].description));
         seen.add(key);
       }
     }

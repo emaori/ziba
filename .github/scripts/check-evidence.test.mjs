@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { browserReport } from './browser-smoke.fixture.mjs';
 import { checkGoEvidence, checkEvaluationEvidence, checkBrowserEvidence } from './check-evidence.mjs';
 
 const packages = ['store', 'job', 'evaluation'].map(name => `github.com/emaori/ziba/internal/${name}`);
@@ -122,13 +123,6 @@ const journeys = [
   'empty digest and configuration remain usable',
   'missing article and unavailable storage show errors promptly',
 ];
-function browserReport() {
-  return { errors: [], suites: [{ title: 'smoke.spec.mjs', specs: journeys.map(title => ({
-    title, ok: true, tests: ['desktop', 'phone', 'phone-no-js'].map(projectName => ({
-      projectName, expectedStatus: 'passed', status: 'expected', results: [{ status: 'passed' }],
-    })),
-  })) }] };
-}
 
 test('browser guard requires every profile/journey PASS and rejects omissions, skips, failures and duplicate substitutions', () => {
   const control = browserReport();
@@ -163,5 +157,28 @@ test('browser guard requires every profile/journey PASS and rejects omissions, s
   for (const report of [{}, { ...control, errors: [{ message: 'runner error' }] }, { ...control, suites: [] }]) {
     assert.throws(() => checkBrowserEvidence(JSON.stringify(report)));
   }
+  checkBrowserEvidence(JSON.stringify(control));
+});
+
+
+test('browser guard requires effective profile evidence, not only project names', () => {
+  const control = browserReport();
+  checkBrowserEvidence(JSON.stringify(control));
+  for (let profile = 0; profile < 3; profile++) {
+    for (const change of [ { viewport: { width: 1280, height: 844 } }, { hasTouch: 'wrong' },
+      { isMobile: 'wrong' }, { javaScriptEnabled: 'wrong' }, { colorScheme: 'wrong' }, { browserName: 'firefox' } ]) {
+      const report = browserReport();
+      const annotation = report.suites[0].specs[0].tests[profile].annotations[0];
+      annotation.description = JSON.stringify({ ...JSON.parse(annotation.description), ...change });
+      assert.throws(() => checkBrowserEvidence(JSON.stringify(report)), /browser profile does not match/);
+    }
+    for (const annotations of [[], [control.suites[0].specs[0].tests[profile].annotations[0], control.suites[0].specs[0].tests[profile].annotations[0]]]) {
+      const report = browserReport(); report.suites[0].specs[0].tests[profile].annotations = annotations;
+      assert.throws(() => checkBrowserEvidence(JSON.stringify(report)), /browser profile evidence/);
+    }
+  }
+  const duplicatePhone = browserReport();
+  duplicatePhone.suites[0].specs[0].tests[2].annotations = control.suites[0].specs[0].tests[1].annotations;
+  assert.throws(() => checkBrowserEvidence(JSON.stringify(duplicatePhone)), /browser profile does not match/);
   checkBrowserEvidence(JSON.stringify(control));
 });

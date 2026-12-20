@@ -91,7 +91,7 @@ fmt-check:
 ## browser-smoke: exercise real handlers/assets in Chromium using safe fixtures
 ## Install the development-only tools first: npm ci --prefix ui; npm exec --prefix ui -- playwright install chromium
 browser-smoke:
-	go test -tags=browsersmoke -run '^TestBrowserSmoke$$' -count=1 -v -timeout 3m ./internal/web
+	node .github/scripts/browser-smoke.mjs
 
 ## vet: report suspicious constructs
 vet:

@@ -113,7 +113,10 @@ func TestBrowserSmoke(t *testing.T) {
 	}
 	cmd := exec.CommandContext(t.Context(), "node", "ui/node_modules/@playwright/test/cli.js", "test", "--config", "ui/playwright.config.mjs")
 	cmd.Dir = root
-	report := filepath.Join(t.TempDir(), "browser-report.json")
+	report := os.Getenv("ZIBA_SMOKE_REPORT")
+	if report == "" {
+		report = filepath.Join(t.TempDir(), "browser-report.json")
+	}
 	cmd.Env = append(os.Environ(), "ZIBA_SMOKE_URLS="+string(encoded), "ZIBA_SMOKE_REPORT="+report)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	runErr := cmd.Run()
