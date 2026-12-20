@@ -83,6 +83,14 @@ func TestBrowserSmoke(t *testing.T) {
 			if err != nil {
 				return err
 			}
+			statistics := statisticsFixture(0, 0, 0)
+			if kind == "populated" {
+				statistics = statisticsFixture(30, 30, 20)
+			}
+			if kind == "error" {
+				statistics.failure = "sources"
+			}
+			s.statistics = statistics
 			handler = s.Handler()
 			return nil
 		}
@@ -110,6 +118,15 @@ func TestBrowserSmoke(t *testing.T) {
 	encoded, err := json.Marshal(urls)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Development-only preview: expose the same safe handlers for manual review.
+	if preview := os.Getenv("ZIBA_SMOKE_PREVIEW"); preview != "" {
+		if err := os.WriteFile(preview, encoded, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("safe fixture URLs written to %s", preview)
+		<-t.Context().Done()
+		return
 	}
 	cmd := exec.CommandContext(t.Context(), "node", "ui/node_modules/@playwright/test/cli.js", "test", "--config", "ui/playwright.config.mjs")
 	cmd.Dir = root

@@ -1507,8 +1507,12 @@ func TestStatsPage(t *testing.T) {
 		t.Error("the by-day row does not add messages into its collected total")
 	}
 
-	// Each day is broken down by the sources that made it up.
-	byDay := body[strings.Index(body, "By day collected"):]
+	// Each day offers its source breakdown without expanding every source.
+	if strings.Contains(body, `class="day-source"`) {
+		t.Error("source detail is expanded by default")
+	}
+	_, expanded := get(t, handler, "/stats?sources=2026-08-08")
+	byDay := expanded[strings.Index(expanded, "By day collected"):]
 	for _, want := range []string{"Il Post", "Newsletters", `class="day-source"`} {
 		if !strings.Contains(byDay, want) {
 			t.Errorf("the by-day table is missing %q", want)

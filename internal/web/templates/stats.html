@@ -15,8 +15,8 @@
 
   <h2 class="section">Processing queues</h2>
 
-  <div class="scroller">
-    <table class="figures-table">
+  <div class="scroller" role="region" aria-label="Processing queues" tabindex="0">
+    <table class="figures-table" aria-label="Processing queues">
       <thead>
         <tr>
           <th>Stage</th>
@@ -42,8 +42,8 @@
 
   <h2 class="section">By source</h2>
 
-  <div class="scroller">
-    <table class="figures-table">
+  <div class="scroller" role="region" aria-label="By source" tabindex="0">
+    <table class="figures-table" aria-label="By source">
       <thead>
         <tr>
           <th>Source</th>
@@ -75,10 +75,12 @@
     </table>
   </div>
 
-  <h2 class="section">By day collected, and by source within it</h2>
+  <h2 class="section" id="collection-days" tabindex="-1">By day collected, and by source within it</h2>
+  <p class="note">Latest 30 active collection dates. Date links open articles published on that day; their counts can differ.</p>
+  {{template "statistics-pagination" .CollectionDays}}
 
-  <div class="scroller">
-    <table class="figures-table">
+  <div class="scroller" role="region" aria-label="By day collected, and by source within it" tabindex="0">
+    <table class="figures-table" aria-label="By day collected, and by source within it">
       <thead>
         <tr>
           <th>Day</th>
@@ -93,11 +95,11 @@
       </thead>
       <tbody>
         {{range .ByDay}}
-          {{/* The day's own total, then the sources that made it up. Two levels
-               in one table rather than two tables: the totals are only
-               meaningful next to the rows they add up. */}}
           <tr class="day-total">
-            <td><a href="{{dayLink .Day ""}}">{{shortDate .Day}}</a></td>
+            <td class="statistics-date">
+              <a href="{{dayLink .Day ""}}" aria-label="Articles published on {{.Day.Format "2 January 2006"}}">{{shortDate .Day}}</a>
+              {{if .Sources}}<a id="sources-{{.Day.Format "2006-01-02"}}" href="{{.ToggleURL}}" aria-expanded="{{.Expanded}}" aria-label="{{if .Expanded}}Hide{{else}}Show{{end}} sources for {{.Day.Format "2 January 2006"}}">{{if .Expanded}}Hide sources{{else}}Show sources ({{len .Sources}}){{end}}</a>{{end}}
+            </td>
             <td class="n">{{.Collected}}</td>
             <td class="n">{{.Links}}</td>
             <td class="n">{{.Stored}}</td>
@@ -106,7 +108,7 @@
             <td class="n">{{add .Messages .Roundups}}</td>
             <td class="n">{{.Pending}}</td>
           </tr>
-          {{range .Sources}}
+          {{if .Expanded}}{{range .Sources}}
             <tr class="day-source">
               <td>{{.Source}}</td>
               <td class="n">{{.Collected}}</td>
@@ -117,7 +119,7 @@
               <td class="n">{{add .Messages .Roundups}}</td>
               <td class="n">{{.Pending}}</td>
             </tr>
-          {{end}}
+          {{end}}{{end}}
         {{else}}
           <tr><td colspan="8">Nothing collected yet.</td></tr>
         {{end}}
@@ -136,8 +138,8 @@
 
   <h3 class="subsection">By interest</h3>
 
-  <div class="scroller">
-    <table class="figures-table">
+  <div class="scroller" role="region" aria-label="Tokens by interest" tabindex="0">
+    <table class="figures-table" aria-label="Tokens by interest">
       <thead>
         <tr>
           <th>Interest</th>
@@ -165,10 +167,12 @@
     </table>
   </div>
 
-  <h3 class="subsection">By day analyzed</h3>
+  <h3 class="subsection" id="analysis-days" tabindex="-1">By day analyzed</h3>
+  <p class="note">Latest 30 active analysis dates, independently of collection dates.</p>
+  {{template "statistics-pagination" .AnalysisDays}}
 
-  <div class="scroller">
-    <table class="figures-table">
+  <div class="scroller" role="region" aria-label="By day analyzed" tabindex="0">
+    <table class="figures-table" aria-label="By day analyzed">
       <thead>
         <tr>
           <th>Day</th>
@@ -225,5 +229,15 @@
       Some items finished before outcomes were recorded and are counted only
       under Collected.
     </p>
+  {{end}}
+{{end}}
+
+{{define "statistics-pagination"}}
+  {{if or .Newer .Older}}
+    <nav class="statistics-pagination" aria-label="{{.Label}}">
+      <span>Days {{.Start}}–{{.End}} of {{.Total}}</span>
+      {{if .Newer}}<a href="{{.Newer}}">← Newer</a>{{end}}
+      {{if .Older}}<a href="{{.Older}}">Older →</a>{{end}}
+    </nav>
   {{end}}
 {{end}}

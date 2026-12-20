@@ -94,7 +94,11 @@ Browser tools in `ui/` are development dependencies and excluded from the Docker
 context. Smoke tests run desktop 1280×900 light, phone 390×844 dark/touch, and
 phone with JavaScript disabled. They complete setup without collection, read
 escaped content, toggle/persist read state, navigate configuration, and check
-empty/404/500 states, keyboard focus and horizontal overflow. Layout checks
+empty/404/500 states, keyboard focus and horizontal overflow. The existing
+empty/configuration journey also checks 30-date Statistics histories with twenty
+sources per collection date: independent five-date paging, source disclosure,
+preserved totals, keyboard fragment focus and Back, 320px wrapping and enlarged
+text. Empty and unavailable Stats use separate safe fixture states. Layout checks
 require the document client width to equal the configured viewport and reject
 scroll width beyond that client width independently; mobile `innerWidth` can
 expand with overflow. They also require the linked stylesheet's rules and
@@ -154,3 +158,15 @@ the latest revision; the workflow file alone does not configure branch protectio
 or grant merge permission. Live model quality, real mailboxes/publishers,
 cross-browser/device accessibility and long-running behavior need separate
 explicitly authorized checks.
+
+
+For manual UI inspection, the development-only browser fixture can hold its four
+loopback servers without launching Playwright. Write URLs to a private temporary
+file, then open the `populated` URL with `/stats` (or `empty`/`error` for those
+states). Stop the Go test when finished; it never uses application configuration,
+PostgreSQL or external services:
+
+```sh
+ZIBA_SMOKE_PREVIEW=/tmp/ziba-preview.json go test -tags=browsersmoke \
+  -run '^TestBrowserSmoke$' -count=1 -v -timeout=30m ./internal/web
+```

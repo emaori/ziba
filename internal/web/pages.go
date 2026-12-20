@@ -47,13 +47,27 @@ func (p *readingPage) layout() *layoutData { return &p.layoutData }
 type statisticsPage struct {
 	layoutData
 	BySource         []store.Tally
-	ByDay            []store.DayTally
+	ByDay            []statisticsDay
 	Library          store.ArticleStats
 	Unknown          int
 	Tokens           store.TokenTally
 	TokensByInterest []store.TokenTally
 	TokensByDay      []store.TokenTally
 	Backlogs         []store.Backlog
+	CollectionDays   statisticsPagination
+	AnalysisDays     statisticsPagination
+}
+
+type statisticsDay struct {
+	store.DayTally
+	Expanded  bool
+	ToggleURL string
+}
+
+type statisticsPagination struct {
+	Label             string
+	Start, End, Total int
+	Newer, Older      string
 }
 
 func (p *statisticsPage) layout() *layoutData { return &p.layoutData }
