@@ -283,9 +283,9 @@ func (s *Server) handleArchiveAll(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// statsDays is how far back the day-by-day table reaches. A month is enough to
-// see a pattern and short enough to read without scrolling.
+// Keep the existing history of the latest 30 active dates in each series.
 const statsDays = 30
+const statsPageSize = 5
 
 // handleStats shows what collection has actually been doing.
 func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
@@ -337,12 +337,82 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 		unknown += tally.Unknown
 	}
 
+	collectionPage := statisticsPageIndex(r.URL.Query().Get("collected_page"), len(byDay))
+	analysisPage := statisticsPageIndex(r.URL.Query().Get("analyzed_page"), len(tokensByDay))
+	collectionDays := statisticsBounds(collectionPage, len(byDay))
+	analysisDays := statisticsBounds(analysisPage, len(tokensByDay))
+	collectionDays.Label = "Collection day history"
+	analysisDays.Label = "Analysis day history"
+	selected := ""
+	for _, day := range byDay[collectionDays.Start:collectionDays.End] {
+		if day.Day.Format("2006-01-02") == r.URL.Query().Get("sources") {
+			selected = day.Day.Format("2006-01-02")
+		}
+	}
+	link := func(collection, analysis int, source, fragment string) string {
+		query := url.Values{}
+		if collection > 0 {
+			query.Set("collected_page", strconv.Itoa(collection+1))
+		}
+		if analysis > 0 {
+			query.Set("analyzed_page", strconv.Itoa(analysis+1))
+		}
+		if source != "" {
+			query.Set("sources", source)
+		}
+		return (&url.URL{Path: "/stats", RawQuery: query.Encode(), Fragment: fragment}).String()
+	}
+	if collectionPage > 0 {
+		collectionDays.Newer = link(collectionPage-1, analysisPage, "", "collection-days")
+	}
+	if collectionDays.End < len(byDay) {
+		collectionDays.Older = link(collectionPage+1, analysisPage, "", "collection-days")
+	}
+	if analysisPage > 0 {
+		analysisDays.Newer = link(collectionPage, analysisPage-1, selected, "analysis-days")
+	}
+	if analysisDays.End < len(tokensByDay) {
+		analysisDays.Older = link(collectionPage, analysisPage+1, selected, "analysis-days")
+	}
+	var days []statisticsDay
+	for _, day := range byDay[collectionDays.Start:collectionDays.End] {
+		date := day.Day.Format("2006-01-02")
+		expanded := date == selected
+		source := date
+		if expanded {
+			source = ""
+		}
+		days = append(days, statisticsDay{DayTally: day, Expanded: expanded,
+			ToggleURL: link(collectionPage, analysisPage, source, "sources-"+date)})
+	}
+	// Bounds are zero-based for slicing; display a human-readable first day.
+	if collectionDays.Total > 0 {
+		collectionDays.Start++
+	}
+	if analysisDays.Total > 0 {
+		analysisDays.Start++
+	}
 	s.render(w, r, "stats.html", &statisticsPage{
-		layoutData: layoutData{Title: "Statistics"}, BySource: bySource, ByDay: byDay,
+		layoutData: layoutData{Title: "Statistics"}, BySource: bySource, ByDay: days,
 		Library: library, Unknown: unknown,
-		Tokens: tokens, TokensByInterest: tokensByInterest, TokensByDay: tokensByDay,
-		Backlogs: backlogs,
+		Tokens: tokens, TokensByInterest: tokensByInterest, TokensByDay: tokensByDay[analysisPage*statsPageSize : analysisDays.End],
+		Backlogs: backlogs, CollectionDays: collectionDays, AnalysisDays: analysisDays,
 	})
+}
+
+// Invalid pages start at the newest dates; stale positive pages use the last
+// available page so a bookmarked URL never hides existing history.
+func statisticsPageIndex(value string, total int) int {
+	page, err := strconv.Atoi(value)
+	if err != nil || page < 1 || total == 0 {
+		return 0
+	}
+	return min(page-1, (total-1)/statsPageSize)
+}
+
+func statisticsBounds(page, total int) statisticsPagination {
+	start := page * statsPageSize
+	return statisticsPagination{Start: start, End: min(start+statsPageSize, total), Total: total}
 }
 
 func knownInterest(interests []string, name string) bool {

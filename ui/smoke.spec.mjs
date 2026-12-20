@@ -23,7 +23,7 @@ test.beforeEach(async ({ page, request, isMobile, browserName }, info) => {
   page.on('pageerror', error => { throw error; });
 });
 
-async function checkLayout(page) {
+async function checkLayout(page, remScale = 1) {
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.getByRole('main')).toBeVisible();
   const layout = await page.evaluate(() => {
@@ -46,8 +46,8 @@ async function checkLayout(page) {
   expect(layout.clientWidth).toBe(page.viewportSize().width);
   expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
   expect(layout.stylesheetLoaded).toBeTruthy();
-  expect(layout.bodyPadding).toBe('16px');
-  expect(layout.mainMaxWidth).toBe('672px');
+  expect(layout.bodyPadding).toBe(`${16 * remScale}px`);
+  expect(layout.mainMaxWidth).toBe(`${672 * remScale}px`);
 }
 
 async function checkSettingsNavigation(page) {
@@ -155,6 +155,7 @@ test('read escaped content and persist read state with keyboard navigation', asy
 });
 
 test('empty digest and configuration remain usable', async ({ page }, info) => {
+  await checkStatistics(page, info);
   await page.goto(urls.empty);
   await expect(page.getByRole('heading', { name: 'Nothing new to show yet' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to top' })).toHaveCount(0);
@@ -176,6 +177,103 @@ test('empty digest and configuration remain usable', async ({ page }, info) => {
 
 test('missing article and unavailable storage show errors promptly', async ({ page }) => {
   expect((await page.goto(`${urls.populated}/article/999999`)).status()).toBe(404);
+  expect((await page.goto(`${urls.error}/stats`)).status()).toBe(500);
+  await expect(page.locator('body')).toContainText('something went wrong');
   expect((await page.goto(urls.error)).status()).toBe(500);
   await expect(page.locator('body')).toContainText('something went wrong');
 });
+
+async function checkStatistics(page, info) {
+  await page.goto(`${urls.empty}/stats`);
+  await checkLayout(page);
+  await expect(page.getByText('Nothing collected yet.', { exact: true })).toHaveCount(2);
+  await expect(page.getByText('Nothing analyzed by a model yet.', { exact: true })).toHaveCount(2);
+  await expect(page.locator('.statistics-pagination')).toHaveCount(0);
+  await page.goto(`${urls.populated}/stats`);
+  await checkLayout(page);
+  const collection = page.getByRole('region', { name: 'By day collected, and by source within it', exact: true });
+  const analysis = page.getByRole('region', { name: 'By day analyzed', exact: true });
+  const collectionNav = page.getByRole('navigation', { name: 'Collection day history' });
+  const analysisNav = page.getByRole('navigation', { name: 'Analysis day history' });
+  await expect(collection.locator('.day-total')).toHaveCount(5);
+  await expect(collection.getByRole('link', { name: 'Articles published on 20 December 2026', exact: true })).toHaveText('20 Dec 2026');
+  await expect(analysis.locator('tbody tr').first().locator('td').first()).toHaveText('19 Dec 2026');
+  await expect(collection.locator('.day-source')).toHaveCount(0);
+  await expect(analysis.locator('tbody tr')).toHaveCount(5);
+  await expect(collectionNav).toContainText('Days 1–5 of 30');
+  await expect(analysisNav).toContainText('Days 1–5 of 30');
+  await expect(collectionNav.getByRole('link', { name: 'Newer' })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('stats.png'), fullPage: true });
+  const overview = await page.locator('.figures').allTextContents();
+  const interestTokens = page.getByRole('table', { name: 'Tokens by interest', exact: true });
+  const interestRows = await interestTokens.locator('tbody').allTextContents();
+  const sources = collection.getByRole('link', { name: 'Show sources for 20 December 2026', exact: true });
+  await sources.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/sources=2026-12-20#sources-2026-12-20$/);
+  const hide = collection.getByRole('link', { name: 'Hide sources for 20 December 2026', exact: true });
+  await expect(hide).toBeFocused();
+  await expect(hide).toHaveAttribute('aria-expanded', 'true');
+  await expect(collection.locator('.day-source')).toHaveCount(20);
+  await expect(collection.locator('.day-source').last()).toContainText('Synthetic source 20 on 2026-12-20');
+  await hide.click();
+  await expect(collection.locator('.day-source')).toHaveCount(0);
+  await expect(sources).toBeFocused();
+  await page.goBack();
+  await expect(collection.locator('.day-source')).toHaveCount(20);
+  await analysisNav.getByRole('link', { name: 'Older' }).click();
+  await expect(analysisNav).toContainText('Days 6–10 of 30');
+  await expect(collectionNav).toContainText('Days 1–5 of 30');
+  await expect(collection.locator('.day-source')).toHaveCount(20);
+  await analysisNav.getByRole('link', { name: 'Newer' }).click();
+  await expect(analysisNav).toContainText('Days 1–5 of 30');
+  await expect(collectionNav).toContainText('Days 1–5 of 30');
+  await expect(collection.locator('.day-source')).toHaveCount(20);
+  await analysisNav.getByRole('link', { name: 'Older' }).click();
+  const older = collectionNav.getByRole('link', { name: 'Older' });
+  await older.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#collection-days')).toBeFocused();
+  await expect(collectionNav).toContainText('Days 6–10 of 30');
+  await expect(analysisNav).toContainText('Days 6–10 of 30');
+  await expect(collection.locator('.day-source')).toHaveCount(0);
+  expect(await page.locator('.figures').allTextContents()).toEqual(overview);
+  expect(await interestTokens.locator('tbody').allTextContents()).toEqual(interestRows);
+  await collectionNav.getByRole('link', { name: 'Newer' }).click();
+  await expect(collectionNav).toContainText('Days 1–5 of 30');
+  await expect(analysisNav).toContainText('Days 6–10 of 30');
+  await expect(collection.locator('.day-source')).toHaveCount(0);
+  await older.click();
+  await expect(collectionNav).toContainText('Days 6–10 of 30');
+  for (let index = 2; index < 6; index++) await older.click();
+  await expect(collectionNav).toContainText('Days 26–30 of 30');
+  await expect(older).toHaveCount(0);
+  await expect(collection.locator('.day-total')).toHaveCount(5);
+  const date = collection.getByRole('link', { name: 'Articles published on 31 October 2026', exact: true });
+  await expect(date).toHaveAttribute('href', '/day?date=2026-10-31');
+  await expect(date).toHaveText('31 Oct 2026');
+  await collection.getByRole('link', { name: 'Show sources for 31 October 2026', exact: true }).click();
+  await expect(collection.locator('.day-source')).toHaveCount(20);
+  await expect(collection.locator('.day-source').last()).toContainText('Synthetic source 20 on 2026-10-31');
+  expect(await interestTokens.locator('tbody').allTextContents()).toEqual(interestRows);
+  await checkLayout(page);
+  await page.screenshot({ path: info.outputPath('stats-last-expanded.png'), fullPage: true });
+  if (page.viewportSize().width === 390) {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await checkLayout(page);
+    await page.screenshot({ path: info.outputPath('stats-320.png'), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
+  // 200% text zoom exercises enlarged labels without depending on browser UI.
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await checkLayout(page, 2);
+  for (const nav of [collectionNav, analysisNav]) {
+    for (const link of await nav.getByRole('link').all()) {
+      const bounds = await link.boundingBox();
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(page.viewportSize().width);
+    }
+  }
+  await page.screenshot({ path: info.outputPath('stats-zoom.png'), fullPage: true });
+}

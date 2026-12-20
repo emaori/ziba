@@ -175,7 +175,10 @@ Settings, including sources, interests, collection timing and integrations.
 eligible summaries use the capable model. Minimum relevance limits summarization
 for every source. Model choice and OpenAI reasoning
 effort also affect usage. Statistics reports stored input/output token counts,
-including breakdowns by interest and analysis day; it does not calculate a
+including breakdowns by interest and analysis day. Daily histories show five
+active dates per page, with collection source detail available on request; all
+30 recent active dates in each history remain reachable without JavaScript.
+Statistics does not calculate a
 currency bill or include every unsuccessful provider attempt.
 
 The same page shows whether retrieval or analysis is falling behind. Temporary

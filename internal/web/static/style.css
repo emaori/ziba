@@ -588,3 +588,11 @@ code {
 .reports-table { font-size: .875rem; }
 .reports-table td:last-child { white-space: normal; }
 .reports-table td > div { min-width: 0; overflow-wrap: anywhere; }
+
+/* Statistics keeps navigation outside wide, independently scrollable tables. */
+.statistics-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem; margin: 0.5rem 0; font: 0.85rem system-ui, sans-serif; }
+.statistics-pagination span { color: var(--ink-soft); }
+.statistics-pagination a, .statistics-date a { display: inline-flex; align-items: center; min-height: 44px; }
+.statistics-date a { display: flex; width: fit-content; }
+.statistics-date a[aria-expanded] { font-size: 0.75rem; font-weight: 400; }
+.figures-table .day-source td:first-child { white-space: normal; min-width: 10rem; max-width: 18rem; overflow-wrap: anywhere; }

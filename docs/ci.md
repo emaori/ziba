@@ -94,7 +94,19 @@ Browser tools in `ui/` are development dependencies and excluded from the Docker
 context. Smoke tests run desktop 1280×900 light, phone 390×844 dark/touch, and
 phone with JavaScript disabled. They complete setup without collection, read
 escaped content, toggle/persist read state, navigate configuration, and check
-empty/404/500 states, keyboard focus and horizontal overflow. Layout checks
+empty/404/500 states, keyboard focus and horizontal overflow. The existing
+empty/configuration journey also checks 30-date Statistics histories with twenty
+sources per collection date: independent five-date paging, source disclosure,
+preserved totals, keyboard fragment focus and Back, 320px wrapping and enlarged
+text. Date-specific source labels and figures catch disclosure of another day’s
+rows; both paging directions and the actual interest-token table are checked.
+Stats calendar dates are verified in fresh UTC, Europe/Rome and America/New_York
+processes. An explicit test flag selects child mode; ambient variables cannot
+bypass the parent matrix. Each child must provide exactly one completion with
+its observed zone, offset and test identity, plus its final named PASS outcome.
+Missing, skipped, duplicate or mismatched evidence fails, including late skips
+and cleanup failures after the completion was emitted. Empty and unavailable
+Stats use separate safe fixture states. Layout checks
 require the document client width to equal the configured viewport and reject
 scroll width beyond that client width independently; mobile `innerWidth` can
 expand with overflow. They also require the linked stylesheet's rules and
@@ -154,3 +166,21 @@ the latest revision; the workflow file alone does not configure branch protectio
 or grant merge permission. Live model quality, real mailboxes/publishers,
 cross-browser/device accessibility and long-running behavior need separate
 explicitly authorized checks.
+
+
+For manual UI inspection, the development-only browser fixture can hold its four
+loopback servers without launching Playwright. Write URLs to a private temporary
+file, then open the `populated` URL with `/stats` (or `empty`/`error` for those
+states). Stop the Go test when finished; it never uses application configuration,
+PostgreSQL or external services:
+
+```sh
+ZIBA_SMOKE_PREVIEW=/tmp/ziba-preview.json go test -tags=browsersmoke \
+  -run '^TestBrowserSmoke$' -count=1 -v -timeout=30m ./internal/web
+```
+
+To inspect Stats in a server timezone west of UTC, prefix the preview command
+with `TZ=America/New_York`. The synthetic UTC-midnight calendar dates must still
+show 20 December 2026 for collection and 19 December 2026 for analysis, matching
+their action labels and date links. Stats formats these database calendar dates
+directly; local formatting of article and other event timestamps is unchanged.
