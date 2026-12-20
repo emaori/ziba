@@ -2,7 +2,7 @@
   {{if .Digest.Articles}}
     <h1 class="page-title">
       Last 24 hours
-      <span class="subtitle">{{len .Digest.Articles}} articles, most relevant first</span>
+      <span class="subtitle">{{len .Digest.Articles}} articles, highest reading priority first</span>
     </h1>
     {{range .Digest.Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
     <p class="note">
@@ -13,7 +13,7 @@
   {{else}}
     <section class="empty-digest" data-empty-digest>
     <h1 class="page-title">Nothing new to show yet</h1>
-    <p class="note">Your digest will appear here when Ziba finds relevant articles.</p>
+    <p class="note">No unread articles from the last 24 hours meet the digest criteria yet.</p>
     <p class="note">
       The tabs above browse by subject, and <a href="/archive">everything</a>
       lists all of it.

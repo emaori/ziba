@@ -14,20 +14,32 @@ to main and manual dispatch. Independent jobs run in parallel:
 
 SQL package skips, missing package completion, missing named SQL tests/subtests,
 incomplete provider/case results or missing evaluation SQL checks fail the evidence guard. A successful `go test` or
-evaluation exit alone is insufficient. The Go guard requires these passing tests:
+evaluation exit alone is insufficient. The Go guard requires exactly one PASS for each test identity below; CI uses
+`-count=1`:
 
 | Package | Required SQL evidence |
 | --- | --- |
-| `internal/store` | `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
+| `internal/store` | `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestDigestUsesTotalScoreThreshold` plus `/rss/threshold_0`, `/rss/threshold_60`, `/rss/threshold_90`, `/rss/threshold_100`, `/newsletter/threshold_0`, `/newsletter/threshold_60`, `/newsletter/threshold_90`, `/newsletter/threshold_100`; `TestLatestDigestRechecksStoredScoreThreshold`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
 | `internal/job` | `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
 | `internal/evaluation` | `TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips` |
 
 These cases use PostgreSQL helpers; a pure store unit test cannot substitute for
 them. Keep the guard and its regressions updated when renaming required tests or
-adding migration coverage. Guard regressions omit, skip and fail each required
-test while retaining successful package completion, and reject evidence with all
-migrations removed or only the pure store unit test left. Both score-feedback
-upgrade subtests must pass even when their parent and package remain green.
+adding database coverage. Guard regressions omit, skip, fail and mark NOT RUN
+for required digest identities while retaining green parent/package results.
+They reject either missing source group, the whole digest matrix, duplicate PASS
+records and same-count identity substitutions. Both digest parents and all eight
+source/threshold children must pass; a parent or result count cannot replace a
+child. The tests also reject evidence with all migrations removed or only the
+pure store unit test left. Both score-feedback upgrade subtests must pass even
+when their parent and package remain green.
+
+Digest generation fixtures check returned counts and the raw inserted membership
+before saved-digest reads can mask selection errors. Matching high-total fixtures
+include read and unprocessed articles, the exact lower edge of the rolling window,
+one microsecond inside it, the inclusive end and one microsecond after it. Isolated
+removals of generation's unread/processed predicates and an inclusive lower edge
+must fail; restored controls pass.
 
 The full CI evaluation guard reads case identities from the versioned
 `internal/evaluation/scenarios.json`, independently of report selection/results.

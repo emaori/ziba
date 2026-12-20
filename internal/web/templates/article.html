@@ -41,7 +41,7 @@
       <h2>Reading priority</h2>
       {{if .ReadingValue}}<p><strong>{{.Score}} / 100</strong></p>{{else}}<p>Not assessed: trustworthy article text is needed to judge reading value.</p>{{end}}
       <p>Relevance: {{.Relevance}} / 100 · Reading value: {{if .ReadingValue}}{{.ReadingValue}} / 100{{else}}not assessed{{end}}</p>
-      <p class="help">Priority combines 70% reading value and 30% relevance. The minimum relevance controls eligibility.</p>
+      <p class="help">Priority combines 70% reading value and 30% relevance. The digest uses total priority at or above the minimum score. Interest pages and summaries use the relevance component.</p>
       {{if .ScoreReason}}<p class="why">{{.ScoreReason}}</p>{{end}}
     </aside>
   {{end}}

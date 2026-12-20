@@ -143,7 +143,7 @@ func sqlRanking(ctx context.Context, db *store.Store) error {
 	for _, a := range digest.Articles {
 		actual = append(actual, a.ID)
 	}
-	want := []int64{ids[7], ids[0], ids[1], ids[2], ids[3], ids[4]}
+	want := []int64{ids[5], ids[7], ids[0], ids[1]}
 	if !slices.Equal(actual, want) {
 		return fmt.Errorf("ranked IDs %v, expected %v", actual, want)
 	}

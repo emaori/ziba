@@ -7,6 +7,16 @@ import { isDeepStrictEqual } from 'node:util';
 const requiredGoTests = {
   store: [
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
+    'TestDigestUsesTotalScoreThreshold',
+    'TestLatestDigestRechecksStoredScoreThreshold',
+    'TestDigestUsesTotalScoreThreshold/rss/threshold_0',
+    'TestDigestUsesTotalScoreThreshold/rss/threshold_60',
+    'TestDigestUsesTotalScoreThreshold/rss/threshold_90',
+    'TestDigestUsesTotalScoreThreshold/rss/threshold_100',
+    'TestDigestUsesTotalScoreThreshold/newsletter/threshold_0',
+    'TestDigestUsesTotalScoreThreshold/newsletter/threshold_60',
+    'TestDigestUsesTotalScoreThreshold/newsletter/threshold_90',
+    'TestDigestUsesTotalScoreThreshold/newsletter/threshold_100',
     'TestConfigurationMigrationPreservesExistingData',
     'TestScoreFeedbackRemovalMigration',
     'TestScoreFeedbackRemovalMigration/from_version_16',
@@ -27,12 +37,12 @@ export function checkGoEvidence(text) {
     const pkg = `github.com/emaori/ziba/internal/${name}`;
     const records = events.filter(event => event.Package === pkg);
     if (!records.some(event => !event.Test && event.Action === 'pass') ||
-        records.some(event => event.Action === 'skip' || event.Action === 'fail')) {
+        records.some(event => ['skip', 'fail', 'NOT RUN'].includes(event.Action))) {
       throw new Error(`required SQL package failed, skipped or absent: ${pkg}`);
     }
     for (const test of tests) {
-      if (!records.some(event => event.Test === test && event.Action === 'pass')) {
-        throw new Error(`required SQL test did not pass: ${pkg}/${test}`);
+      if (records.filter(event => event.Test === test && event.Action === 'pass').length !== 1) {
+        throw new Error(`required SQL test did not pass exactly once: ${pkg}/${test}`);
       }
     }
   }

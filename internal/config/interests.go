@@ -8,9 +8,9 @@ import (
 
 // Interests describes what is worth reading.
 type Interests struct {
-	// Threshold is the relevance score an article must reach to be summarized
-	// and to appear in the latest digest. Below it the article is still stored
-	// and browsable: the AI curates, it does not censor.
+	// Threshold is the minimum total reading priority for the digest, and the
+	// minimum relevance for summaries and interest pages. Below it an article
+	// remains stored and browsable in the archive and day view.
 	Threshold int
 
 	Topics []Interest

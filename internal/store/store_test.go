@@ -144,14 +144,14 @@ func TestEligibilityUsesRelevanceAndOrderingUsesReadingValue(t *testing.T) {
 		t.Errorf("priorities = %d / %d", got[0].Score, got[1].Score)
 	}
 	count, err := db.GenerateDigest(ctx, now, 60, []string{".NET"})
-	if err != nil || count != 2 {
+	if err != nil || count != 1 {
 		t.Fatalf("digest count = %d, %v", count, err)
 	}
 	digest, err := db.LatestDigest(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(digest.Articles) != 2 || digest.Articles[0].ID != valuable || digest.Articles[1].ID != low {
+	if len(digest.Articles) != 1 || digest.Articles[0].ID != valuable {
 		t.Fatalf("digest order = %+v", digest.Articles)
 	}
 }

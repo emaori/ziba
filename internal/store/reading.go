@@ -31,7 +31,8 @@ func scanArticle(row pgx.CollectableRow) (domain.Article, error) {
 }
 
 // GenerateDigest builds the selection for the 24 hours ending at date and
-// stores it, replacing the latest selection for that date.
+// stores it, replacing the latest selection for that date. Articles must meet
+// the total reading-priority threshold, regardless of their relevance component.
 //
 // The ranking is computed in SQL rather than in Go: the database is already
 // sorting the rows, so numbering them there avoids reading the whole set into
@@ -71,7 +72,7 @@ func (s *Store) GenerateDigest(ctx context.Context, date time.Time,
 		  -- that interval, which fails when the digest is generated at runtime.
 		  AND a.collected_at > $3::timestamptz - interval '24 hours'
 		  AND a.collected_at <= $3::timestamptz
-		  AND a.relevance >= $2
+		  AND a.score >= $2
 		  -- An article matching none of the reader's interests is not shown
 		  -- anywhere, so it does not belong in the latest selection either.
 		  AND a.categories && $4::text[]`,
@@ -112,12 +113,17 @@ func (s *Store) LatestDigest(ctx context.Context) (domain.Digest, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT`+articleColumns+`
 		FROM digest_articles da
+		JOIN digests d ON d.id = da.digest_id
 		JOIN articles a ON a.id = da.article_id
 		JOIN sources s ON s.id = a.source_id
 		WHERE da.digest_id = $1
 		  -- Also filtered here, not only at generation: marking an article read
 		  -- must take it off today's page now, not tomorrow.
 		  AND a.archived_at IS NULL
+		  -- Existing memberships can predate total-score selection, or the
+		  -- assessment can change after generation. NULL totals never qualify.
+		  AND a.processed_at IS NOT NULL
+		  AND a.score >= d.threshold
 		ORDER BY da.ordinal`, id)
 	if err != nil {
 		return domain.Digest{}, fmt.Errorf("query digest articles: %w", err)

@@ -178,3 +178,9 @@ checklists and prewritten replies. Run with `-suite path/to/suite.json`.
 See the [CI workflow](../.github/workflows/evaluation.yml) for automated checks and
 the [evaluation policy](https://github.com/emaori/ziba-docs/blob/main/EVALUATION.md)
 for detailed acceptance criteria and metrics.
+
+The scenario `eligible` field checks the relevance policy used by summarization
+and interest pages. Digest selection separately requires a known total reading
+priority at or above the configured threshold. The SQL ranking check covers
+this distinction, including high-total articles below minimum relevance and
+low/unknown totals that must stay out of the digest.
