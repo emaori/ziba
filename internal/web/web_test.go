@@ -150,6 +150,10 @@ func (f *fakeStore) ArticlesByInterest(context.Context, string, domain.Relevance
 	return f.articles, nil
 }
 
+func (f *fakeStore) CountArticlesByInterest(context.Context, string, domain.RelevanceScore) (int, error) {
+	return len(f.articles), nil
+}
+
 func (f *fakeStore) ArticlesOnDay(context.Context, string, time.Time, []string) ([]domain.Article, error) {
 	return f.articles, nil
 }

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -39,14 +40,45 @@ func (s *browserSmokeStore) SetArchived(_ context.Context, _ int64, archived boo
 	if archived {
 		s.article.ArchivedAt = time.Now()
 	}
+	for i := range s.articles {
+		if s.articles[i].ID == s.article.ID {
+			s.articles[i].ArchivedAt = s.article.ArchivedAt
+		}
+	}
 	return nil
+}
+
+func (s *browserSmokeStore) ArticlesByInterest(_ context.Context, interest string, _ domain.RelevanceScore, limit, offset int) ([]domain.Article, error) {
+	if s.fail {
+		return nil, fmt.Errorf("synthetic unavailable database")
+	}
+	var eligible []domain.Article
+	for _, article := range s.articles {
+		if article.ArchivedAt.IsZero() && slices.Contains(article.Categories, interest) {
+			eligible = append(eligible, article)
+		}
+	}
+	start := min(offset, len(eligible))
+	return eligible[start:min(start+limit, len(eligible))], nil
+}
+
+func (s *browserSmokeStore) CountArticlesByInterest(ctx context.Context, interest string, threshold domain.RelevanceScore) (int, error) {
+	articles, err := s.ArticlesByInterest(ctx, interest, threshold, len(s.articles), 0)
+	return len(articles), err
 }
 
 func (s *browserSmokeStore) LatestDigest(ctx context.Context) (domain.Digest, error) {
 	if s.fail {
 		return domain.Digest{}, fmt.Errorf("synthetic unavailable database")
 	}
-	return s.fakeStore.LatestDigest(ctx)
+	digest, err := s.fakeStore.LatestDigest(ctx)
+	digest.Articles = nil
+	for _, article := range s.articles {
+		if article.ArchivedAt.IsZero() {
+			digest.Articles = append(digest.Articles, article)
+		}
+	}
+	return digest, err
 }
 
 func TestBrowserSmoke(t *testing.T) {
@@ -73,11 +105,19 @@ func TestBrowserSmoke(t *testing.T) {
 				configuration.Sources = nil
 			}
 			fixture := &browserSmokeStore{configurableFakeStore: &configurableFakeStore{
-				fakeStore:     &fakeStore{article: article, articles: []domain.Article{article}},
+				fakeStore:     &fakeStore{article: article},
 				configuration: configuration,
 			}, fail: kind == "error"}
 			if kind == "populated" {
-				fixture.digest = domain.Digest{Date: time.Now(), Articles: []domain.Article{article}}
+				fixture.digest = domain.Digest{Date: time.Now()}
+				for i := range 101 {
+					item := article
+					item.ID += int64(i)
+					if i > 0 {
+						item.Title = fmt.Sprintf("Synthetic count article %03d", i+1)
+					}
+					fixture.articles = append(fixture.articles, item)
+				}
 			}
 			s, err := newServer(fixture, configuration.Interests, "synthetic-smoke-token")
 			if err != nil {
