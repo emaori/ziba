@@ -323,12 +323,26 @@ async function checkArticleCounts(page, info) {
   await expect(page.getByText('Nothing unread here.', { exact: false })).toBeVisible();
   if (page.viewportSize().width === 390) {
     await page.setViewportSize({ width: 320, height: 844 });
-    await page.goto(`${urls.populated}/interest/Robotics?offset=100`);
-    await checkLayout(page);
-    await page.screenshot({ path: info.outputPath('interest-count-320.png'), fullPage: true });
-    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
-    await checkLayout(page, 2);
-    await page.screenshot({ path: info.outputPath('interest-count-320-enlarged.png'), fullPage: true });
+    for (const offset of [50, 100]) {
+      await page.goto(`${urls.populated}/interest/Robotics?offset=${offset}`);
+      await checkLayout(page);
+      await page.screenshot({ path: info.outputPath(`interest-count-320-${offset}.png`), fullPage: true });
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+      await checkLayout(page, 2);
+      const status = await page.locator('.collection-status').evaluate(row => {
+        const dot = row.querySelector('.collection-dot').getBoundingClientRect();
+        const text = row.querySelector('[data-collection-status-text]').getBoundingClientRect();
+        return {
+          width: row.clientWidth, scroll: row.scrollWidth,
+          right: row.querySelector('a').getBoundingClientRect().right,
+          grouped: dot.top < text.bottom && text.top < dot.bottom,
+        };
+      });
+      expect(status.grouped).toBeTruthy();
+      expect(status.scroll).toBeLessThanOrEqual(status.width);
+      expect(status.right).toBeLessThanOrEqual(page.viewportSize().width);
+      await page.screenshot({ path: info.outputPath(`interest-count-320-enlarged-${offset}.png`), fullPage: true });
+    }
     await page.setViewportSize({ width: 390, height: 844 });
   }
 }
