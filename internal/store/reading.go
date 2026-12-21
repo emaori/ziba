@@ -199,6 +199,26 @@ func (s *Store) SetArchived(ctx context.Context, id int64, archived bool) error 
 	return nil
 }
 
+// interestEligibility is shared by the page and total so pagination cannot
+// change which unread articles qualify. $1 is the interest, $2 the relevance.
+const interestEligibility = `$1 = ANY (a.categories)
+	AND a.processed_at IS NOT NULL
+	AND a.archived_at IS NULL
+	AND a.relevance >= $2`
+
+// CountArticlesByInterest counts every eligible article, without page limits.
+func (s *Store) CountArticlesByInterest(ctx context.Context, interest string,
+	threshold domain.RelevanceScore) (int, error) {
+	var total int
+	err := s.pool.QueryRow(ctx, `SELECT count(*)
+		FROM articles a JOIN sources s ON s.id = a.source_id
+		WHERE `+interestEligibility, interest, int16(threshold)).Scan(&total)
+	if err != nil {
+		return 0, fmt.Errorf("count interest %q: %w", interest, err)
+	}
+	return total, nil
+}
+
 // ArticlesByInterest returns the unread articles filed under one interest, best
 // first. Eligibility uses relevance; priority determines position, even when
 // reading value is low or still unknown.
@@ -212,10 +232,7 @@ func (s *Store) ArticlesByInterest(ctx context.Context, interest string,
 	rows, err := s.pool.Query(ctx, `
 		SELECT`+articleColumnsArchived+`
 		FROM articles a JOIN sources s ON s.id = a.source_id
-		WHERE $1 = ANY (a.categories)
-		  AND a.processed_at IS NOT NULL
-		  AND a.archived_at IS NULL
-		  AND a.relevance >= $2
+		WHERE `+interestEligibility+`
 		ORDER BY a.score DESC NULLS LAST, a.published_at DESC NULLS LAST, a.id DESC
 		LIMIT $3 OFFSET $4`, interest, int16(threshold), limit, offset)
 	if err != nil {

@@ -29,6 +29,7 @@ type readingStore interface {
 	Article(ctx context.Context, id int64) (domain.Article, error)
 	SetArchived(ctx context.Context, id int64, archived bool) error
 	ArticlesByInterest(ctx context.Context, interest string, threshold domain.RelevanceScore, limit, offset int) ([]domain.Article, error)
+	CountArticlesByInterest(ctx context.Context, interest string, threshold domain.RelevanceScore) (int, error)
 	ArticlesOnDay(ctx context.Context, interest string, day time.Time, interests []string) ([]domain.Article, error)
 	DayNavigation(ctx context.Context, interest string, day time.Time, interests []string) (store.DayNavigation, error)
 	Archive(ctx context.Context, limit, offset int, interests []string) ([]domain.Article, error)
@@ -91,9 +92,15 @@ func (s *Server) handleInterest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	total, err := s.reading.CountArticlesByInterest(r.Context(), interest, threshold)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+
 	s.render(w, r, "interest.html", &readingPage{
 		layoutData: layoutData{Title: interest, Active: interest}, Interest: interest,
-		Articles: articles, Offset: offset, PageSize: listPageSize,
+		Articles: articles, Offset: offset, PageSize: listPageSize, Total: total, HasMore: total > offset && total-offset > len(articles),
 	})
 }
 
