@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -124,13 +125,19 @@ func seedArticle(t *testing.T, db *Store, sourceID int64, url string,
 func TestEligibilityUsesRelevanceAndOrderingUsesReadingValue(t *testing.T) {
 	db := testStore(t)
 	ctx := t.Context()
-	now := time.Now()
+	now := time.Now().Truncate(time.Microsecond)
 	first := seedSource(t, db, "first")
 	second := seedSource(t, db, "second")
 	low := seedArticle(t, db, first, "https://example.com/low-value", 60, []string{".NET"}, now)
-	valuable := seedArticle(t, db, second, "https://example.com/valuable", 60, []string{".NET"}, now)
 	seedArticle(t, db, first, "https://example.com/irrelevant", 59, []string{".NET"}, now)
+	valuable := seedArticle(t, db, second, "https://example.com/valuable", 60, []string{".NET", "Tools"}, now)
 	if _, err := db.pool.Exec(ctx, `UPDATE articles SET reading_value=CASE WHEN id=$1 THEN 10 ELSE 90 END WHERE id IN ($1,$2)`, low, valuable); err != nil {
+		t.Fatal(err)
+	}
+	published := now.Add(-time.Hour)
+	if _, err := db.pool.Exec(ctx, `UPDATE articles SET published_at=$2, author='Writer',
+		entities=ARRAY['Compiler'], tone='tutorial', summary='Build it', content_quality='limited',
+		content_quality_reason='Excerpt', score_reason='Useful guide' WHERE id=$1`, valuable, published); err != nil {
 		t.Fatal(err)
 	}
 	got, err := db.ArticlesByInterest(ctx, ".NET", 60, 50, 0)
@@ -154,6 +161,43 @@ func TestEligibilityUsesRelevanceAndOrderingUsesReadingValue(t *testing.T) {
 	if len(digest.Articles) != 1 || digest.Articles[0].ID != valuable {
 		t.Fatalf("digest order = %+v", digest.Articles)
 	}
+	if err := db.SetArchived(ctx, valuable, true); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := db.Article(ctx, valuable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, err := db.Archive(ctx, 50, 0, []string{"Tools"})
+	if err != nil || len(archive) != 1 {
+		t.Fatalf("archive = %+v, %v", archive, err)
+	}
+	// All reading views share the same metadata. Only the reader loads the body,
+	// and the archive reflects the read action above.
+	checkArticle := func(view string, a domain.Article, body string, archived bool) {
+		t.Helper()
+		if a.ID != valuable || a.SourceID != second || a.SourceName != "second" ||
+			a.URL != "https://example.com/valuable" || a.Title != "Title of https://example.com/valuable" ||
+			a.Author != "Writer" || !a.PublishedAt.Equal(published) || !a.CollectedAt.Equal(now) {
+			t.Errorf("%s returned incorrect metadata: %+v", view, a)
+		}
+		if !slices.Equal(a.Categories, []string{".NET", "Tools"}) || !slices.Equal(a.Entities, []string{"Compiler"}) ||
+			a.Tone != "tutorial" || a.Summary != "Build it" || a.ContentQuality != domain.ContentLimited ||
+			a.ContentQualityReason != "Excerpt" {
+			t.Errorf("%s returned incorrect analysis: %+v", view, a)
+		}
+		if a.Relevance == nil || *a.Relevance != 60 ||
+			a.ReadingValue == nil || *a.ReadingValue != 90 || a.Score != 81 || a.ScoreReason != "Useful guide" {
+			t.Errorf("%s returned incorrect scores: %+v", view, a)
+		}
+		if a.Archived() != archived || a.FullText != body {
+			t.Errorf("%s returned archived=%v, full text=%q", view, a.Archived(), a.FullText)
+		}
+	}
+	checkArticle("interest", got[0], "", false)
+	checkArticle("digest", digest.Articles[0], "", false)
+	checkArticle("reader", reader, "Some words.", false)
+	checkArticle("archive", archive[0], "", true)
 }
 
 func TestDigestUsesTheLastTwentyFourHours(t *testing.T) {

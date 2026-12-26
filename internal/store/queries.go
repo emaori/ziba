@@ -61,6 +61,23 @@ func (s *Store) SyncSources(ctx context.Context, configured []domain.Source) ([]
 	return synced, nil
 }
 
+// Newsletter extraction adds RETURNING id to link each candidate to its message.
+const insertRawItem = `
+	INSERT INTO raw_items (source_id, title, url, author, published_at, collected_at, text, kind)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+	ON CONFLICT (source_id, url) DO NOTHING`
+
+func rawItemArgs(item domain.RawItem) []any {
+	kind := item.Kind
+	if kind == "" {
+		kind = domain.ItemKindArticle
+	}
+	return []any{
+		item.SourceID, item.Title, item.URL, item.Author,
+		nullableTime(item.PublishedAt), item.CollectedAt, item.Text, string(kind),
+	}
+}
+
 // SaveRawItems stores freshly collected items and reports how many were new.
 // Items already collected from the same source are ignored, which is what makes
 // re-running collection harmless: a feed republishes its whole window every
@@ -72,16 +89,7 @@ func (s *Store) SaveRawItems(ctx context.Context, items []domain.RawItem) (int, 
 
 	batch := &pgx.Batch{}
 	for _, item := range items {
-		kind := item.Kind
-		if kind == "" {
-			kind = domain.ItemKindArticle
-		}
-		batch.Queue(`
-			INSERT INTO raw_items (source_id, title, url, author, published_at, collected_at, text, kind)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-			ON CONFLICT (source_id, url) DO NOTHING`,
-			item.SourceID, item.Title, item.URL, item.Author,
-			nullableTime(item.PublishedAt), item.CollectedAt, item.Text, string(kind))
+		batch.Queue(insertRawItem, rawItemArgs(item)...)
 	}
 
 	// One round trip for the whole batch instead of one per item.

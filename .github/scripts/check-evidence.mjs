@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 // Package success or a pure unit test alone cannot establish SQL coverage.
 const requiredGoTests = {
   'internal/store': [
+    'TestNewsletterOriginsSurviveDeduplication',
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
     'TestInterestTotalIgnoresPagination',
     'TestDigestMembershipHasNoPageLimit',
