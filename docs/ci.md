@@ -19,7 +19,7 @@ evaluation exit alone is insufficient. The Go guard requires exactly one PASS fo
 
 | Package | Required SQL evidence |
 | --- | --- |
-| `internal/store` | `TestNewsletterOriginsSurviveDeduplication`; `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestInterestTotalIgnoresPagination`; `TestDigestMembershipHasNoPageLimit`; `TestDigestUsesTotalScoreThreshold` plus `/rss/threshold_0`, `/rss/threshold_60`, `/rss/threshold_90`, `/rss/threshold_100`, `/newsletter/threshold_0`, `/newsletter/threshold_60`, `/newsletter/threshold_90`, `/newsletter/threshold_100`; `TestLatestDigestRechecksStoredScoreThreshold`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
+| `internal/store` | `TestNewsletterOriginsSurviveDeduplication`; `TestInterestThresholdPersistence`; `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestInterestTotalIgnoresPagination`; `TestDigestMembershipHasNoPageLimit`; `TestDigestUsesTotalScoreThreshold` plus `/rss/threshold_0`, `/rss/threshold_60`, `/rss/threshold_90`, `/rss/threshold_100`, `/newsletter/threshold_0`, `/newsletter/threshold_60`, `/newsletter/threshold_90`, `/newsletter/threshold_100`; `TestLatestDigestRechecksStoredScoreThreshold`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
 | `internal/job` | `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
 | `internal/evaluation` | `TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips` |
 | `cmd/ziba` | `TestStartupMigrations` plus `/fresh_setup`, `/up_to_date_setup`, `/incomplete_command`, `/incomplete_run_offline`, `/configured_no_schedule`, `/configured_offline`, `/missing_key_fallback`, `/analyzer_failure`, `/journal_failure`, `/schedule_failure`, `/migration_failure`; `TestMigrateCommandReporting` |
@@ -34,6 +34,9 @@ source/threshold children must pass; a parent or result count cannot replace a
 child. The tests also reject evidence with all migrations removed or only the
 pure store unit test left. Both score-feedback upgrade subtests must pass even
 when their parent and package remain green.
+
+The interest settings test checks the database default of 60 and verifies that
+a saved minimum score of 0 survives a configuration reload.
 
 Article-total SQL evidence also requires both complete-interest-count and
 uncapped-Digest test identities. Guard regressions keep package success while

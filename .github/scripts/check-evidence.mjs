@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 const requiredGoTests = {
   'internal/store': [
     'TestNewsletterOriginsSurviveDeduplication',
+    'TestInterestThresholdPersistence',
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
     'TestInterestTotalIgnoresPagination',
     'TestDigestMembershipHasNoPageLimit',
