@@ -7,13 +7,13 @@ import (
 	"errors"
 	"io"
 	"log/slog"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/emaori/ziba/internal/testdb"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -58,19 +58,7 @@ func TestStartupDatabaseURL(t *testing.T) {
 }
 
 func startupDatabaseURL(adminURL string) (string, error) {
-	if !strings.HasPrefix(adminURL, "postgres://") && !strings.HasPrefix(adminURL, "postgresql://") {
-		return adminURL + " dbname=" + startupDatabaseName, nil
-	}
-	parsed, err := url.Parse(adminURL)
-	if err != nil {
-		return "", err
-	}
-	parsed.Path = "/" + startupDatabaseName
-	query := parsed.Query()
-	query.Del("dbname")
-	query.Del("database")
-	parsed.RawQuery = query.Encode()
-	return parsed.String(), nil
+	return testdb.URL(adminURL, startupDatabaseName)
 }
 
 func TestStartupMigrations(t *testing.T) {
@@ -267,14 +255,17 @@ func startupDatabase(t *testing.T) *pgx.Conn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if target.ConnConfig.Database != startupDatabaseName {
-		t.Fatalf("refusing to reset database %q; want %q", target.ConnConfig.Database, startupDatabaseName)
+	if err := testdb.Verify(target.ConnConfig, startupDatabaseName); err != nil {
+		t.Fatal(err)
 	}
 	conn, err := pgx.ConnectConfig(t.Context(), target.ConnConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close(context.Background()) })
+	if err := testdb.Verify(conn.Config(), startupDatabaseName); err != nil {
+		t.Fatal(err)
+	}
 	startupSQL(t, conn, `
 		DROP EVENT TRIGGER IF EXISTS startup_migrations;
 		DROP EVENT TRIGGER IF EXISTS startup_fail_migration;
@@ -377,4 +368,15 @@ func captureStartupOutput(t *testing.T, command func() error) string {
 		t.Fatal(err)
 	}
 	return string(output)
+}
+
+func TestStartupDatabaseIsolation(t *testing.T) {
+	testdb.RunIsolation(t, startupDatabaseName, func(t *testing.T) string {
+		conn := startupDatabase(t)
+		var database string
+		if err := conn.QueryRow(t.Context(), "SELECT current_database()").Scan(&database); err != nil {
+			t.Fatal(err)
+		}
+		return database
+	})
 }

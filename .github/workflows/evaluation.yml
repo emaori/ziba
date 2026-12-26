@@ -68,6 +68,12 @@ jobs:
             cat ci-results/go-tests.jsonl
             exit 1
           fi
+      - name: Test tagged database isolation without live collection
+        run: |
+          if ! go test -tags=integration -run '^TestDatabaseIsolation$' -json -count=1 -race ./internal/integration >> ci-results/go-tests.jsonl; then
+            cat ci-results/go-tests.jsonl
+            exit 1
+          fi
       - name: Require actual SQL execution
         if: always()
         run: node .github/scripts/check-evidence.mjs go ci-results/go-tests.jsonl

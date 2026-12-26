@@ -6,7 +6,7 @@ to main and manual dispatch. Independent jobs run in parallel:
 | Check | Evidence |
 | --- | --- |
 | Formatting, tagged vet and builds | Read-only `make fmt-check`; vet for ordinary, integration, trace, dryrun, realrun, capture and browsersmoke builds; both binaries; production dependencies exclude evaluation code |
-| Go suite | Every ordinary package with `-count=1 -race -coverprofile`; disposable PostgreSQL 17; JSON events and coverage artifact |
+| Go suite | Every ordinary package with `-count=1 -race -coverprofile`, plus the offline tagged database isolation test; disposable PostgreSQL 17; combined JSON events and coverage artifact |
 | Offline evaluation | Both production adapters with synthetic replies; all scenarios and four SQL checks; JSON/Markdown reports |
 | Browser checks | All helper tests and SQL guard regressions; real Chromium against Go handlers/templates/CSS/JS with synthetic in-memory stores |
 | Container builds | Application and Firefox helper, independently, Linux amd64, `push: false`; no registry login or deployment |
@@ -19,10 +19,23 @@ evaluation exit alone is insufficient. The Go guard requires exactly one PASS fo
 
 | Package | Required SQL evidence |
 | --- | --- |
-| `internal/store` | `TestNewsletterOriginsSurviveDeduplication`; `TestInterestThresholdPersistence`; `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestInterestTotalIgnoresPagination`; `TestDigestMembershipHasNoPageLimit`; `TestDigestUsesTotalScoreThreshold` plus `/rss/threshold_0`, `/rss/threshold_60`, `/rss/threshold_90`, `/rss/threshold_100`, `/newsletter/threshold_0`, `/newsletter/threshold_60`, `/newsletter/threshold_90`, `/newsletter/threshold_100`; `TestLatestDigestRechecksStoredScoreThreshold`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
-| `internal/job` | `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
+| `internal/store` | `TestDatabaseIsolation` and the ten children below; `TestNewsletterOriginsSurviveDeduplication`; `TestInterestThresholdPersistence`; `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestInterestTotalIgnoresPagination`; `TestDigestMembershipHasNoPageLimit`; `TestDigestUsesTotalScoreThreshold` plus `/rss/threshold_0`, `/rss/threshold_60`, `/rss/threshold_90`, `/rss/threshold_100`, `/newsletter/threshold_0`, `/newsletter/threshold_60`, `/newsletter/threshold_90`, `/newsletter/threshold_100`; `TestLatestDigestRechecksStoredScoreThreshold`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
+| `internal/job` | `TestDatabaseIsolation` and the ten children below; `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
 | `internal/evaluation` | `TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips` |
-| `cmd/ziba` | `TestStartupMigrations` plus `/fresh_setup`, `/up_to_date_setup`, `/incomplete_command`, `/incomplete_run_offline`, `/configured_no_schedule`, `/configured_offline`, `/missing_key_fallback`, `/analyzer_failure`, `/journal_failure`, `/schedule_failure`, `/migration_failure`; `TestMigrateCommandReporting` |
+| `cmd/ziba` | `TestStartupDatabaseIsolation` and the ten children below; `TestStartupMigrations` plus `/fresh_setup`, `/up_to_date_setup`, `/incomplete_command`, `/incomplete_run_offline`, `/configured_no_schedule`, `/configured_offline`, `/missing_key_fallback`, `/analyzer_failure`, `/journal_failure`, `/schedule_failure`, `/migration_failure`; `TestMigrateCommandReporting` |
+| `internal/integration` (tagged, offline selection) | `TestDatabaseIsolation` and the ten children below |
+
+Every isolation parent requires `/url`, `/postgresql_url`, `/dbname_override`,
+`/database_override`, `/both_overrides`, `/encoded_override`, `/keyword_dbname`,
+`/keyword_database`, `/keyword_both`, and `/keyword_quoted` exactly once.
+Each invokes the suite's real migration/reset helper, checks `current_database()`
+and compares the original admin schema/catalog snapshot and marker rows before
+and after. The shared `internal/testdb` builder checks the exact DSN through
+`pgxpool.ParseConfig`; actual pool/connection configurations are checked again
+before destructive SQL. The pure parser regressions also cover escaped passwords,
+encoded query aliases and invalid targets without opening PostgreSQL.
+The tagged isolation test uses only database preparation; `TestMain` runs the
+selected tests and no collection, mailbox or provider setup occurs.
 
 These cases use PostgreSQL helpers; a pure store unit test cannot substitute for
 them. Keep the guard and its regressions updated when renaming required tests or
@@ -34,6 +47,11 @@ source/threshold children must pass; a parent or result count cannot replace a
 child. The tests also reject evidence with all migrations removed or only the
 pure store unit test left. Both score-feedback upgrade subtests must pass even
 when their parent and package remain green.
+
+Isolation evidence regressions omit each child, all children, each entire suite
+and each package; mark FAIL/SKIP/NOT RUN; duplicate records or substitute names
+at the same total while retaining green parent/package results. Every invalid
+record set is rejected, and restored complete evidence passes.
 
 The interest settings test checks the database default of 60 and verifies that
 a saved minimum score of 0 survives a configuration reload.
@@ -90,6 +108,7 @@ export ZIBA_EVAL_TEST_DATABASE_URL='postgres://test:test@127.0.0.1:55432/ziba_ev
 make fmt-check vet build build-eval
 mkdir -p ci-results
 go test -count=1 -json -race -coverprofile ci-results/coverage.out ./... > ci-results/go-tests.jsonl
+go test -tags=integration -run '^TestDatabaseIsolation$' -count=1 -json -race ./internal/integration >> ci-results/go-tests.jsonl
 node .github/scripts/check-evidence.mjs go ci-results/go-tests.jsonl
 make eval ARGS="-test-database-url $ZIBA_EVAL_TEST_DATABASE_URL -out ci-results/evaluation"
 node .github/scripts/check-evidence.mjs evaluation ci-results/evaluation/report.json

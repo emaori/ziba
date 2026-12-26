@@ -5,9 +5,21 @@ import { browserReport } from './browser-smoke.fixture.mjs';
 import { checkGoEvidence, checkEvaluationEvidence, checkBrowserEvidence } from './check-evidence.mjs';
 
 const packages = ['store', 'job', 'evaluation'].map(name => `github.com/emaori/ziba/internal/${name}`);
-packages.push('github.com/emaori/ziba/cmd/ziba');
+packages.push('github.com/emaori/ziba/cmd/ziba', 'github.com/emaori/ziba/internal/integration');
 const required = [
-  ['TestNewsletterOriginsSurviveDeduplication',
+  [
+    'TestDatabaseIsolation',
+    'TestDatabaseIsolation/url',
+    'TestDatabaseIsolation/postgresql_url',
+    'TestDatabaseIsolation/dbname_override',
+    'TestDatabaseIsolation/database_override',
+    'TestDatabaseIsolation/both_overrides',
+    'TestDatabaseIsolation/encoded_override',
+    'TestDatabaseIsolation/keyword_dbname',
+    'TestDatabaseIsolation/keyword_database',
+    'TestDatabaseIsolation/keyword_both',
+    'TestDatabaseIsolation/keyword_quoted',
+    'TestNewsletterOriginsSurviveDeduplication',
     'TestInterestThresholdPersistence',
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
     'TestInterestTotalIgnoresPagination',
@@ -26,9 +38,33 @@ const required = [
     'TestScoreFeedbackRemovalMigration/from_version_16', 'TestScoreFeedbackRemovalMigration/from_version_17',
     'TestRetiredSourceTypesMigration', 'TestNewsletterProvenanceMigrationPreservesContent',
     'TestArticleScoringMigrationPreservesArticles'],
-  ['TestHydrateRecordsWhatBecameOfEachItem', 'TestRetrievalFailureRetainsFallbackAndRecovers'],
+  [
+    'TestDatabaseIsolation',
+    'TestDatabaseIsolation/url',
+    'TestDatabaseIsolation/postgresql_url',
+    'TestDatabaseIsolation/dbname_override',
+    'TestDatabaseIsolation/database_override',
+    'TestDatabaseIsolation/both_overrides',
+    'TestDatabaseIsolation/encoded_override',
+    'TestDatabaseIsolation/keyword_dbname',
+    'TestDatabaseIsolation/keyword_database',
+    'TestDatabaseIsolation/keyword_both',
+    'TestDatabaseIsolation/keyword_quoted',
+    'TestHydrateRecordsWhatBecameOfEachItem', 'TestRetrievalFailureRetainsFallbackAndRecovers'],
   ['TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips'],
-  ['TestStartupMigrations',
+  [
+    'TestStartupDatabaseIsolation',
+    'TestStartupDatabaseIsolation/url',
+    'TestStartupDatabaseIsolation/postgresql_url',
+    'TestStartupDatabaseIsolation/dbname_override',
+    'TestStartupDatabaseIsolation/database_override',
+    'TestStartupDatabaseIsolation/both_overrides',
+    'TestStartupDatabaseIsolation/encoded_override',
+    'TestStartupDatabaseIsolation/keyword_dbname',
+    'TestStartupDatabaseIsolation/keyword_database',
+    'TestStartupDatabaseIsolation/keyword_both',
+    'TestStartupDatabaseIsolation/keyword_quoted',
+    'TestStartupMigrations',
     'TestStartupMigrations/fresh_setup', 'TestStartupMigrations/up_to_date_setup',
     'TestStartupMigrations/incomplete_command', 'TestStartupMigrations/incomplete_run_offline',
     'TestStartupMigrations/configured_no_schedule',
@@ -36,6 +72,19 @@ const required = [
     'TestStartupMigrations/analyzer_failure', 'TestStartupMigrations/journal_failure',
     'TestStartupMigrations/schedule_failure', 'TestStartupMigrations/migration_failure',
     'TestMigrateCommandReporting'],
+  [
+    'TestDatabaseIsolation',
+    'TestDatabaseIsolation/url',
+    'TestDatabaseIsolation/postgresql_url',
+    'TestDatabaseIsolation/dbname_override',
+    'TestDatabaseIsolation/database_override',
+    'TestDatabaseIsolation/both_overrides',
+    'TestDatabaseIsolation/encoded_override',
+    'TestDatabaseIsolation/keyword_dbname',
+    'TestDatabaseIsolation/keyword_database',
+    'TestDatabaseIsolation/keyword_both',
+    'TestDatabaseIsolation/keyword_quoted',
+  ],
 ];
 const passing = packages.flatMap((Package, index) => [
   ...required[index].map(Test => ({ Package, Test, Action: 'pass' })),
@@ -304,4 +353,45 @@ test('browser guard requires effective profile evidence, not only project names'
   duplicatePhone.suites[0].specs[0].tests[2].annotations = control.suites[0].specs[0].tests[1].annotations;
   assert.throws(() => checkBrowserEvidence(JSON.stringify(duplicatePhone)), /browser profile does not match/);
   checkBrowserEvidence(JSON.stringify(control));
+});
+
+// All four suites must prove the same supported DSN forms, including the
+// explicitly selected offline tagged integration test. Parent success is not
+// evidence that each migration/reset path ran.
+test('database isolation requires every suite and DSN child exactly once', () => {
+  const cases = ['url', 'postgresql_url', 'dbname_override', 'database_override',
+    'both_overrides', 'encoded_override', 'keyword_dbname', 'keyword_database',
+    'keyword_both', 'keyword_quoted'];
+  const suites = [
+    ['internal/store', 'TestDatabaseIsolation'],
+    ['internal/job', 'TestDatabaseIsolation'],
+    ['cmd/ziba', 'TestStartupDatabaseIsolation'],
+    ['internal/integration', 'TestDatabaseIsolation'],
+  ];
+  const reject = events => {
+    assert.throws(() => checkGoEvidence(encode(events)), /SQL/);
+    checkGoEvidence(encode(passing));
+  };
+  checkGoEvidence(encode(passing));
+  for (const [pkg, parent] of suites) {
+    const Package = `github.com/emaori/ziba/${pkg}`;
+    const identities = [parent, ...cases.map(name => `${parent}/${name}`)];
+    for (const Test of identities) {
+      const without = passing.filter(event => event.Package !== Package || event.Test !== Test);
+      assert.ok(without.some(event => event.Package === Package && !event.Test && event.Action === 'pass'));
+      if (Test.includes('/')) assert.ok(without.some(event => event.Package === Package && event.Test === parent));
+      reject(without);
+      for (const Action of ['fail', 'skip', 'NOT RUN']) reject([...without, { Package, Test, Action }]);
+      reject([...passing, { Package, Test, Action: 'pass' }]);
+      const substitute = identities.find(name => name !== Test);
+      const sameCount = passing.map(event => event.Package === Package && event.Test === Test
+        ? { ...event, Test: substitute } : event);
+      assert.equal(sameCount.length, passing.length);
+      reject(sameCount);
+    }
+    for (const group of [cases.map(name => `${parent}/${name}`), identities]) {
+      reject(passing.filter(event => event.Package !== Package || !group.includes(event.Test)));
+    }
+    reject(passing.filter(event => event.Package !== Package));
+  }
 });
