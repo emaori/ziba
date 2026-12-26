@@ -68,6 +68,12 @@ const requiredGoTests = {
     'TestDatabaseIsolation/keyword_quoted',
   ],
   'internal/evaluation': ['TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips'],
+  'internal/testdb': [
+    'TestAdminSnapshotDetectsNamespaceChanges',
+    'TestAdminSnapshotDetectsNamespaceChanges/identity',
+    'TestAdminSnapshotDetectsNamespaceChanges/owner',
+    'TestAdminSnapshotDetectsNamespaceChanges/acl',
+  ],
   'cmd/ziba': [
     'TestStartupDatabaseIsolation',
     'TestStartupDatabaseIsolation/url',

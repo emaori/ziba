@@ -5,7 +5,8 @@ import { browserReport } from './browser-smoke.fixture.mjs';
 import { checkGoEvidence, checkEvaluationEvidence, checkBrowserEvidence } from './check-evidence.mjs';
 
 const packages = ['store', 'job', 'evaluation'].map(name => `github.com/emaori/ziba/internal/${name}`);
-packages.push('github.com/emaori/ziba/cmd/ziba', 'github.com/emaori/ziba/internal/integration');
+packages.push('github.com/emaori/ziba/cmd/ziba', 'github.com/emaori/ziba/internal/integration',
+  'github.com/emaori/ziba/internal/testdb');
 const required = [
   [
     'TestDatabaseIsolation',
@@ -85,6 +86,10 @@ const required = [
     'TestDatabaseIsolation/keyword_both',
     'TestDatabaseIsolation/keyword_quoted',
   ],
+  ['TestAdminSnapshotDetectsNamespaceChanges',
+    'TestAdminSnapshotDetectsNamespaceChanges/identity',
+    'TestAdminSnapshotDetectsNamespaceChanges/owner',
+    'TestAdminSnapshotDetectsNamespaceChanges/acl'],
 ];
 const passing = packages.flatMap((Package, index) => [
   ...required[index].map(Test => ({ Package, Test, Action: 'pass' })),
@@ -394,4 +399,30 @@ test('database isolation requires every suite and DSN child exactly once', () =>
     }
     reject(passing.filter(event => event.Package !== Package));
   }
+});
+
+
+test('namespace identity, ownership and ACL evidence cannot be replaced by a green parent', () => {
+  const Package = 'github.com/emaori/ziba/internal/testdb';
+  const parent = 'TestAdminSnapshotDetectsNamespaceChanges';
+  const identities = [parent, ...['identity', 'owner', 'acl'].map(name => `${parent}/${name}`)];
+  const reject = events => {
+    assert.throws(() => checkGoEvidence(encode(events)), /SQL/);
+    checkGoEvidence(encode(passing));
+  };
+  for (const Test of identities) {
+    const without = passing.filter(event => event.Package !== Package || event.Test !== Test);
+    assert.ok(without.some(event => event.Package === Package && !event.Test && event.Action === 'pass'));
+    if (Test.includes('/')) assert.ok(without.some(event => event.Package === Package && event.Test === parent));
+    reject(without);
+    for (const Action of ['fail', 'skip', 'NOT RUN']) reject([...without, { Package, Test, Action }]);
+    reject([...passing, { Package, Test, Action: 'pass' }]);
+    const substitute = identities.find(name => name !== Test);
+    const sameCount = passing.map(event => event.Package === Package && event.Test === Test
+      ? { ...event, Test: substitute } : event);
+    assert.equal(sameCount.length, passing.length);
+    reject(sameCount);
+  }
+  reject(passing.filter(event => event.Package !== Package || event.Test === parent || !event.Test));
+  reject(passing.filter(event => event.Package !== Package));
 });

@@ -49,8 +49,7 @@ var (
 	sharedOnce sync.Once
 )
 
-// TestMain prepares the database and performs the single collection the whole
-// suite shares.
+// TestMain runs the selected tests. Shared collection is lazy in sharedHarness.
 func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
@@ -303,16 +302,4 @@ func prepareTestStore(t *testing.T, ctx context.Context, adminURL string) *store
 	truncateAll(t, ctx, db)
 
 	return db
-}
-
-func TestDatabaseIsolation(t *testing.T) {
-	testdb.RunIsolation(t, testDatabase, func(t *testing.T) string {
-		db := prepareTestStore(t, t.Context(), os.Getenv("ZIBA_DATABASE_URL"))
-		t.Cleanup(db.Close)
-		var database string
-		if err := db.Pool().QueryRow(t.Context(), "SELECT current_database()").Scan(&database); err != nil {
-			t.Fatal(err)
-		}
-		return database
-	})
 }

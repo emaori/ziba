@@ -5,7 +5,7 @@ to main and manual dispatch. Independent jobs run in parallel:
 
 | Check | Evidence |
 | --- | --- |
-| Formatting, tagged vet and builds | Read-only `make fmt-check`; vet for ordinary, integration, trace, dryrun, realrun, capture and browsersmoke builds; both binaries; production dependencies exclude evaluation code |
+| Formatting, tagged vet and builds | Read-only `make fmt-check`; vet for ordinary, integration, integration/testdbisolation, trace, dryrun, realrun, capture and browsersmoke builds; both binaries; production dependencies exclude evaluation code |
 | Go suite | Every ordinary package with `-count=1 -race -coverprofile`, plus the offline tagged database isolation test; disposable PostgreSQL 17; combined JSON events and coverage artifact |
 | Offline evaluation | Both production adapters with synthetic replies; all scenarios and four SQL checks; JSON/Markdown reports |
 | Browser checks | All helper tests and SQL guard regressions; real Chromium against Go handlers/templates/CSS/JS with synthetic in-memory stores |
@@ -24,18 +24,27 @@ evaluation exit alone is insufficient. The Go guard requires exactly one PASS fo
 | `internal/evaluation` | `TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips` |
 | `cmd/ziba` | `TestStartupDatabaseIsolation` and the ten children below; `TestStartupMigrations` plus `/fresh_setup`, `/up_to_date_setup`, `/incomplete_command`, `/incomplete_run_offline`, `/configured_no_schedule`, `/configured_offline`, `/missing_key_fallback`, `/analyzer_failure`, `/journal_failure`, `/schedule_failure`, `/migration_failure`; `TestMigrateCommandReporting` |
 | `internal/integration` (tagged, offline selection) | `TestDatabaseIsolation` and the ten children below |
+| `internal/testdb` | `TestAdminSnapshotDetectsNamespaceChanges` plus `/identity`, `/owner` and `/acl` |
 
-Every isolation parent requires `/url`, `/postgresql_url`, `/dbname_override`,
+Each `TestDatabaseIsolation` or `TestStartupDatabaseIsolation` parent requires
+`/url`, `/postgresql_url`, `/dbname_override`,
 `/database_override`, `/both_overrides`, `/encoded_override`, `/keyword_dbname`,
 `/keyword_database`, `/keyword_both`, and `/keyword_quoted` exactly once.
 Each invokes the suite's real migration/reset helper, checks `current_database()`
 and compares the original admin schema/catalog snapshot and marker rows before
-and after. The shared `internal/testdb` builder checks the exact DSN through
+and after. Namespace OIDs, ownership and ACLs are included, so dropping and
+recreating an empty `public` schema cannot pass as unchanged. The shared `internal/testdb` builder checks the exact DSN through
 `pgxpool.ParseConfig`; actual pool/connection configurations are checked again
 before destructive SQL. The pure parser regressions also cover escaped passwords,
 encoded query aliases and invalid targets without opening PostgreSQL.
-The tagged isolation test uses only database preparation; `TestMain` runs the
-selected tests and no collection, mailbox or provider setup occurs.
+The matrix generates alternative DSN forms only for a single disposable TCP
+endpoint whose effective configuration has TLS disabled and no fallback hosts.
+Other transports are refused before connecting or constructing probe DSNs.
+The ordinary target builder preserves TLS and the original connection settings.
+The tagged isolation test uses only database preparation. The separate
+`integration,testdbisolation` build selection excludes all live integration test
+functions; the ordinary `integration` selection excludes the destructive matrix.
+`TestMain` runs selected tests without eager collection, mailbox or provider setup.
 
 These cases use PostgreSQL helpers; a pure store unit test cannot substitute for
 them. Keep the guard and its regressions updated when renaming required tests or
@@ -91,6 +100,10 @@ CI guard.
 CI has no provider keys and uses job-local PostgreSQL services
 with permission to create the fixed store/job/startup test databases. Each job has its
 own instance; do not run concurrent copies of a package suite on one instance.
+Within the Go job, `ZIBA_DATABASE_URL` uses the separate `postgres` admin database
+while `ZIBA_EVAL_TEST_DATABASE_URL` uses `ziba_eval_ci`. Evaluation creates and
+drops owned schemas concurrently; sharing its database with admin preservation
+snapshots would make unrelated changes fail isolation checks.
 
 `image.yml` remains the separate semver-tag release path. PR builds cannot
 publish images, sign releases or deploy. Release validation still covers both
@@ -100,7 +113,9 @@ amd64 and arm64; PR container checks cover amd64.
 
 Use the Go version in `go.mod`, Node 24, and an isolated PostgreSQL 17 instance
 owned by this test run. The two URLs below must point at that disposable server.
-The evaluation database name must begin with `ziba_eval_`.
+The evaluation database name must begin with `ziba_eval_` and differ from the
+admin database. The connection-form matrices require a single TCP endpoint with
+`sslmode=disable`; use that setting only on the dedicated disposable server.
 
 ```sh
 export ZIBA_DATABASE_URL='postgres://test:test@127.0.0.1:55432/postgres?sslmode=disable'
@@ -108,7 +123,7 @@ export ZIBA_EVAL_TEST_DATABASE_URL='postgres://test:test@127.0.0.1:55432/ziba_ev
 make fmt-check vet build build-eval
 mkdir -p ci-results
 go test -count=1 -json -race -coverprofile ci-results/coverage.out ./... > ci-results/go-tests.jsonl
-go test -tags=integration -run '^TestDatabaseIsolation$' -count=1 -json -race ./internal/integration >> ci-results/go-tests.jsonl
+go test -tags=integration,testdbisolation -run '^TestDatabaseIsolation$' -count=1 -json -race ./internal/integration >> ci-results/go-tests.jsonl
 node .github/scripts/check-evidence.mjs go ci-results/go-tests.jsonl
 make eval ARGS="-test-database-url $ZIBA_EVAL_TEST_DATABASE_URL -out ci-results/evaluation"
 node .github/scripts/check-evidence.mjs evaluation ci-results/evaluation/report.json

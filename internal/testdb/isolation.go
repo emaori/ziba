@@ -34,6 +34,10 @@ func RunIsolation(t *testing.T, database string, setup func(*testing.T) string) 
 	if err != nil {
 		t.Fatal(err)
 	}
+	forms, err := isolationDSNs(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	switch cfg.Database {
 	case "ziba_store_test", "ziba_job_test", "ziba_integration", "ziba_startup_test":
 		t.Fatal("isolation tests require a separate admin database")
@@ -54,7 +58,6 @@ func RunIsolation(t *testing.T, database string, setup func(*testing.T) string) 
 			t.Errorf("remove isolation probe: %v", err)
 		}
 	})
-	forms := isolationDSNs(cfg)
 	for i, name := range isolationCases {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("ZIBA_DATABASE_URL", forms[i])
@@ -76,7 +79,14 @@ func RunIsolation(t *testing.T, database string, setup func(*testing.T) string) 
 	}
 }
 
-func isolationDSNs(cfg *pgx.ConnConfig) []string {
+// These probes reserialize credentials for one disposable TCP endpoint. Refuse
+// TLS or fallback endpoints before constructing any alternative DSN, rather than
+// silently weakening the requested transport. Ordinary suite targets use URL,
+// which preserves the original connection settings without this restriction.
+func isolationDSNs(cfg *pgx.ConnConfig) ([]string, error) {
+	if cfg.TLSConfig != nil || len(cfg.Fallbacks) != 0 || strings.HasPrefix(cfg.Host, "/") {
+		return nil, fmt.Errorf("refusing isolation probes: use a single disposable TCP endpoint with sslmode=disable")
+	}
 	u := url.URL{Scheme: "postgres", Host: net.JoinHostPort(cfg.Host, strconv.Itoa(int(cfg.Port))),
 		User: url.UserPassword(cfg.User, cfg.Password), Path: "/" + cfg.Database, RawQuery: "sslmode=disable"}
 	base := u.String()
@@ -93,7 +103,7 @@ func isolationDSNs(cfg *pgx.ConnConfig) []string {
 		keyword + " dbname=" + quote(cfg.Database), keyword + " database=" + quote(cfg.Database),
 		keyword + " dbname=" + quote(cfg.Database) + " database=" + quote(cfg.Database),
 		keyword + " dbname=" + quote(cfg.Database) + "  ",
-	}
+	}, nil
 }
 
 func quote(value string) string {
@@ -105,12 +115,12 @@ func adminSnapshot(t *testing.T, conn *pgx.Conn, schemaName string) string {
 	var snapshot string
 	err := conn.QueryRow(context.Background(), `
 		WITH namespaces AS (
-		 SELECT oid, nspname FROM pg_namespace
+		 SELECT oid, nspname, nspowner, nspacl FROM pg_namespace
 		 WHERE NOT starts_with(nspname, 'pg_') AND nspname <> 'information_schema'
 		 AND (NOT starts_with(nspname, 'testdb_probe_') OR nspname=$1)
 		)
 		SELECT jsonb_build_object(
-		 'schemas', (SELECT jsonb_agg(nspname ORDER BY nspname) FROM namespaces),
+		 'schemas', (SELECT jsonb_agg(ROW(oid,nspname,nspowner,nspacl)::text ORDER BY nspname) FROM namespaces),
 		 'relations', (SELECT jsonb_agg(ROW(n.nspname,c.relname,c.relkind)::text ORDER BY n.nspname,c.relname)
 		  FROM pg_class c JOIN namespaces n ON n.oid=c.relnamespace),
 		 'columns', (SELECT jsonb_agg(ROW(n.nspname,c.relname,a.attname,a.atttypid,a.atttypmod,a.attnotnull)::text ORDER BY n.nspname,c.relname,a.attnum)
