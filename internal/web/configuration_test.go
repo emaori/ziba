@@ -19,15 +19,17 @@ import (
 
 type countingConfigurationStore struct {
 	*configurableFakeStore
-	loads             int
-	configurationErr  error
-	stateErr          error
-	saveLinkwardenErr error
-	stateReads        int
-	interest          string
-	threshold         domain.RelevanceScore
-	onList            func()
-	onConfiguration   func()
+	loads               int
+	configurationErr    error
+	configurationWrites int
+	linkwardenWrites    int
+	stateErr            error
+	saveLinkwardenErr   error
+	stateReads          int
+	interest            string
+	threshold           domain.RelevanceScore
+	onList              func()
+	onConfiguration     func()
 }
 
 func (f *countingConfigurationStore) Configuration(ctx context.Context) (store.Configuration, error) {
@@ -45,10 +47,16 @@ func (f *countingConfigurationStore) Configuration(ctx context.Context) (store.C
 }
 
 func (f *countingConfigurationStore) SaveLinkwarden(ctx context.Context, cfg linkwarden.Configuration) error {
+	f.linkwardenWrites++
 	if f.saveLinkwardenErr != nil {
 		return f.saveLinkwardenErr
 	}
 	return f.configurableFakeStore.SaveLinkwarden(ctx, cfg)
+}
+
+func (f *countingConfigurationStore) SaveConfiguration(ctx context.Context, interests config.Interests, sources []domain.Source) error {
+	f.configurationWrites++
+	return f.configurableFakeStore.SaveConfiguration(ctx, interests, sources)
 }
 
 func (f *countingConfigurationStore) ArticlesByInterest(ctx context.Context, interest string, threshold domain.RelevanceScore, limit, offset int) ([]domain.Article, error) {
@@ -255,7 +263,7 @@ func TestRequestConfigurationWritesStayFresh(t *testing.T) {
 		t.Run(tc.path, func(t *testing.T) {
 			db := requestConfigurationFixture()
 			handler := configurationHandler(t, db)
-			before := db.configuration
+			before := requestConfigurationFixture().configuration
 			tc.form.Set("csrf_token", "test-csrf")
 			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.form.Encode()))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -265,6 +273,9 @@ func TestRequestConfigurationWritesStayFresh(t *testing.T) {
 				t.Fatalf("validation response = %d, want rendered error", rec.Code)
 			}
 			assertNoStoredSecrets(t, rec.Body.String())
+			if db.configurationWrites != 0 || db.linkwardenWrites != 0 {
+				t.Errorf("invalid submission invoked configuration writes: configuration=%d, linkwarden=%d", db.configurationWrites, db.linkwardenWrites)
+			}
 			if !reflect.DeepEqual(db.configuration, before) {
 				t.Fatal("invalid write mutated the independently seeded configuration")
 			}

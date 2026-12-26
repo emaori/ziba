@@ -75,8 +75,12 @@ func TestLinkwardenFailuresKeepRemoteDetailsOutOfResponses(t *testing.T) {
 				t.Run(string(auth)+"/"+operation+"/"+format, func(t *testing.T) {
 					db := requestConfigurationFixture()
 					calls, failed := 0, false
+					saves := 0
 					remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 						calls++
+						if r.URL.Path == "/api/v1/links" {
+							saves++
+						}
 						secret := r.Header.Get("Authorization")
 						if r.URL.Path == "/api/v1/session" {
 							var login struct{ Username, Password string }
@@ -147,6 +151,13 @@ func TestLinkwardenFailuresKeepRemoteDetailsOutOfResponses(t *testing.T) {
 					}
 					rec := httptest.NewRecorder()
 					configurationHandler(t, db).ServeHTTP(rec, req)
+					wantSaves := 0
+					if operation == "save" {
+						wantSaves = 1
+					}
+					if saves != wantSaves {
+						t.Errorf("Linkwarden save requests = %d, want %d", saves, wantSaves)
+					}
 					if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `class="form-error"`) || calls == 0 || !failed {
 						t.Fatalf("response = %d, calls = %d, injected failure reached = %t", rec.Code, calls, failed)
 					}
