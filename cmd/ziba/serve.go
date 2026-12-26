@@ -68,7 +68,7 @@ func runCmd(ctx context.Context, args []string) error {
 		mode = analyzerOffline
 	}
 
-	s, err := newServeSetup(ctx, mode)
+	s, err := newSetupWithOptions(ctx, mode, setupOptions{allowIncomplete: true})
 	if err != nil {
 		return err
 	}
@@ -102,27 +102,10 @@ func serveCmd(ctx context.Context, args []string) error {
 	}
 
 	s, err := newServeSetup(ctx, mode)
-	if err != nil && mode == analyzerReal && errors.Is(err, errAnalyzerUnavailable) {
-		// Only analyzer construction may fall back; other configuration errors
-		// remain fatal. Log the full multiply-wrapped error.
-		slog.Warn("scheduling without analysis", "error", err)
-		s, err = newServeSetup(ctx, analyzerNone)
-	}
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-
-	// Bring the schema up to date before serving. In a container there is no
-	// opportunity to run migrations by hand, and they are idempotent and
-	// lock-protected, so doing it here is both safe and the only sane moment.
-	applied, err := s.store.Migrate(ctx)
-	if err != nil {
-		return fmt.Errorf("migrate: %w", err)
-	}
-	for _, name := range applied {
-		slog.Info("migration applied", "name", name)
-	}
 
 	server, err := web.New(s.store, s.interests)
 	if err != nil {

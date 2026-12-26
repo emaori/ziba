@@ -36,14 +36,19 @@ const (
 )
 
 func newSetup(ctx context.Context, mode analyzerMode) (*setup, error) {
-	return newSetupWithIncomplete(ctx, mode, false)
+	return newSetupWithOptions(ctx, mode, setupOptions{})
 }
 
 func newServeSetup(ctx context.Context, mode analyzerMode) (*setup, error) {
-	return newSetupWithIncomplete(ctx, mode, true)
+	return newSetupWithOptions(ctx, mode, setupOptions{allowIncomplete: true, allowAnalyzerFallback: true})
 }
 
-func newSetupWithIncomplete(ctx context.Context, mode analyzerMode, allowIncomplete bool) (*setup, error) {
+type setupOptions struct {
+	allowIncomplete       bool
+	allowAnalyzerFallback bool
+}
+
+func newSetupWithOptions(ctx context.Context, mode analyzerMode, options setupOptions) (*setup, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return nil, err
@@ -53,9 +58,15 @@ func newSetupWithIncomplete(ctx context.Context, mode analyzerMode, allowIncompl
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Migrate(ctx); err != nil {
+	// Setup owns automatic migrations and reports committed work before any
+	// later configuration or analyzer failure can stop startup.
+	applied, err := db.Migrate(ctx)
+	for _, name := range applied {
+		slog.Info("migration applied", "name", name)
+	}
+	if err != nil {
 		db.Close()
-		return nil, err
+		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	if err := db.InitializeSchedule(ctx, cfg.LegacyCollectEvery, cfg.LegacyCollectAt); err != nil {
 		db.Close()
@@ -67,7 +78,7 @@ func newSetupWithIncomplete(ctx context.Context, mode analyzerMode, allowIncompl
 		return nil, err
 	}
 	if !stored.Configured {
-		if allowIncomplete {
+		if options.allowIncomplete {
 			return &setup{cfg: cfg, store: db, interests: stored.Interests}, nil
 		}
 		db.Close()
@@ -94,8 +105,13 @@ func newSetupWithIncomplete(ctx context.Context, mode analyzerMode, allowIncompl
 		analyzer, err = newAnalyzer(cfg, interests, journal)
 		if err != nil {
 			// Mark the only startup failure that serve may continue past.
-			db.Close()
-			return nil, fmt.Errorf("%w: %w", errAnalyzerUnavailable, err)
+			err = fmt.Errorf("%w: %w", errAnalyzerUnavailable, err)
+			if !options.allowAnalyzerFallback {
+				db.Close()
+				return nil, err
+			}
+			slog.Warn("scheduling without analysis", "error", err)
+			analyzer = nil
 		}
 	}
 

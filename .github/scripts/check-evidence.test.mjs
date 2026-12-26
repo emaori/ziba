@@ -5,6 +5,7 @@ import { browserReport } from './browser-smoke.fixture.mjs';
 import { checkGoEvidence, checkEvaluationEvidence, checkBrowserEvidence } from './check-evidence.mjs';
 
 const packages = ['store', 'job', 'evaluation'].map(name => `github.com/emaori/ziba/internal/${name}`);
+packages.push('github.com/emaori/ziba/cmd/ziba');
 const required = [
   ['TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
     'TestInterestTotalIgnoresPagination',
@@ -25,6 +26,13 @@ const required = [
     'TestArticleScoringMigrationPreservesArticles'],
   ['TestHydrateRecordsWhatBecameOfEachItem', 'TestRetrievalFailureRetainsFallbackAndRecovers'],
   ['TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips'],
+  ['TestStartupMigrations',
+    'TestStartupMigrations/fresh_setup', 'TestStartupMigrations/up_to_date_setup',
+    'TestStartupMigrations/incomplete_command', 'TestStartupMigrations/configured_no_schedule',
+    'TestStartupMigrations/configured_offline', 'TestStartupMigrations/missing_key_fallback',
+    'TestStartupMigrations/analyzer_failure', 'TestStartupMigrations/journal_failure',
+    'TestStartupMigrations/schedule_failure', 'TestStartupMigrations/migration_failure',
+    'TestMigrateCommandReporting'],
 ];
 const passing = packages.flatMap((Package, index) => [
   ...required[index].map(Test => ({ Package, Test, Action: 'pass' })),
@@ -60,6 +68,44 @@ test('SQL guard requires each named database case even when its package passes',
   assert.throws(() => checkGoEvidence(encode(unitOnly)), /required SQL test did not pass/);
   const noMigrations = passing.filter(event => !event.Test?.includes('Migration'));
   assert.throws(() => checkGoEvidence(encode(noMigrations)), /required SQL test did not pass/);
+});
+
+test('startup SQL identities cannot be replaced by green parents, duplicates or unrelated command tests', () => {
+  const Package = 'github.com/emaori/ziba/cmd/ziba';
+  const identities = ['TestStartupMigrations', 'TestMigrateCommandReporting', ...[
+    'fresh_setup', 'up_to_date_setup', 'incomplete_command', 'configured_no_schedule',
+    'configured_offline', 'missing_key_fallback', 'analyzer_failure', 'journal_failure',
+    'schedule_failure', 'migration_failure',
+  ].map(name => `TestStartupMigrations/${name}`)];
+  const reject = (events, reason) => {
+    assert.ok(events.some(event => event.Package === Package && !event.Test && event.Action === 'pass'));
+    assert.throws(() => checkGoEvidence(encode(events)), reason);
+    checkGoEvidence(encode(passing));
+  };
+  checkGoEvidence(encode(passing));
+  for (const Test of identities) {
+    const record = { Package, Test, Action: 'pass' };
+    const without = passing.filter(event => event.Package !== Package || event.Test !== Test);
+    reject(without, /required SQL test did not pass exactly once/);
+    for (const Action of ['fail', 'skip', 'NOT RUN']) {
+      reject([...without, { ...record, Action }], /SQL package/);
+    }
+    reject([...passing, record], /did not pass exactly once/);
+    const substitute = identities.find(name => name !== Test);
+    for (const replacement of [substitute, 'TestRun']) {
+      const sameCount = passing.map(event => event.Package === Package && event.Test === Test
+        ? { ...record, Test: replacement } : event);
+      assert.equal(sameCount.length, passing.length);
+      reject(sameCount, /did not pass exactly once/);
+    }
+  }
+  for (const omitted of [identities.filter(name => name.includes('/')), identities]) {
+    reject(passing.filter(event => event.Package !== Package || !omitted.includes(event.Test)),
+      /required SQL test did not pass exactly once/);
+  }
+  assert.throws(() => checkGoEvidence(encode(passing.filter(event => event.Package !== Package))), /SQL package/);
+  assert.throws(() => checkGoEvidence(encode(passing.filter(event => event.Package !== Package || event.Test))), /SQL package/);
+  checkGoEvidence(encode(passing));
 });
 
 test('digest parents and complete source/threshold matrix must pass exactly once', () => {

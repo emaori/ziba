@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 // These tests call the database helpers, which skip when SQL is unavailable.
 // Package success or a pure unit test alone cannot establish SQL coverage.
 const requiredGoTests = {
-  store: [
+  'internal/store': [
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
     'TestInterestTotalIgnoresPagination',
     'TestDigestMembershipHasNoPageLimit',
@@ -27,8 +27,22 @@ const requiredGoTests = {
     'TestNewsletterProvenanceMigrationPreservesContent',
     'TestArticleScoringMigrationPreservesArticles',
   ],
-  job: ['TestHydrateRecordsWhatBecameOfEachItem', 'TestRetrievalFailureRetainsFallbackAndRecovers'],
-  evaluation: ['TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips'],
+  'internal/job': ['TestHydrateRecordsWhatBecameOfEachItem', 'TestRetrievalFailureRetainsFallbackAndRecovers'],
+  'internal/evaluation': ['TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips'],
+  'cmd/ziba': [
+    'TestStartupMigrations',
+    'TestStartupMigrations/fresh_setup',
+    'TestStartupMigrations/up_to_date_setup',
+    'TestStartupMigrations/incomplete_command',
+    'TestStartupMigrations/configured_no_schedule',
+    'TestStartupMigrations/configured_offline',
+    'TestStartupMigrations/missing_key_fallback',
+    'TestStartupMigrations/analyzer_failure',
+    'TestStartupMigrations/journal_failure',
+    'TestStartupMigrations/schedule_failure',
+    'TestStartupMigrations/migration_failure',
+    'TestMigrateCommandReporting',
+  ],
 };
 const sqlChecks = ['SQL priority/eligibility/order/ties', 'assessment bounded retries',
   'retrieval bounded retries and recovery', 'roundup bounded retries'];
@@ -36,7 +50,7 @@ const sqlChecks = ['SQL priority/eligibility/order/ties', 'assessment bounded re
 export function checkGoEvidence(text) {
   const events = text.trim().split('\n').map(line => JSON.parse(line));
   for (const [name, tests] of Object.entries(requiredGoTests)) {
-    const pkg = `github.com/emaori/ziba/internal/${name}`;
+    const pkg = `github.com/emaori/ziba/${name}`;
     const records = events.filter(event => event.Package === pkg);
     if (!records.some(event => !event.Test && event.Action === 'pass') ||
         records.some(event => ['skip', 'fail', 'NOT RUN'].includes(event.Action))) {
