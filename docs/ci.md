@@ -22,7 +22,7 @@ evaluation exit alone is insufficient. The Go guard requires exactly one PASS fo
 | `internal/store` | `TestNewsletterOriginsSurviveDeduplication`; `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestInterestTotalIgnoresPagination`; `TestDigestMembershipHasNoPageLimit`; `TestDigestUsesTotalScoreThreshold` plus `/rss/threshold_0`, `/rss/threshold_60`, `/rss/threshold_90`, `/rss/threshold_100`, `/newsletter/threshold_0`, `/newsletter/threshold_60`, `/newsletter/threshold_90`, `/newsletter/threshold_100`; `TestLatestDigestRechecksStoredScoreThreshold`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
 | `internal/job` | `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
 | `internal/evaluation` | `TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips` |
-| `cmd/ziba` | `TestStartupMigrations` plus `/fresh_setup`, `/up_to_date_setup`, `/incomplete_command`, `/configured_no_schedule`, `/configured_offline`, `/missing_key_fallback`, `/analyzer_failure`, `/journal_failure`, `/schedule_failure`, `/migration_failure`; `TestMigrateCommandReporting` |
+| `cmd/ziba` | `TestStartupMigrations` plus `/fresh_setup`, `/up_to_date_setup`, `/incomplete_command`, `/incomplete_run_offline`, `/configured_no_schedule`, `/configured_offline`, `/missing_key_fallback`, `/analyzer_failure`, `/journal_failure`, `/schedule_failure`, `/migration_failure`; `TestMigrateCommandReporting` |
 
 These cases use PostgreSQL helpers; a pure store unit test cannot substitute for
 them. Keep the guard and its regressions updated when renaming required tests or
@@ -43,7 +43,9 @@ substituting identities at an unchanged total. Restored evidence must pass.
 Startup SQL tests count migrator entries, including no-ops, with a database event
 trigger in the dedicated `ziba_startup_test` database. They require a disposable
 PostgreSQL superuser, as supplied by the CI service, and verify migration reporting
-before later fatal errors or analyzer fallback. All ten startup children and the
+before later fatal errors or analyzer fallback. On fresh databases, `run` and
+`run -offline` must each return the setup guidance before collection or analysis
+starts. Serving still allows the setup wizard. All eleven startup children and the
 explicit migration-command test must pass exactly once. Guard regressions reject
 missing children or groups, FAIL/SKIP/NOT RUN, duplicates and same-count identity
 substitutions while keeping parent/package results green; restored evidence passes.

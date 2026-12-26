@@ -68,7 +68,7 @@ func runCmd(ctx context.Context, args []string) error {
 		mode = analyzerOffline
 	}
 
-	s, err := newSetupWithOptions(ctx, mode, setupOptions{allowIncomplete: true})
+	s, err := newSetup(ctx, mode)
 	if err != nil {
 		return err
 	}
