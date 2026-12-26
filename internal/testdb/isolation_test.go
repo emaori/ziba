@@ -21,17 +21,20 @@ func TestIsolationDSNsRefuseTransportChanges(t *testing.T) {
 			}
 		})
 	}
-	for _, dsn := range []string{
-		"host=first,second user=test password=secret dbname=admin sslmode=disable",
-		"host=/var/run/postgresql user=test password=secret dbname=admin sslmode=verify-full",
+	for _, tt := range []struct{ name, dsn string }{
+		{"fallback_hosts", "host=first,second user=test password=secret dbname=admin sslmode=disable"},
+		{"unix_socket", "host=/var/run/postgresql user=test password=secret dbname=admin sslmode=verify-full"},
+		{"drive_socket", "postgres://test:secret@localhost/admin?host=C%3A%5Cpostgres&sslmode=verify-full"},
 	} {
-		cfg, err := pgx.ParseConfig(dsn)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if forms, err := isolationDSNs(cfg); err == nil || len(forms) != 0 {
-			t.Fatal("constructed probe DSNs from an incompatible endpoint")
-		}
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := pgx.ParseConfig(tt.dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if forms, err := isolationDSNs(cfg); err == nil || len(forms) != 0 {
+				t.Fatal("constructed probe DSNs from an incompatible endpoint")
+			}
+		})
 	}
 	cfg, err := pgx.ParseConfig("postgres://test:secret@localhost/admin?sslmode=disable")
 	if err != nil {

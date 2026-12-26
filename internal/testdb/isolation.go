@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // isolationCases names the supported DSN forms exercised against PostgreSQL.
@@ -84,7 +85,8 @@ func RunIsolation(t *testing.T, database string, setup func(*testing.T) string) 
 // silently weakening the requested transport. Ordinary suite targets use URL,
 // which preserves the original connection settings without this restriction.
 func isolationDSNs(cfg *pgx.ConnConfig) ([]string, error) {
-	if cfg.TLSConfig != nil || len(cfg.Fallbacks) != 0 || strings.HasPrefix(cfg.Host, "/") {
+	network, _ := pgconn.NetworkAddress(cfg.Host, cfg.Port)
+	if cfg.TLSConfig != nil || len(cfg.Fallbacks) != 0 || network != "tcp" {
 		return nil, fmt.Errorf("refusing isolation probes: use a single disposable TCP endpoint with sslmode=disable")
 	}
 	u := url.URL{Scheme: "postgres", Host: net.JoinHostPort(cfg.Host, strconv.Itoa(int(cfg.Port))),
