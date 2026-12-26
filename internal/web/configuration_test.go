@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -18,13 +19,15 @@ import (
 
 type countingConfigurationStore struct {
 	*configurableFakeStore
-	loads            int
-	configurationErr error
-	stateErr         error
-	stateReads       int
-	interest         string
-	threshold        domain.RelevanceScore
-	onList           func()
+	loads             int
+	configurationErr  error
+	stateErr          error
+	saveLinkwardenErr error
+	stateReads        int
+	interest          string
+	threshold         domain.RelevanceScore
+	onList            func()
+	onConfiguration   func()
 }
 
 func (f *countingConfigurationStore) Configuration(ctx context.Context) (store.Configuration, error) {
@@ -32,7 +35,20 @@ func (f *countingConfigurationStore) Configuration(ctx context.Context) (store.C
 	if f.configurationErr != nil {
 		return store.Configuration{}, f.configurationErr
 	}
-	return f.configurableFakeStore.Configuration(ctx)
+	cfg, err := f.configurableFakeStore.Configuration(ctx)
+	if f.onConfiguration != nil {
+		afterLoad := f.onConfiguration
+		f.onConfiguration = nil
+		afterLoad()
+	}
+	return cfg, err
+}
+
+func (f *countingConfigurationStore) SaveLinkwarden(ctx context.Context, cfg linkwarden.Configuration) error {
+	if f.saveLinkwardenErr != nil {
+		return f.saveLinkwardenErr
+	}
+	return f.configurableFakeStore.SaveLinkwarden(ctx, cfg)
 }
 
 func (f *countingConfigurationStore) ArticlesByInterest(ctx context.Context, interest string, threshold domain.RelevanceScore, limit, offset int) ([]domain.Article, error) {
@@ -237,6 +253,9 @@ func TestRequestConfigurationWritesStayFresh(t *testing.T) {
 		{"/settings/interests/threshold", url.Values{"threshold": {"140"}}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
+			db := requestConfigurationFixture()
+			handler := configurationHandler(t, db)
+			before := db.configuration
 			tc.form.Set("csrf_token", "test-csrf")
 			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.form.Encode()))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -246,7 +265,13 @@ func TestRequestConfigurationWritesStayFresh(t *testing.T) {
 				t.Fatalf("validation response = %d, want rendered error", rec.Code)
 			}
 			assertNoStoredSecrets(t, rec.Body.String())
+			if !reflect.DeepEqual(db.configuration, before) {
+				t.Fatal("invalid write mutated the independently seeded configuration")
+			}
 		})
+	}
+	if db.configuration.Linkwarden.Password != "stored-link-password" || db.configuration.Linkwarden.Token != "stored-link-token" {
+		t.Fatal("threshold save dropped stored integration secrets")
 	}
 	if db.configuration.Interests.Threshold != 37 || db.configuration.Sources[0].Newsletter.Username != "stored-mail-user" || db.configuration.Sources[0].Newsletter.Password != "stored-mail-password" {
 		t.Fatal("invalid writes mutated the saved configuration")
@@ -255,7 +280,7 @@ func TestRequestConfigurationWritesStayFresh(t *testing.T) {
 
 func assertNoStoredSecrets(t *testing.T, body string) {
 	t.Helper()
-	for _, secret := range []string{"stored-mail-user", "stored-mail-password", "stored-link-password", "stored-link-token"} {
+	for _, secret := range []string{"stored-mail-user", "stored-mail-password", "stored-link-password", "stored-link-token", "stored-session-token"} {
 		if strings.Contains(body, secret) {
 			t.Errorf("response contains a stored secret")
 		}

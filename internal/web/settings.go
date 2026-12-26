@@ -208,13 +208,18 @@ func (s *Server) handleSettingsLinkwarden(w http.ResponseWriter, r *http.Request
 	if err = in.Validate(); err == nil && in.Enabled {
 		s.linkwarden.Configure(in)
 		err = s.linkwarden.Test(r.Context())
+		if err != nil {
+			err = fmt.Errorf("could not verify the Linkwarden connection; check the address and credentials")
+		}
 	}
 	if err == nil {
 		err = cs.SaveLinkwarden(r.Context(), in)
+		if err != nil {
+			err = fmt.Errorf("could not save Linkwarden settings; try again")
+		}
 	}
 	if err != nil {
 		in.Password, in.Token = "", ""
-		stored.Linkwarden = in
 		s.render(w, r, "settings_linkwarden.html", &settingsPage{layoutData: layoutData{Title: "Settings"}, Settings: stored, SettingsSection: "linkwarden", LinkwardenForm: in, Error: err.Error()})
 		return
 	}
@@ -365,7 +370,7 @@ func (s *Server) handleSetupInterestRemove(w http.ResponseWriter, r *http.Reques
 		http.NotFound(w, r)
 		return
 	}
-	if r.Method == http.MethodGet {
+	if r.Method != http.MethodPost {
 		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove interest", SetupMode: true}, RemoveName: cfg.Interests.Topics[id].Topic, RemoveKind: "interest", RemoveAction: r.URL.Path, CancelURL: "/setup/interests"})
 		return
 	}
@@ -411,7 +416,7 @@ func (s *Server) handleSetupSourceRemove(w http.ResponseWriter, r *http.Request)
 		http.NotFound(w, r)
 		return
 	}
-	if r.Method == http.MethodGet {
+	if r.Method != http.MethodPost {
 		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove source", SetupMode: true}, RemoveName: name, RemoveKind: "source", RemoveAction: r.URL.Path, CancelURL: "/setup/sources"})
 		return
 	}

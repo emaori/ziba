@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -102,5 +103,25 @@ func TestTagsAcceptLegacyAndPaginatedResponses(t *testing.T) {
 				t.Fatalf("tags = %+v, err = %v", tags, err)
 			}
 		})
+	}
+}
+
+func TestAPIErrorsExcludeResponseBodies(t *testing.T) {
+	for _, auth := range []AuthMethod{AuthCredentials, AuthToken} {
+		for _, status := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusTooManyRequests, http.StatusInternalServerError} {
+			t.Run(string(auth)+"/"+strconv.Itoa(status), func(t *testing.T) {
+				client := newClient(&http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"response":"echoed-password echoed-token"}`))}, nil
+				})})
+				client.Configure(Configuration{Enabled: true, URL: "https://example.invalid", Auth: auth, Username: "reader", Password: "echoed-password", Token: "echoed-token"})
+				err := client.Test(context.Background())
+				if err == nil || !strings.Contains(err.Error(), strconv.Itoa(status)) || !strings.Contains(err.Error(), http.StatusText(status)) {
+					t.Fatalf("expected a locally defined HTTP status error, got %v", err)
+				}
+				if strings.Contains(err.Error(), "echoed-") {
+					t.Fatal("API error retained the untrusted response body")
+				}
+			})
+		}
 	}
 }

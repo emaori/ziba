@@ -47,23 +47,28 @@ type configurableFakeStore struct {
 }
 
 type fakeLinkwardenClient struct {
-	configuration linkwarden.Configuration
-	collections   []linkwarden.Collection
-	tags          []linkwarden.Tag
-	created       linkwarden.Link
-	testErr       error
+	configuration  linkwarden.Configuration
+	collections    []linkwarden.Collection
+	tags           []linkwarden.Tag
+	created        linkwarden.Link
+	testErr        error
+	collectionsErr error
+	tagsErr        error
+	createErr      error
 }
 
 func (f *fakeLinkwardenClient) Configure(configuration linkwarden.Configuration) {
 	f.configuration = configuration
 }
 func (f *fakeLinkwardenClient) Collections(context.Context) ([]linkwarden.Collection, error) {
-	return f.collections, nil
+	return f.collections, f.collectionsErr
 }
-func (f *fakeLinkwardenClient) Tags(context.Context) ([]linkwarden.Tag, error) { return f.tags, nil }
+func (f *fakeLinkwardenClient) Tags(context.Context) ([]linkwarden.Tag, error) {
+	return f.tags, f.tagsErr
+}
 func (f *fakeLinkwardenClient) CreateLink(_ context.Context, link linkwarden.Link) error {
 	f.created = link
-	return nil
+	return f.createErr
 }
 func (f *fakeLinkwardenClient) Test(context.Context) error { return f.testErr }
 
@@ -72,7 +77,7 @@ func (f *configurableFakeStore) Configuration(context.Context) (store.Configurat
 }
 
 func (f *configurableFakeStore) SaveConfiguration(_ context.Context, interests config.Interests, sources []domain.Source) error {
-	f.saved = store.Configuration{Configured: true, Interests: interests, Sources: sources, Schedule: f.configuration.Schedule}
+	f.saved = store.Configuration{Configured: true, Interests: interests, Sources: sources, Schedule: f.configuration.Schedule, Linkwarden: f.configuration.Linkwarden}
 	f.configuration = f.saved
 	return nil
 }

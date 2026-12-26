@@ -212,6 +212,9 @@ reuse that value until the response ends. Static assets bypass this load.
 Every later request reloads saved settings; POST handlers retain their fresh
 configuration reads. Live collection status is read separately, and stored
 newsletter credentials and Linkwarden secrets remain excluded from responses.
+Setup removal confirmations are read-only for GET/HEAD; only a CSRF-valid POST
+removes a draft. Linkwarden failures show local guidance instead of remote
+diagnostics, and error forms keep password/token fields blank.
 
 **Web collection only connects to public addresses.** RSS feeds, roundup pages,
 article pages, browser-fetched feeds and every redirect are refused if their hostname resolves to a

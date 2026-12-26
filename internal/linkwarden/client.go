@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -220,7 +219,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, destination 
 		return fmt.Errorf("read Linkwarden response: %w", err)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return apiError(response.StatusCode, data)
+		return apiError(response.StatusCode)
 	}
 	if destination != nil && len(data) > 0 {
 		if err := json.Unmarshal(data, destination); err != nil {
@@ -267,7 +266,7 @@ func (c *Client) credentials(ctx context.Context) (string, string, error) {
 		return "", "", fmt.Errorf("read Linkwarden login response: %w", err)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return "", "", apiError(response.StatusCode, data)
+		return "", "", apiError(response.StatusCode)
 	}
 	var result struct {
 		Response json.RawMessage `json:"response"`
@@ -291,24 +290,8 @@ func (c *Client) credentials(ctx context.Context) (string, string, error) {
 	return c.session, baseURL, nil
 }
 
-func apiError(status int, data []byte) error {
-	var response struct {
-		Response any `json:"response"`
-	}
-	message := ""
-	if json.Unmarshal(data, &response) == nil {
-		if text, ok := response.Response.(string); ok {
-			message = strings.TrimSpace(text)
-		}
-	}
-	if message == "" {
-		message = strings.TrimSpace(string(data))
-	}
-	if message == "" {
-		message = http.StatusText(status)
-	}
-	if len(message) > 300 {
-		message = message[:300]
-	}
-	return errors.New("Linkwarden: " + message)
+func apiError(status int) error {
+	// An upstream diagnostic can echo the password or bearer token it received.
+	// Keep only the locally defined status text, never the response body.
+	return fmt.Errorf("Linkwarden returned HTTP %d (%s)", status, http.StatusText(status))
 }
