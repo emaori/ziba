@@ -108,10 +108,10 @@ func newHarness(t *testing.T) *harness {
 	if !stored.Configured {
 		t.Fatal("configuration is incomplete; finish web setup first")
 	}
-	interests, sources := stored.Interests, stored.Sources
+	interests := stored.Interests
 
-	db := prepareTestStore(t, ctx, adminURL)
 	// Not closed per test: the harness is shared across the suite.
+	db, sources := prepareTestStore(t, ctx, adminURL, stored.Sources)
 
 	analyzer, real := buildAnalyzer(t, interests)
 
@@ -284,7 +284,7 @@ func plural(n int, singular string) string {
 func timeNow() time.Time { return time.Now() }
 
 // prepareTestStore is also exercised by the offline isolation regression.
-func prepareTestStore(t *testing.T, ctx context.Context, adminURL string) *store.Store {
+func prepareTestStore(t *testing.T, ctx context.Context, adminURL string, sources []domain.Source) (*store.Store, []domain.Source) {
 	t.Helper()
 	testURL := createTestDatabase(t, ctx, adminURL)
 
@@ -301,5 +301,5 @@ func prepareTestStore(t *testing.T, ctx context.Context, adminURL string) *store
 	}
 	truncateAll(t, ctx, db)
 
-	return db
+	return db, testdb.SeedSources(t, db.Pool(), sources...)
 }

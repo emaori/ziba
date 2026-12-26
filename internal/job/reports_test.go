@@ -50,7 +50,10 @@ func reportsAtStage(t *testing.T, db *store.Store, stage string) []domain.Report
 func TestCollectionReportsFirstFailureGroupsAndRecovers(t *testing.T) {
 	db := testStore(t)
 	runner := testRunner(t, db)
-	runner.sources = []domain.Source{{Name: "Broken", URL: "https://example.com/broken", Type: domain.SourceTypeRSS, Enabled: true}, {Name: "Healthy", URL: "https://example.com/healthy", Type: domain.SourceTypeRSS, Enabled: true}}
+	runner.sources = testdb.SeedSources(t, db.Pool(),
+		domain.Source{Name: "Broken", URL: "https://example.com/broken", Type: domain.SourceTypeRSS, Enabled: true},
+		domain.Source{Name: "Healthy", URL: "https://example.com/healthy", Type: domain.SourceTypeRSS, Enabled: true},
+	)
 	fixture := &reportingCollector{fail: true}
 	runner.registry = collect.NewRegistry(fixture)
 	for i := 1; i <= 2; i++ {
@@ -76,8 +79,8 @@ func TestCollectionReportsFirstFailureGroupsAndRecovers(t *testing.T) {
 func TestNewsletterUncertaintyReportsRetainedMessageWithoutArticle(t *testing.T) {
 	db := testStore(t)
 	runner := testRunner(t, db)
-	source := seedSource(t, db, "https://example.com/mail")
-	runner.sources = []domain.Source{{ID: source, Name: "Test feed", URL: "https://example.com/mail", Type: domain.SourceTypeRSS, Enabled: true}}
+	runner.sources = testdb.SeedSources(t, db.Pool(), domain.Source{Name: "Test feed", URL: "https://example.com/mail", Type: domain.SourceTypeRSS, Enabled: true})
+	source := runner.sources[0].ID
 	fixture := &reportingCollector{messages: []domain.NewsletterMessage{{SourceID: source, Key: "id:uncertain", Title: "Curator commentary", CollectedAt: time.Now(), Text: "Retained readable message", Classification: "uncertain", ClassificationReason: "conflicting evidence", Evidence: "3 headings; 2 references"}}}
 	runner.registry = collect.NewRegistry(fixture)
 	if _, err := runner.Collect(t.Context()); err != nil {

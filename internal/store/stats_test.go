@@ -386,13 +386,7 @@ func TestTokenTallies(t *testing.T) {
 	db := testStore(t)
 	ctx := context.Background()
 
-	source, err := db.SyncSources(ctx, []domain.Source{{
-		Name: "Feed", Type: domain.SourceTypeRSS, URL: "https://example.com/feed", Enabled: true,
-	}})
-	if err != nil {
-		t.Fatalf("sync sources: %v", err)
-	}
-
+	source := seedSource(t, db, "Feed")
 	analyzed := time.Date(2026, 8, 10, 9, 0, 0, 0, time.UTC)
 	articles := []struct {
 		url           string
@@ -411,7 +405,7 @@ func TestTokenTallies(t *testing.T) {
 	}
 	for _, a := range articles {
 		article := domain.Article{
-			SourceID: source[0].ID, URL: a.url, Title: "T", CollectedAt: analyzed,
+			SourceID: source, URL: a.url, Title: "T", CollectedAt: analyzed,
 			FullText: "text",
 		}
 		id, _, err := db.SaveArticle(ctx, article)

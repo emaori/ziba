@@ -108,13 +108,9 @@ func testRunner(t *testing.T, db *store.Store) *Runner {
 // seedSource registers one source and returns its id.
 func seedSource(t *testing.T, db *store.Store, url string) int64 {
 	t.Helper()
-	synced, err := db.SyncSources(context.Background(), []domain.Source{{
+	return testdb.SeedSources(t, db.Pool(), domain.Source{
 		Name: "Test feed", Type: domain.SourceTypeRSS, URL: url, Enabled: true,
-	}})
-	if err != nil {
-		t.Fatalf("sync sources: %v", err)
-	}
-	return synced[0].ID
+	})[0].ID
 }
 
 const issuePage = `<!doctype html><html><body>
@@ -122,6 +118,24 @@ const issuePage = `<!doctype html><html><body>
   <a href="%s/second">The second article, also with a real headline</a>
   <a href="https://example.com/unsubscribe">Unsubscribe from this newsletter</a>
 </body></html>`
+
+func TestCollectWithoutEnabledSources(t *testing.T) {
+	runner := New(config.Config{}, []domain.Source{{ID: 1, Enabled: false}}, config.Interests{}, nil, slog.Default(), Options{})
+	if _, err := runner.Collect(t.Context()); err == nil || err.Error() != "no enabled sources configured" {
+		t.Fatalf("disabled snapshot: %v", err)
+	}
+}
+
+func TestRunnerOwnsSourceSnapshot(t *testing.T) {
+	sources := []domain.Source{{Name: "Mail", Type: domain.SourceTypeNewsletter,
+		Newsletter: &domain.NewsletterOptions{Password: "initial"}}}
+	runner := New(config.Config{}, sources, config.Interests{}, nil, slog.Default(), Options{})
+	sources[0].Name = "Renamed"
+	sources[0].Newsletter.Password = "replacement"
+	if runner.sources[0].Name != "Mail" || runner.sources[0].Newsletter.Password != "initial" {
+		t.Fatal("runner shares mutable source configuration with its caller")
+	}
+}
 
 // Expanding an issue must queue its links for the next stage and mark the issue
 // done, so that a second run does not open it again.
@@ -351,13 +365,10 @@ func TestManualAndScheduledRunsShareTheDrainingWorkflow(t *testing.T) {
 			defer feed.Close()
 
 			sourceConfig := domain.Source{Name: "Workflow feed", Type: domain.SourceTypeRSS, URL: feed.URL, Enabled: true}
-			synced, err := db.SyncSources(ctx, []domain.Source{sourceConfig})
-			if err != nil {
-				t.Fatalf("sync source: %v", err)
-			}
+			sources := testdb.SeedSources(t, db.Pool(), sourceConfig)
 			for i := range 5 {
 				if _, _, err := db.SaveArticle(ctx, domain.Article{
-					SourceID: synced[0].ID, URL: fmt.Sprintf("https://example.com/%s-%d", entry.name, i),
+					SourceID: sources[0].ID, URL: fmt.Sprintf("https://example.com/%s-%d", entry.name, i),
 					Title: "AI article", FullText: "A practical article about AI agents.",
 					CollectedAt: time.Now().Add(time.Duration(i) * time.Millisecond),
 				}); err != nil {
@@ -366,8 +377,8 @@ func TestManualAndScheduledRunsShareTheDrainingWorkflow(t *testing.T) {
 			}
 
 			interests := config.Interests{Threshold: 60, Topics: []config.Interest{{Topic: "AI", Priority: 1, Subtopics: []string{"AI"}}}}
-			runner := New(config.Config{}, []domain.Source{sourceConfig}, interests, db,
-				slog.New(slog.NewTextHandler(io.Discard, nil)), Options{Analyzer: pipeline.NewDeterministic(interests)})
+			runner := New(config.Config{}, sources, interests, db,
+				slog.New(slog.NewTextHandler(io.Discard, nil)), Options{Analyzer: pipeline.NewDeterministic(interests), HTTPClient: feed.Client()})
 			if err := entry.run(runner, ctx, 2); err != nil {
 				t.Fatalf("run: %v", err)
 			}
@@ -401,7 +412,7 @@ func TestCollectUsesConfiguredBrowserSidecar(t *testing.T) {
 		URL: "https://publisher.example/feed", Enabled: true, BrowserFetch: true,
 	}
 	interests := config.Interests{Threshold: 60, Topics: []config.Interest{{Topic: "Systems", Priority: 1}}}
-	runner := New(config.Config{BrowserURL: sidecar.URL}, []domain.Source{source}, interests, db,
+	runner := New(config.Config{BrowserURL: sidecar.URL}, testdb.SeedSources(t, db.Pool(), source), interests, db,
 		slog.New(slog.NewTextHandler(io.Discard, nil)), Options{})
 
 	result, err := runner.Collect(ctx)
@@ -458,8 +469,8 @@ func TestNewsletterCollectionRetainsMessagesAndArticleOrigins(t *testing.T) {
 	if _, err := db.SaveRetrievedArticle(ctx, feedRaw, domain.Article{SourceID: feed, URL: "https://example.com/story", Title: "Story", FullText: "Feed text", CollectedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	runner.sources = []domain.Source{{Name: "Newsletters", Type: domain.SourceTypeNewsletter, URL: "imap://" + listener.Addr().String(), Enabled: true,
-		Newsletter: &domain.NewsletterOptions{Folder: "INBOX", Username: "reader", Password: "test-password"}}}
+	runner.sources = testdb.SeedSources(t, db.Pool(), domain.Source{Name: "Newsletters", Type: domain.SourceTypeNewsletter, URL: "imap://" + listener.Addr().String(), Enabled: true,
+		Newsletter: &domain.NewsletterOptions{Folder: "INBOX", Username: "reader", Password: "test-password"}})
 	result, err := runner.Collect(ctx)
 	if err != nil || result.New != 5 || result.Failed != 0 {
 		t.Fatalf("collection=%+v err=%v", result, err)

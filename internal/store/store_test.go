@@ -78,15 +78,11 @@ func testStore(t *testing.T) *Store {
 // seedSource adds one source and returns its id.
 func seedSource(t *testing.T, db *Store, name string) int64 {
 	t.Helper()
-	synced, err := db.SyncSources(context.Background(), []domain.Source{{
+	return testdb.SeedSources(t, db.pool, domain.Source{
 		Name: name, Type: domain.SourceTypeRSS,
 		URL:     "https://example.com/" + name,
 		Enabled: true,
-	}})
-	if err != nil {
-		t.Fatalf("sync sources: %v", err)
-	}
-	return synced[0].ID
+	})[0].ID
 }
 
 // seedArticle stores one analyzed article and returns its id.
