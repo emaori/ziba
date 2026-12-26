@@ -24,6 +24,9 @@ The supported source types are:
 - Email newsletters
 
 In the web interface, articles are grouped by interest and ordered by reading priority.
+Interest headers show the full eligible unread total across all 50-card pages;
+the digest count matches every visible article in its stored selection, without
+a page-size cap. Counts refresh when the page loads.
 
 Scoring and summarization use models chosen by the operator: a fast one to
 analyze and score each article, and a more capable one to write the summary.

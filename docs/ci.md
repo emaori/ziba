@@ -19,7 +19,7 @@ evaluation exit alone is insufficient. The Go guard requires exactly one PASS fo
 
 | Package | Required SQL evidence |
 | --- | --- |
-| `internal/store` | `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestDigestUsesTotalScoreThreshold` plus `/rss/threshold_0`, `/rss/threshold_60`, `/rss/threshold_90`, `/rss/threshold_100`, `/newsletter/threshold_0`, `/newsletter/threshold_60`, `/newsletter/threshold_90`, `/newsletter/threshold_100`; `TestLatestDigestRechecksStoredScoreThreshold`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
+| `internal/store` | `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestInterestTotalIgnoresPagination`; `TestDigestMembershipHasNoPageLimit`; `TestDigestUsesTotalScoreThreshold` plus `/rss/threshold_0`, `/rss/threshold_60`, `/rss/threshold_90`, `/rss/threshold_100`, `/newsletter/threshold_0`, `/newsletter/threshold_60`, `/newsletter/threshold_90`, `/newsletter/threshold_100`; `TestLatestDigestRechecksStoredScoreThreshold`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
 | `internal/job` | `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
 | `internal/evaluation` | `TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips` |
 
@@ -33,6 +33,11 @@ source/threshold children must pass; a parent or result count cannot replace a
 child. The tests also reject evidence with all migrations removed or only the
 pure store unit test left. Both score-feedback upgrade subtests must pass even
 when their parent and package remain green.
+
+Article-total SQL evidence also requires both complete-interest-count and
+uncapped-Digest test identities. Guard regressions keep package success while
+omitting either or both, marking FAIL/SKIP/NOT RUN, duplicating a PASS, or
+substituting identities at an unchanged total. Restored evidence must pass.
 
 Digest generation fixtures check returned counts and the raw inserted membership
 before saved-digest reads can mask selection errors. Matching high-total fixtures
@@ -100,6 +105,10 @@ sources per collection date: independent five-date paging, source disclosure,
 preserved totals, keyboard fragment focus and Back, 320px wrapping and enlarged
 text. Date-specific source labels and figures catch disclosure of another day’s
 rows; both paging directions and the actual interest-token table are checked.
+The reader journey also checks complete interest/Digest totals above 50,
+50/50/1-card interest paging and read-state totals on reload. Middle and last
+interest pages are checked at 320px with normal and doubled text; the global
+collection-status row wraps its Schedule link within the available width.
 Stats calendar dates are verified in fresh UTC, Europe/Rome and America/New_York
 processes. An explicit test flag selects child mode; ambient variables cannot
 bypass the parent matrix. Each child must provide exactly one completion with

@@ -66,6 +66,7 @@ a { color: var(--accent); }
 
 .collection-status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   min-height: 2.5rem;
@@ -76,6 +77,8 @@ a { color: var(--accent); }
   border-bottom: 1px solid var(--rule);
   font: 0.78rem/1.4 system-ui, sans-serif;
 }
+/* Keep the status copy beside its dot when Schedule wraps to another line. */
+.collection-status [data-collection-status-text] { max-width: calc(100% - 1.05rem); overflow-wrap: anywhere; }
 .collection-status a { margin-left: auto; padding: 0.35rem 0; font-weight: 600; }
 .collection-dot { width: 0.55rem; height: 0.55rem; flex: none; background: var(--rule); border-radius: 50%; }
 .collection-dot.running { background: var(--accent); animation: collection-pulse 1.4s ease-in-out infinite; }

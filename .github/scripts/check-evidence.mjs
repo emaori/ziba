@@ -7,6 +7,8 @@ import { isDeepStrictEqual } from 'node:util';
 const requiredGoTests = {
   store: [
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
+    'TestInterestTotalIgnoresPagination',
+    'TestDigestMembershipHasNoPageLimit',
     'TestDigestUsesTotalScoreThreshold',
     'TestLatestDigestRechecksStoredScoreThreshold',
     'TestDigestUsesTotalScoreThreshold/rss/threshold_0',

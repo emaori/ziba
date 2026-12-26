@@ -7,6 +7,8 @@ import { checkGoEvidence, checkEvaluationEvidence, checkBrowserEvidence } from '
 const packages = ['store', 'job', 'evaluation'].map(name => `github.com/emaori/ziba/internal/${name}`);
 const required = [
   ['TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
+    'TestInterestTotalIgnoresPagination',
+    'TestDigestMembershipHasNoPageLimit',
     'TestDigestUsesTotalScoreThreshold',
     'TestLatestDigestRechecksStoredScoreThreshold',
     'TestDigestUsesTotalScoreThreshold/rss/threshold_0',
@@ -89,6 +91,35 @@ test('digest parents and complete source/threshold matrix must pass exactly once
     assert.throws(() => checkGoEvidence(encode(events)), /required SQL test did not pass exactly once/);
     checkGoEvidence(encode(passing));
   }
+});
+
+// These identities come from the article-total acceptance checks, independently
+// of the guard's required list and its passing fixture above.
+test('article-count SQL cases must each pass exactly once despite green package totals', () => {
+  const counts = ['TestInterestTotalIgnoresPagination', 'TestDigestMembershipHasNoPageLimit'];
+  const record = Test => ({ Package: packages[0], Test, Action: 'pass' });
+  const reject = (events, reason) => {
+    assert.ok(events.some(event => event.Package === packages[0] && !event.Test && event.Action === 'pass'));
+    assert.throws(() => checkGoEvidence(encode(events)), reason);
+    checkGoEvidence(encode(passing));
+  };
+  checkGoEvidence(encode(passing));
+  for (const Test of counts) {
+    const without = passing.filter(event => event.Test !== Test);
+    reject(without, /required SQL test did not pass exactly once/);
+    for (const Action of ['fail', 'skip', 'NOT RUN']) {
+      reject([...without, { ...record(Test), Action }], /SQL package/);
+    }
+    reject([...passing, record(Test)], /did not pass exactly once/);
+    const substitute = counts.find(name => name !== Test);
+    const sameCount = passing.map(event => event.Test === Test ? record(substitute) : event);
+    assert.equal(sameCount.length, passing.length);
+    reject(sameCount, /did not pass exactly once/);
+    const unrelated = passing.map(event => event.Test === Test ? record('TestUnrelatedCount') : event);
+    assert.equal(unrelated.length, passing.length);
+    reject(unrelated, /required SQL test did not pass exactly once/);
+  }
+  reject(passing.filter(event => !counts.includes(event.Test)), /required SQL test did not pass exactly once/);
 });
 
 test('SQL guard rejects missing, skipped or failing evaluation checks even if the CLI exits successfully', () => {

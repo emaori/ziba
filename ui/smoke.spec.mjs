@@ -141,7 +141,9 @@ test('read escaped content and persist read state with keyboard navigation', asy
   await page.getByRole('link', { name: 'Ziba', exact: true }).focus();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Last 24 hours', exact: true })).toBeFocused();
-  await page.getByRole('link', { name: 'Read in Ziba', exact: true }).click();
+  await checkArticleCounts(page, info);
+  await page.goto(urls.populated);
+  await page.getByRole('link', { name: 'Read in Ziba', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'A safe synthetic article' })).toBeVisible();
   await expect(page.locator('.body')).toContainText('<script>window.__zibaInjected = true</script>');
   expect(await page.evaluate(() => window.__zibaInjected)).toBeUndefined();
@@ -152,6 +154,11 @@ test('read escaped content and persist read state with keyboard navigation', asy
   await expect(page.getByRole('button', { name: 'Unread' })).toHaveCount(2);
   await checkLayout(page);
   await page.screenshot({ path: info.outputPath('reader.png'), fullPage: true });
+  await page.goto(`${urls.populated}/interest/Robotics`);
+  await expect(page.locator('.subtitle')).toHaveText('100 unread, most relevant first');
+  await page.goto(urls.populated);
+  await expect(page.locator('.subtitle')).toHaveText('100 articles, highest reading priority first');
+  await expect(page.locator('.card')).toHaveCount(100);
 });
 
 test('empty digest and configuration remain usable', async ({ page }, info) => {
@@ -179,6 +186,7 @@ test('missing article and unavailable storage show errors promptly', async ({ pa
   expect((await page.goto(`${urls.populated}/article/999999`)).status()).toBe(404);
   expect((await page.goto(`${urls.error}/stats`)).status()).toBe(500);
   await expect(page.locator('body')).toContainText('something went wrong');
+  expect((await page.goto(`${urls.error}/interest/Robotics`)).status()).toBe(500);
   expect((await page.goto(urls.error)).status()).toBe(500);
   await expect(page.locator('body')).toContainText('something went wrong');
 });
@@ -276,4 +284,65 @@ async function checkStatistics(page, info) {
     }
   }
   await page.screenshot({ path: info.outputPath('stats-zoom.png'), fullPage: true });
+}
+
+async function checkArticleCounts(page, info) {
+  await expect(page.locator('.subtitle')).toHaveText('101 articles, highest reading priority first');
+  await expect(page.locator('.card')).toHaveCount(101);
+  await page.screenshot({ path: info.outputPath('digest-count-101.png') });
+  await page.goto(`${urls.populated}/interest/Robotics`);
+  await expect(page.locator('.subtitle')).toHaveText('101 unread, most relevant first');
+  await expect(page.locator('.card')).toHaveCount(50);
+  await checkLayout(page);
+  await page.screenshot({ path: info.outputPath('interest-count-first.png') });
+  const more = page.getByRole('link', { name: 'More →', exact: true });
+  await more.focus();
+  await expect(more).toBeFocused();
+  expect(await more.evaluate(link => getComputedStyle(link).outlineStyle)).toBe('solid');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/offset=50$/);
+  await expect(page.locator('.subtitle')).toHaveText('101 unread, most relevant first');
+  await expect(page.locator('.card')).toHaveCount(50);
+  await more.click();
+  await expect(page).toHaveURL(/offset=100$/);
+  await expect(page.locator('.subtitle')).toHaveText('101 unread, most relevant first');
+  await expect(page.locator('.card')).toHaveCount(1);
+  await expect(more).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('interest-count-last.png'), fullPage: true });
+  await page.getByRole('link', { name: '← First page', exact: true }).click();
+  await expect(page.locator('.card')).toHaveCount(50);
+  await page.goBack();
+  await expect(page).toHaveURL(/offset=100$/);
+  await page.goto(`${urls.populated}/interest/Robotics?offset=150`);
+  await expect(page.locator('.subtitle')).toHaveText('101 unread, most relevant first');
+  await expect(page.getByText('No more articles on this page.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to top' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: '← First page', exact: true })).toBeVisible();
+  await page.goto(`${urls.empty}/interest/Robotics`);
+  await expect(page.locator('.subtitle')).toHaveText('0 unread, most relevant first');
+  await expect(page.getByText('Nothing unread here.', { exact: false })).toBeVisible();
+  if (page.viewportSize().width === 390) {
+    await page.setViewportSize({ width: 320, height: 844 });
+    for (const offset of [50, 100]) {
+      await page.goto(`${urls.populated}/interest/Robotics?offset=${offset}`);
+      await checkLayout(page);
+      await page.screenshot({ path: info.outputPath(`interest-count-320-${offset}.png`), fullPage: true });
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+      await checkLayout(page, 2);
+      const status = await page.locator('.collection-status').evaluate(row => {
+        const dot = row.querySelector('.collection-dot').getBoundingClientRect();
+        const text = row.querySelector('[data-collection-status-text]').getBoundingClientRect();
+        return {
+          width: row.clientWidth, scroll: row.scrollWidth,
+          right: row.querySelector('a').getBoundingClientRect().right,
+          grouped: dot.top < text.bottom && text.top < dot.bottom,
+        };
+      });
+      expect(status.grouped).toBeTruthy();
+      expect(status.scroll).toBeLessThanOrEqual(status.width);
+      expect(status.right).toBeLessThanOrEqual(page.viewportSize().width);
+      await page.screenshot({ path: info.outputPath(`interest-count-320-enlarged-${offset}.png`), fullPage: true });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+  }
 }

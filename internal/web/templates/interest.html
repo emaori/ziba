@@ -1,11 +1,13 @@
 {{define "content"}}
   <h1 class="page-title">
     {{.Interest}}
-    <span class="subtitle">{{len .Articles}} unread, most relevant first</span>
+    <span class="subtitle">{{.Total}} unread, most relevant first</span>
   </h1>
 
   {{if .Articles}}
     {{range .Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
+  {{else if .Total}}
+    <p class="note">No more articles on this page. Return to the first page to see unread articles.</p>
   {{else}}
     <p class="note">
       Nothing unread here. Look in the
@@ -18,7 +20,7 @@
     {{if gt .Offset 0}}
       <a class="button secondary" href="/interest/{{pathEscape .Interest}}">← First page</a>
     {{end}}
-    {{if eq (len .Articles) .PageSize}}
+    {{if .HasMore}}
       <a class="button" href="/interest/{{pathEscape .Interest}}?offset={{add .Offset .PageSize}}">More →</a>
     {{end}}
   </p>

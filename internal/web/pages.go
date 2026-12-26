@@ -40,6 +40,8 @@ type readingPage struct {
 	Interest string
 	Offset   int
 	PageSize int
+	Total    int
+	HasMore  bool
 }
 
 func (p *readingPage) layout() *layoutData { return &p.layoutData }
