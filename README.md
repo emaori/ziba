@@ -284,6 +284,13 @@ Finish the setup wizard before collecting. The command boundaries are:
 | `make run-once ARGS=-offline` | Collect, drain retrieval and analysis queues, refresh the digest |
 | `make serve` | Serve the UI and run the scheduler; `ARGS=-no-schedule` serves only |
 
+Commands that open the application setup apply pending migrations once, before
+reading stored configuration, and log each applied filename. `serve` keeps that
+same setup when a missing key or invalid analyzer configuration makes it continue
+without analysis. Migration, schedule-initialization and enabled-journal errors
+remain fatal. The explicit `migrate` command prints applied filenames, or
+`schema is up to date` when there is nothing to apply.
+
 For `collect` and `process`, `-batch` is a total limit for that command (100 per
 retrieval/expansion stage and 50 analyses by default). For `run`, it is a chunk
 size: the command drains all eligible work. Scheduled runs use chunks of 100.
@@ -302,8 +309,9 @@ and phone browser smoke checks, and both container builds without publishing.
 See [CI and local verification](docs/ci.md) for reproduction and evidence.
 
 Database-backed Go tests skip without a reachable `ZIBA_DATABASE_URL`. They
-create and reset dedicated test databases, so use a disposable PostgreSQL
-instance and an account allowed to create databases. See the companion
+create and reset dedicated test databases. Startup migration tests also install
+event triggers, so the complete suite requires a disposable PostgreSQL superuser;
+application credentials need no additional permissions. See the companion
 [test plan](https://github.com/emaori/ziba-docs/blob/main/TEST-PLAN.md) for database
 isolation, tagged live tests and manual acceptance checks. Browser resource and
 recovery checks are documented in [browser/README.md](browser/README.md).
