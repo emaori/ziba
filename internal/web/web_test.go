@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -509,7 +510,10 @@ func TestCollectionStatusShowsRunningAndNextSchedule(t *testing.T) {
 }
 
 func TestFirstRunIsGatedBySetupWizard(t *testing.T) {
-	db := &configurableFakeStore{fakeStore: &fakeStore{}, configuration: store.Configuration{Schedule: config.CollectionSchedule{Every: 6 * time.Hour, At: config.TimeOfDay{Hour: 4}}}}
+	db := &configurableFakeStore{fakeStore: &fakeStore{}, configuration: store.Configuration{
+		Interests: config.Interests{Threshold: 60},
+		Schedule:  config.CollectionSchedule{Every: 6 * time.Hour, At: config.TimeOfDay{Hour: 4}},
+	}}
 	server, err := newServer(db, config.Interests{}, "setup-token")
 	if err != nil {
 		t.Fatalf("newServer: %v", err)
@@ -589,8 +593,53 @@ func TestFirstRunIsGatedBySetupWizard(t *testing.T) {
 	if !db.saved.Configured || len(db.saved.Sources) != 1 || db.saved.Interests.Topics[0].Topic != "AI" {
 		t.Errorf("saved configuration = %+v", db.saved)
 	}
+	if got := db.saved.Interests.Threshold; got != 60 {
+		t.Errorf("initial threshold = %d, want 60", got)
+	}
 	if !db.collectNow {
 		t.Error("setup did not request the default first collection")
+	}
+}
+
+func TestInterestChangesPreserveThreshold(t *testing.T) {
+	for _, threshold := range []int{0, 37} {
+		for _, tc := range []struct {
+			name, path string
+			form       url.Values
+			wantTopics []string
+		}{
+			{"edit", "/settings/interest/0", url.Values{"topic": {"Systems"}, "priority": {"1"}}, []string{"Systems", "Robotics"}},
+			{"add", "/settings/interest/new", url.Values{"topic": {"Go"}, "priority": {"2"}}, []string{"AI", "Robotics", "Go"}},
+			{"preset", "/settings/interests/preset/computer-science", url.Values{}, []string{"AI", "Robotics", "Computer Science"}},
+			{"duplicate", "/settings/interests/preset/ai", url.Values{}, []string{"AI", "Robotics"}},
+		} {
+			t.Run(fmt.Sprintf("%s/%d", tc.name, threshold), func(t *testing.T) {
+				db := &configurableFakeStore{fakeStore: &fakeStore{}, configuration: store.Configuration{
+					Configured: true, Interests: testInterests(),
+				}}
+				db.configuration.Interests.Threshold = threshold
+				handler := newTestServer(t, db)
+				tc.form.Set("csrf_token", testCSRFToken)
+				req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.form.Encode()))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				rec := httptest.NewRecorder()
+				handler.ServeHTTP(rec, req)
+				if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/settings/interests" {
+					t.Fatalf("status = %d, location %q", rec.Code, rec.Header().Get("Location"))
+				}
+				got := db.configuration.Interests
+				if got.Threshold != threshold {
+					t.Errorf("threshold = %d, want %d", got.Threshold, threshold)
+				}
+				var topics []string
+				for _, interest := range got.Topics {
+					topics = append(topics, interest.Topic)
+				}
+				if !slices.Equal(topics, tc.wantTopics) {
+					t.Errorf("topics = %v, want %v", topics, tc.wantTopics)
+				}
+			})
+		}
 	}
 }
 

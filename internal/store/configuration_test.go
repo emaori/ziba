@@ -21,6 +21,43 @@ func TestStringSliceStoresOmittedValuesAsEmptyArray(t *testing.T) {
 	}
 }
 
+func TestInterestThresholdPersistence(t *testing.T) {
+	db := testStore(t)
+	ctx := t.Context()
+	// Exercise the schema default independently of testStore's reset value.
+	if _, err := db.pool.Exec(ctx, `UPDATE app_settings SET threshold=DEFAULT WHERE singleton`); err != nil {
+		t.Fatal(err)
+	}
+	load := func() Configuration {
+		t.Helper()
+		cfg, err := db.Configuration(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	cfg := load()
+	if cfg.Configured || cfg.Interests.Threshold != 60 {
+		t.Fatalf("fresh setup = %+v, want unconfigured with threshold 60", cfg.Interests)
+	}
+	cfg.Interests.Topics = []config.Interest{{Topic: "AI", Priority: 1}}
+	if err := db.FinishSetup(ctx, cfg.Interests, nil, false); err != nil {
+		t.Fatal(err)
+	}
+	cfg = load()
+	if !cfg.Configured || cfg.Interests.Threshold != 60 {
+		t.Fatalf("completed setup = %+v, want configured with threshold 60", cfg.Interests)
+	}
+	cfg.Interests.Threshold = 0
+	if err := db.SaveConfiguration(ctx, cfg.Interests, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := load()
+	if !got.Configured || got.Interests.Threshold != 0 {
+		t.Fatalf("saved interests = %+v, want configured with threshold 0", got.Interests)
+	}
+}
+
 func TestConfigurationPreservesExistingSourceData(t *testing.T) {
 	db := testStore(t)
 	ctx := context.Background()

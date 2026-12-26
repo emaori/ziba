@@ -8,6 +8,7 @@ const packages = ['store', 'job', 'evaluation'].map(name => `github.com/emaori/z
 packages.push('github.com/emaori/ziba/cmd/ziba');
 const required = [
   ['TestNewsletterOriginsSurviveDeduplication',
+    'TestInterestThresholdPersistence',
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
     'TestInterestTotalIgnoresPagination',
     'TestDigestMembershipHasNoPageLimit',

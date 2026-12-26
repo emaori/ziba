@@ -65,9 +65,6 @@ func (s *Server) handleSetupInterests(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if cfg.Interests.Threshold == 0 {
-		cfg.Interests.Threshold = 60
-	}
 	s.render(w, r, "setup_interests.html", &settingsPage{layoutData: layoutData{Title: "Welcome", SetupMode: true}, Settings: cfg, InterestPresets: interestPresets})
 }
 func (s *Server) handleSetupSources(w http.ResponseWriter, r *http.Request) {
@@ -276,10 +273,8 @@ func (s *Server) handleInterestForm(w http.ResponseWriter, r *http.Request) {
 		} else {
 			candidate = append(candidate, interest)
 		}
-		updated := config.Interests{Threshold: cfg.Interests.Threshold, Topics: candidate}
-		if updated.Threshold == 0 {
-			updated.Threshold = 60
-		}
+		updated := cfg.Interests
+		updated.Topics = candidate
 		if err == nil {
 			err = config.ValidateInterests(updated)
 		}
@@ -332,9 +327,6 @@ func (s *Server) handleInterestPreset(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	cfg.Interests.Topics = append(cfg.Interests.Topics, *found)
-	if cfg.Interests.Threshold == 0 {
-		cfg.Interests.Threshold = 60
-	}
 	setup := strings.HasPrefix(r.URL.Path, "/setup/")
 	if setup {
 		err = cs.SaveSetupInterests(r.Context(), cfg.Interests)
