@@ -15,7 +15,63 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+const startupDatabaseName = "ziba_startup_test"
+
+func TestStartupDatabaseURL(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		dsn  string
+	}{
+		{"url", "postgres://test:secret@localhost/admin?sslmode=disable"},
+		{"postgresql_url", "postgresql://test:secret@localhost/admin?sslmode=disable"},
+		{"dbname_override", "postgresql://test:secret@localhost/path?dbname=admin&sslmode=disable"},
+		{"database_override", "postgresql://test:secret@localhost/path?database=another&sslmode=disable"},
+		{"both_overrides", "postgres://test:secret@localhost/path?dbname=admin&database=another&sslmode=disable"},
+		{"encoded_override", "postgres://test:secret@localhost/path?db%6eame=admin&dbname=another&sslmode=disable"},
+		{"keyword_dbname", "host=localhost user=test password=secret dbname=admin sslmode=disable"},
+		{"keyword_database", "host=localhost user=test password=secret database=another sslmode=disable"},
+		{"keyword_both", "host=localhost user=test password=secret dbname=admin database=another sslmode=disable"},
+		{"keyword_quoted", "host=localhost user=test password='quoted secret' dbname='original database' sslmode=disable  "},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			target, err := startupDatabaseURL(tt.dsn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Parse the exact string application commands receive with their pool
+			// parser, rather than assigning the expected Database field directly.
+			cfg, err := pgxpool.ParseConfig(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.ConnConfig.Database != "ziba_startup_test" {
+				t.Errorf("effective database = %q, want ziba_startup_test", cfg.ConnConfig.Database)
+			}
+			if cfg.ConnConfig.Host != "localhost" || cfg.ConnConfig.User != "test" || cfg.ConnConfig.TLSConfig != nil {
+				t.Error("target changed connection settings other than the database")
+			}
+		})
+	}
+}
+
+func startupDatabaseURL(adminURL string) (string, error) {
+	if !strings.HasPrefix(adminURL, "postgres://") && !strings.HasPrefix(adminURL, "postgresql://") {
+		return adminURL + " dbname=" + startupDatabaseName, nil
+	}
+	parsed, err := url.Parse(adminURL)
+	if err != nil {
+		return "", err
+	}
+	parsed.Path = "/" + startupDatabaseName
+	query := parsed.Query()
+	query.Del("dbname")
+	query.Del("database")
+	parsed.RawQuery = query.Encode()
+	return parsed.String(), nil
+}
 
 func TestStartupMigrations(t *testing.T) {
 	files, err := filepath.Glob("../../internal/store/migrations/*.sql")
@@ -199,8 +255,18 @@ func startupDatabase(t *testing.T) *pgx.Conn {
 		startupSQL(t, admin, "CREATE DATABASE ziba_startup_test")
 	}
 	admin.Close(t.Context())
-	cfg.Database = "ziba_startup_test"
-	conn, err := pgx.ConnectConfig(t.Context(), cfg)
+	startupURL, err := startupDatabaseURL(adminURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := pgxpool.ParseConfig(startupURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.ConnConfig.Database != startupDatabaseName {
+		t.Fatalf("refusing to reset database %q; want %q", target.ConnConfig.Database, startupDatabaseName)
+	}
+	conn, err := pgx.ConnectConfig(t.Context(), target.ConnConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,15 +291,6 @@ func startupDatabase(t *testing.T) *pgx.Conn {
 		"ZIBA_FAST_MODEL", "ZIBA_CAPABLE_MODEL", "ZIBA_FAST_EFFORT", "ZIBA_CAPABLE_EFFORT",
 		"ZIBA_MODEL_JOURNAL", "ZIBA_LOG_DIR", "ZIBA_COLLECT_EVERY", "ZIBA_COLLECT_AT", "ZIBA_DIGEST_AT", "ZIBA_BROWSER_URL"} {
 		t.Setenv(key, "")
-	}
-	startupURL := adminURL + " dbname=ziba_startup_test"
-	if strings.HasPrefix(adminURL, "postgres://") || strings.HasPrefix(adminURL, "postgresql://") {
-		parsed, err := url.Parse(adminURL)
-		if err != nil {
-			t.Fatal(err)
-		}
-		parsed.Path = "/ziba_startup_test"
-		startupURL = parsed.String()
 	}
 	t.Setenv("ZIBA_DATABASE_URL", startupURL)
 	return conn

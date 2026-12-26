@@ -309,8 +309,9 @@ and phone browser smoke checks, and both container builds without publishing.
 See [CI and local verification](docs/ci.md) for reproduction and evidence.
 
 Database-backed Go tests skip without a reachable `ZIBA_DATABASE_URL`. They
-create and reset dedicated test databases, so use a disposable PostgreSQL
-instance and an account allowed to create databases. See the companion
+create and reset dedicated test databases. Startup migration tests also install
+event triggers, so the complete suite requires a disposable PostgreSQL superuser;
+application credentials need no additional permissions. See the companion
 [test plan](https://github.com/emaori/ziba-docs/blob/main/TEST-PLAN.md) for database
 isolation, tagged live tests and manual acceptance checks. Browser resource and
 recovery checks are documented in [browser/README.md](browser/README.md).
