@@ -29,7 +29,8 @@ const required = [
   ['TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips'],
   ['TestStartupMigrations',
     'TestStartupMigrations/fresh_setup', 'TestStartupMigrations/up_to_date_setup',
-    'TestStartupMigrations/incomplete_command', 'TestStartupMigrations/configured_no_schedule',
+    'TestStartupMigrations/incomplete_command', 'TestStartupMigrations/incomplete_run_offline',
+    'TestStartupMigrations/configured_no_schedule',
     'TestStartupMigrations/configured_offline', 'TestStartupMigrations/missing_key_fallback',
     'TestStartupMigrations/analyzer_failure', 'TestStartupMigrations/journal_failure',
     'TestStartupMigrations/schedule_failure', 'TestStartupMigrations/migration_failure',
@@ -75,7 +76,7 @@ test('SQL guard requires each named database case even when its package passes',
 test('startup SQL identities cannot be replaced by green parents, duplicates or unrelated command tests', () => {
   const Package = 'github.com/emaori/ziba/cmd/ziba';
   const identities = ['TestStartupMigrations', 'TestMigrateCommandReporting', ...[
-    'fresh_setup', 'up_to_date_setup', 'incomplete_command', 'configured_no_schedule',
+    'fresh_setup', 'up_to_date_setup', 'incomplete_command', 'incomplete_run_offline', 'configured_no_schedule',
     'configured_offline', 'missing_key_fallback', 'analyzer_failure', 'journal_failure',
     'schedule_failure', 'migration_failure',
   ].map(name => `TestStartupMigrations/${name}`)];
@@ -101,7 +102,8 @@ test('startup SQL identities cannot be replaced by green parents, duplicates or 
       reject(sameCount, /did not pass exactly once/);
     }
   }
-  for (const omitted of [identities.filter(name => name.includes('/')), identities]) {
+  const manualRuns = identities.filter(name => name.startsWith('TestStartupMigrations/incomplete_'));
+  for (const omitted of [manualRuns, identities.filter(name => name.includes('/')), identities]) {
     reject(passing.filter(event => event.Package !== Package || !omitted.includes(event.Test)),
       /required SQL test did not pass exactly once/);
   }

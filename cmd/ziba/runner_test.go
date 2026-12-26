@@ -74,6 +74,7 @@ func startupDatabaseURL(adminURL string) (string, error) {
 }
 
 func TestStartupMigrations(t *testing.T) {
+	const incomplete = "configuration is incomplete; open Ziba in a browser to finish setup"
 	files, err := filepath.Glob("../../internal/store/migrations/*.sql")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("find migrations: %v", err)
@@ -101,9 +102,12 @@ func TestStartupMigrations(t *testing.T) {
 		{name: "up_to_date_setup", prior: names, start: func(ctx context.Context) (*setup, error) {
 			return newServeSetup(ctx, analyzerNone)
 		}},
-		{name: "incomplete_command", start: func(ctx context.Context) (*setup, error) {
-			return newSetup(ctx, analyzerNone)
-		}, wantNames: names, wantError: "configuration is incomplete"},
+		{name: "incomplete_command", start: func(context.Context) (*setup, error) {
+			return nil, run([]string{"run"})
+		}, wantNames: names, wantError: incomplete},
+		{name: "incomplete_run_offline", start: func(context.Context) (*setup, error) {
+			return nil, run([]string{"run", "-offline"})
+		}, wantNames: names, wantError: incomplete},
 		{name: "configured_no_schedule", prior: names, configured: true, start: func(ctx context.Context) (*setup, error) {
 			return nil, serveCmd(ctx, []string{"-addr", "invalid", "-no-schedule"})
 		}, wantError: "missing port in address"},

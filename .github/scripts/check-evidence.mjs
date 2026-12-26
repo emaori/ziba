@@ -35,6 +35,7 @@ const requiredGoTests = {
     'TestStartupMigrations/fresh_setup',
     'TestStartupMigrations/up_to_date_setup',
     'TestStartupMigrations/incomplete_command',
+    'TestStartupMigrations/incomplete_run_offline',
     'TestStartupMigrations/configured_no_schedule',
     'TestStartupMigrations/configured_offline',
     'TestStartupMigrations/missing_key_fallback',
