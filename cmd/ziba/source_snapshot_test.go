@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/emaori/ziba/internal/config"
 	"github.com/emaori/ziba/internal/domain"
 	"github.com/emaori/ziba/internal/job"
@@ -77,6 +79,8 @@ func TestCollectionSourceSnapshot(t *testing.T) {
 			if err != nil || len(a.Sources) != 2 {
 				t.Fatalf("setup did not persist snapshot A: %v", err)
 			}
+			feedID := a.Sources[0].ID
+			rawID, articleID := seedArchivedArticle(t, conn, feedID)
 			runnerA := build()
 
 			feed.Name, feed.Enabled, feed.Roundup, feed.BrowserFetch = "Renamed", false, true, false
@@ -99,7 +103,7 @@ func TestCollectionSourceSnapshot(t *testing.T) {
 			b, err := db.Configuration(ctx)
 			if err != nil || len(b.Sources) != 3 || b.Sources[0].Name != "Added" || !b.Sources[0].Enabled ||
 				b.Sources[1].Newsletter == nil || b.Sources[1].Newsletter.Password != "replacement" ||
-				b.Sources[2].Name != "Renamed" || b.Sources[2].Enabled || b.Sources[2].ID != a.Sources[0].ID ||
+				b.Sources[2].Name != "Renamed" || b.Sources[2].Enabled || b.Sources[2].ID != feedID ||
 				!b.Sources[2].CreatedAt.Equal(a.Sources[0].CreatedAt) {
 				t.Fatalf("Settings did not persist snapshot B: %v", err)
 			}
@@ -120,13 +124,27 @@ func TestCollectionSourceSnapshot(t *testing.T) {
 				if err := conn.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM reports WHERE stage='collection')").Scan(&failed); err != nil || failed {
 					t.Fatalf("unexpected collection failure, check disabled sources: %v", err)
 				}
+				var intact bool
+				if err := conn.QueryRow(ctx, `
+					SELECT EXISTS (
+						SELECT 1 FROM raw_items r
+						JOIN article_origins o ON o.raw_item_id=r.id
+						JOIN articles a ON a.id=o.article_id
+						WHERE r.id=$1 AND a.id=$2 AND r.source_id=$3 AND a.source_id=$3
+							AND r.url='https://archive.invalid/story' AND a.url=r.url
+							AND r.text='Original excerpt' AND a.full_text='Original article'
+							AND r.processed_at IS NOT NULL AND a.processed_at IS NOT NULL
+					)`, rawID, articleID, feedID).Scan(&intact); err != nil || !intact {
+					t.Fatalf("archived content or origin changed: raw=%d article=%d err=%v", rawID, articleID, err)
+				}
 				var urls []string
 				if err := conn.QueryRow(ctx, `
 					SELECT array_agg(CASE WHEN r.url LIKE s.url || '/%' AND a.full_text='Retained excerpt'
 						THEN r.url ELSE 'missing content or origin' END ORDER BY r.url) FROM raw_items r
 					JOIN sources s ON s.id=r.source_id
 					LEFT JOIN article_origins o ON o.raw_item_id=r.id
-					LEFT JOIN articles a ON a.id=o.article_id AND a.source_id=s.id`).Scan(&urls); err != nil {
+					LEFT JOIN articles a ON a.id=o.article_id AND a.source_id=s.id
+					WHERE r.id <> $1`, rawID).Scan(&urls); err != nil {
 					t.Fatal(err)
 				}
 				if !reflect.DeepEqual(urls, want) {
@@ -137,4 +155,28 @@ func TestCollectionSourceSnapshot(t *testing.T) {
 			check(build(), []string{added.URL + "/at", added.URL + "/before", feed.URL + "/at"})
 		})
 	}
+}
+
+// Completed content cannot be rehydrated during the test, so a retry cannot
+// silently repair a missing origin before we check it.
+func seedArchivedArticle(t *testing.T, conn *pgx.Conn, sourceID int64) (int64, int64) {
+	t.Helper()
+	var rawID, articleID int64
+	err := conn.QueryRow(t.Context(), `
+		WITH raw AS (
+			INSERT INTO raw_items (source_id, url, text, processed_at, outcome)
+			VALUES ($1, 'https://archive.invalid/story', 'Original excerpt', now(), 'stored')
+			RETURNING id
+		), article AS (
+			INSERT INTO articles (source_id, url, title, full_text, processed_at)
+			VALUES ($1, 'https://archive.invalid/story', 'Archived', 'Original article', now())
+			RETURNING id
+		)
+		INSERT INTO article_origins (raw_item_id, article_id)
+		SELECT raw.id, article.id FROM raw, article
+		RETURNING raw_item_id, article_id`, sourceID).Scan(&rawID, &articleID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rawID, articleID
 }

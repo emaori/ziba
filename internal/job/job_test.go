@@ -128,11 +128,13 @@ func TestCollectWithoutEnabledSources(t *testing.T) {
 
 func TestRunnerOwnsSourceSnapshot(t *testing.T) {
 	sources := []domain.Source{{Name: "Mail", Type: domain.SourceTypeNewsletter,
-		Newsletter: &domain.NewsletterOptions{Password: "initial"}}}
+		Newsletter: &domain.NewsletterOptions{Username: "reader", Password: "initial"}}}
 	runner := New(config.Config{}, sources, config.Interests{}, nil, slog.Default(), Options{})
 	sources[0].Name = "Renamed"
+	sources[0].Newsletter.Username = "another-reader"
 	sources[0].Newsletter.Password = "replacement"
-	if runner.sources[0].Name != "Mail" || runner.sources[0].Newsletter.Password != "initial" {
+	mailbox := runner.sources[0].Newsletter
+	if runner.sources[0].Name != "Mail" || mailbox == nil || mailbox.Username != "reader" || mailbox.Password != "initial" {
 		t.Fatal("runner shares mutable source configuration with its caller")
 	}
 }
@@ -455,7 +457,6 @@ func TestNewsletterCollectionRetainsMessagesAndArticleOrigins(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	runner := testRunner(t, db)
 	feed := seedSource(t, db, "https://example.com/feed")
 	now := time.Now()
 	if _, err := db.SaveRawItems(ctx, []domain.RawItem{{SourceID: feed, URL: "https://example.com/story", Text: "Feed text", CollectedAt: now}}); err != nil {
@@ -469,8 +470,9 @@ func TestNewsletterCollectionRetainsMessagesAndArticleOrigins(t *testing.T) {
 	if _, err := db.SaveRetrievedArticle(ctx, feedRaw, domain.Article{SourceID: feed, URL: "https://example.com/story", Title: "Story", FullText: "Feed text", CollectedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	runner.sources = testdb.SeedSources(t, db.Pool(), domain.Source{Name: "Newsletters", Type: domain.SourceTypeNewsletter, URL: "imap://" + listener.Addr().String(), Enabled: true,
+	sources := testdb.SeedSources(t, db.Pool(), domain.Source{Name: "Newsletters", Type: domain.SourceTypeNewsletter, URL: "imap://" + listener.Addr().String(), Enabled: true,
 		Newsletter: &domain.NewsletterOptions{Folder: "INBOX", Username: "reader", Password: "test-password"}})
+	runner := New(config.Config{}, sources, config.Interests{}, db, slog.Default(), Options{})
 	result, err := runner.Collect(ctx)
 	if err != nil || result.New != 5 || result.Failed != 0 {
 		t.Fatalf("collection=%+v err=%v", result, err)
@@ -498,9 +500,10 @@ func TestNewsletterCollectionRetainsMessagesAndArticleOrigins(t *testing.T) {
 			t.Fatalf("%s: got=%d want=%d err=%v", query, got, want, err)
 		}
 	}
-	runner.sources[0].Name = "Renamed newsletters"
+	sources[0].Name = "Renamed newsletters"
+	runner = New(config.Config{}, sources, config.Interests{}, db, slog.Default(), Options{})
 	result, err = runner.Collect(ctx)
-	if err != nil || result.New != 0 || result.Found != 0 {
+	if err != nil || result.Failed != 0 || result.New != 0 || result.Found != 0 {
 		t.Fatalf("recollection=%+v err=%v", result, err)
 	}
 }
