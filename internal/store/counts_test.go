@@ -67,6 +67,12 @@ func TestInterestTotalIgnoresPagination(t *testing.T) {
 				var got []int64
 				for _, article := range page {
 					got = append(got, article.ID)
+					if article.ID == want[99] && (article.ReadingValue == nil || *article.ReadingValue != 0 || article.Score != 18) {
+						t.Errorf("numeric zero reading value lost: %+v", article)
+					}
+					if article.ID == want[100] && (article.ReadingValue != nil || article.Score != 0) {
+						t.Errorf("unknown reading value lost: %+v", article)
+					}
 				}
 				if !slices.Equal(got, expected[start:end]) {
 					t.Fatalf("limit=%d offset=%d: IDs=%v; want %v", limit, offset, got, expected[start:end])

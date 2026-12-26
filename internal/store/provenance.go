@@ -89,16 +89,8 @@ func (s *Store) SaveNewsletterMessage(ctx context.Context, message domain.Newsle
 }
 
 func saveRawItem(ctx context.Context, tx pgx.Tx, item domain.RawItem) (int64, bool, error) {
-	kind := item.Kind
-	if kind == "" {
-		kind = domain.ItemKindArticle
-	}
 	var id int64
-	err := tx.QueryRow(ctx, `INSERT INTO raw_items
-        (source_id,title,url,author,published_at,collected_at,text,kind)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-        ON CONFLICT (source_id,url) DO NOTHING RETURNING id`,
-		item.SourceID, item.Title, item.URL, item.Author, nullableTime(item.PublishedAt), item.CollectedAt, item.Text, string(kind)).Scan(&id)
+	err := tx.QueryRow(ctx, insertRawItem+` RETURNING id`, rawItemArgs(item)...).Scan(&id)
 	if err == nil {
 		return id, true, nil
 	}

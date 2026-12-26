@@ -33,14 +33,22 @@ func TestNewsletterOriginsSurviveDeduplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now()
-	item := domain.RawItem{SourceID: sources[0].ID, URL: "https://example.com/story", CollectedAt: now}
+	now := time.Now().Truncate(time.Microsecond)
+	item := domain.RawItem{
+		SourceID: sources[0].ID, URL: "https://example.com/story", CollectedAt: now,
+		Title: "Feed headline", Author: "Reporter", Text: "Feed excerpt",
+	}
 	ids := seedRawItems(t, db, []domain.RawItem{item})
+	assertCount(t, db, `SELECT count(*) FROM raw_items WHERE id=$1 AND kind='article'
+		AND title='Feed headline' AND author='Reporter' AND text='Feed excerpt'
+		AND published_at IS NULL AND collected_at=$2`, 1, ids[0], now)
 	article := domain.Article{SourceID: item.SourceID, URL: item.URL, Title: "Story", CollectedAt: now, FullText: "Original text"}
 	if created, err := db.SaveRetrievedArticle(ctx, ids[0], article); err != nil || !created {
 		t.Fatalf("first article: created=%v err=%v", created, err)
 	}
 	item.SourceID = sources[1].ID
+	item.Title, item.Author, item.Text = "Mail headline", "Editor", "Mail excerpt"
+	item.PublishedAt = now.Add(-time.Hour)
 	for _, key := range []string{"id:weekly-42", "id:weekly-43"} {
 		message := domain.NewsletterMessage{SourceID: item.SourceID, Key: key, Title: key, CollectedAt: now, Text: "Email body", Items: []domain.RawItem{item}}
 		if _, err := db.SaveNewsletterMessage(ctx, message); err != nil {
@@ -53,6 +61,12 @@ func TestNewsletterOriginsSurviveDeduplication(t *testing.T) {
 	candidates, err := db.UnprocessedRawItems(ctx, 10)
 	if err != nil || len(candidates) != 1 {
 		t.Fatalf("candidates=%+v err=%v", candidates, err)
+	}
+	got := candidates[0]
+	if got.SourceID != item.SourceID || got.URL != item.URL || got.Title != item.Title ||
+		got.Author != item.Author || got.Text != item.Text || !got.PublishedAt.Equal(item.PublishedAt) ||
+		!got.CollectedAt.Equal(now) {
+		t.Fatalf("unexpected newsletter candidate: %+v", got)
 	}
 	article.SourceID = item.SourceID
 	if created, err := db.SaveRetrievedArticle(ctx, candidates[0].ID, article); err != nil || created {

@@ -20,13 +20,21 @@ const articleColumns = `
 	a.summary, a.content_quality, a.content_quality_reason,
 	a.relevance, a.reading_value, COALESCE(a.score, 0), a.score_reason`
 
-func scanArticle(row pgx.CollectableRow) (domain.Article, error) {
-	var a domain.Article
-	err := row.Scan(&a.ID, &a.SourceID, &a.SourceName, &a.URL, &a.Title, &a.Author,
+// articleScanTargets follows articleColumns. Views with an extra column append
+// its destination after these common fields.
+func articleScanTargets(a *domain.Article) []any {
+	return []any{
+		&a.ID, &a.SourceID, &a.SourceName, &a.URL, &a.Title, &a.Author,
 		&a.PublishedAt, &a.CollectedAt,
 		&a.Categories, &a.Entities, &a.Tone,
 		&a.Summary, &a.ContentQuality, &a.ContentQualityReason,
-		&a.Relevance, &a.ReadingValue, &a.Score, &a.ScoreReason)
+		&a.Relevance, &a.ReadingValue, &a.Score, &a.ScoreReason,
+	}
+}
+
+func scanArticle(row pgx.CollectableRow) (domain.Article, error) {
+	var a domain.Article
+	err := row.Scan(articleScanTargets(&a)...)
 	return a, err
 }
 
@@ -145,11 +153,7 @@ func (s *Store) Article(ctx context.Context, id int64) (domain.Article, error) {
 		WHERE a.id = $1`, id)
 
 	var a domain.Article
-	err := row.Scan(&a.ID, &a.SourceID, &a.SourceName, &a.URL, &a.Title, &a.Author,
-		&a.PublishedAt, &a.CollectedAt,
-		&a.Categories, &a.Entities, &a.Tone,
-		&a.Summary, &a.ContentQuality, &a.ContentQualityReason,
-		&a.Relevance, &a.ReadingValue, &a.Score, &a.ScoreReason, &a.FullText)
+	err := row.Scan(append(articleScanTargets(&a), &a.FullText)...)
 	if err != nil {
 		return domain.Article{}, err
 	}
@@ -316,12 +320,8 @@ const articleColumnsArchived = articleColumns + `, a.archived_at`
 func collectArchivable(rows pgx.Rows, what string) ([]domain.Article, error) {
 	articles, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Article, error) {
 		var a domain.Article
-		// Null for anything unread; see LatestPerInterest.
 		var archived *time.Time
-		err := row.Scan(&a.ID, &a.SourceID, &a.SourceName, &a.URL, &a.Title, &a.Author,
-			&a.PublishedAt, &a.CollectedAt, &a.Categories, &a.Entities, &a.Tone,
-			&a.Summary, &a.ContentQuality, &a.ContentQualityReason,
-			&a.Relevance, &a.ReadingValue, &a.Score, &a.ScoreReason, &archived)
+		err := row.Scan(append(articleScanTargets(&a), &archived)...)
 		if archived != nil {
 			a.ArchivedAt = *archived
 		}

@@ -7,7 +7,8 @@ import { checkGoEvidence, checkEvaluationEvidence, checkBrowserEvidence } from '
 const packages = ['store', 'job', 'evaluation'].map(name => `github.com/emaori/ziba/internal/${name}`);
 packages.push('github.com/emaori/ziba/cmd/ziba');
 const required = [
-  ['TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
+  ['TestNewsletterOriginsSurviveDeduplication',
+    'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
     'TestInterestTotalIgnoresPagination',
     'TestDigestMembershipHasNoPageLimit',
     'TestDigestUsesTotalScoreThreshold',
@@ -58,9 +59,10 @@ test('SQL guard requires each named database case even when its package passes',
   for (const record of passing.filter(event => event.Test)) {
     const without = passing.filter(event => event !== record);
     assert.throws(() => checkGoEvidence(encode(without)), /required SQL test did not pass/);
-    for (const Action of ['skip', 'fail']) {
+    for (const Action of ['skip', 'fail', 'NOT RUN']) {
       assert.throws(() => checkGoEvidence(encode([...without, { ...record, Action }])), /SQL package/);
     }
+    assert.throws(() => checkGoEvidence(encode([...passing, record])), /did not pass exactly once/);
   }
   // Keep the store's real pure unit test and successful package completion.
   const unitOnly = passing.filter(event => event.Package !== packages[0] || !event.Test);
