@@ -19,10 +19,10 @@ evaluation exit alone is insufficient. The Go guard requires exactly one PASS fo
 
 | Package | Required SQL evidence |
 | --- | --- |
-| `internal/store` | `TestDatabaseIsolation` and the ten children below; `TestNewsletterOriginsSurviveDeduplication`; `TestInterestThresholdPersistence`; `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestInterestTotalIgnoresPagination`; `TestDigestMembershipHasNoPageLimit`; `TestDigestUsesTotalScoreThreshold` plus `/rss/threshold_0`, `/rss/threshold_60`, `/rss/threshold_90`, `/rss/threshold_100`, `/newsletter/threshold_0`, `/newsletter/threshold_60`, `/newsletter/threshold_90`, `/newsletter/threshold_100`; `TestLatestDigestRechecksStoredScoreThreshold`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
-| `internal/job` | `TestDatabaseIsolation` and the ten children below; `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
+| `internal/store` | `TestDatabaseIsolation` and the ten children below; `TestTokenTallies`; `TestNewsletterOriginsSurviveDeduplication`; `TestInterestThresholdPersistence`; `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`; `TestInterestTotalIgnoresPagination`; `TestDigestMembershipHasNoPageLimit`; `TestDigestUsesTotalScoreThreshold` plus `/rss/threshold_0`, `/rss/threshold_60`, `/rss/threshold_90`, `/rss/threshold_100`, `/newsletter/threshold_0`, `/newsletter/threshold_60`, `/newsletter/threshold_90`, `/newsletter/threshold_100`; `TestLatestDigestRechecksStoredScoreThreshold`; `TestConfigurationMigrationPreservesExistingData`; `TestScoreFeedbackRemovalMigration` plus `/from_version_16` and `/from_version_17`; `TestRetiredSourceTypesMigration`; `TestNewsletterProvenanceMigrationPreservesContent`; `TestArticleScoringMigrationPreservesArticles` |
+| `internal/job` | `TestDatabaseIsolation` and the ten children below; `TestManualAndScheduledRunsShareTheDrainingWorkflow` plus `/manual` and `/scheduled`; `TestCollectUsesConfiguredBrowserSidecar`; `TestNewsletterCollectionRetainsMessagesAndArticleOrigins`; `TestCollectionReportsFirstFailureGroupsAndRecovers`; `TestNewsletterUncertaintyReportsRetainedMessageWithoutArticle`; `TestHydrateRecordsWhatBecameOfEachItem`; `TestRetrievalFailureRetainsFallbackAndRecovers` |
 | `internal/evaluation` | `TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips` |
-| `cmd/ziba` | `TestStartupDatabaseIsolation` and the ten children below; `TestStartupMigrations` plus `/fresh_setup`, `/up_to_date_setup`, `/incomplete_command`, `/incomplete_run_offline`, `/configured_no_schedule`, `/configured_offline`, `/missing_key_fallback`, `/analyzer_failure`, `/journal_failure`, `/schedule_failure`, `/migration_failure`; `TestMigrateCommandReporting` |
+| `cmd/ziba` | `TestStartupDatabaseIsolation` and the ten children below; `TestCollectionSourceSnapshot` plus `/manual` and `/scheduled`; `TestStartupMigrations` plus `/fresh_setup`, `/up_to_date_setup`, `/incomplete_command`, `/incomplete_run_offline`, `/configured_no_schedule`, `/configured_offline`, `/missing_key_fallback`, `/analyzer_failure`, `/journal_failure`, `/schedule_failure`, `/migration_failure`; `TestMigrateCommandReporting` |
 | `internal/integration` (tagged, offline selection) | `TestDatabaseIsolation` and the ten children below |
 | `internal/testdb` | `TestAdminSnapshotDetectsNamespaceChanges` plus `/identity`, `/owner` and `/acl` |
 
@@ -41,7 +41,9 @@ The matrix generates alternative DSN forms only for a single disposable TCP
 endpoint whose effective configuration has TLS disabled and no fallback hosts.
 Other transports are refused before connecting or constructing probe DSNs.
 The ordinary target builder preserves TLS and the original connection settings.
-The tagged isolation test uses only database preparation. The separate
+The tagged isolation test prepares the database and seeds a synthetic mailbox.
+It checks that the fixture gets the destination ID and creation time and that
+credentials stay in memory. It never opens a mailbox. The separate
 `integration,testdbisolation` build selection excludes all live integration test
 functions; the ordinary `integration` selection excludes the destructive matrix.
 `TestMain` runs selected tests without eager collection, mailbox or provider setup.
@@ -61,6 +63,14 @@ Isolation evidence regressions omit each child, all children, each entire suite
 and each package; mark FAIL/SKIP/NOT RUN; duplicate records or substitute names
 at the same total while retaining green parent/package results. Every invalid
 record set is rejected, and restored complete evidence passes.
+
+The source snapshot tests build manual and scheduled runners before a Settings
+save, use a loopback feed fixture and verify both stored values and PostgreSQL
+row versions after collection. A fresh runner must use the new sources.
+Both children of each snapshot and drain test must pass even if the parent is
+green. Tests that supply their own sources must seed rows in the destination
+database before collection. `internal/testdb.SeedSources` returns the assigned
+IDs and creation times without saving newsletter credentials.
 
 The interest settings test checks the database default of 60 and verifies that
 a saved minimum score of 0 survives a configuration reload.

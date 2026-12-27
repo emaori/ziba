@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -44,7 +45,7 @@ const (
 	browserTimeout = 70 * time.Second
 )
 
-// Runner performs the work. Build one with New and reuse it.
+// Runner performs the work for one configuration snapshot.
 type Runner struct {
 	store     *store.Store
 	registry  *collect.Registry
@@ -69,8 +70,8 @@ type Options struct {
 	HTTPClient *http.Client
 }
 
-// New wires a runner from configuration. It does not touch the network or the
-// database; failures here are configuration mistakes.
+// New takes a snapshot of persisted sources, including their IDs and creation
+// times. Build a fresh runner for the next run to pick up Settings changes.
 func New(cfg config.Config, sources []domain.Source, interests config.Interests,
 	db *store.Store, log *slog.Logger, opts Options) *Runner {
 
@@ -84,6 +85,16 @@ func New(cfg config.Config, sources []domain.Source, interests config.Interests,
 	var p *pipeline.Pipeline
 	if opts.Analyzer != nil {
 		p = pipeline.New(opts.Analyzer, interests.Threshold, log)
+	}
+
+	// Source values contain one pointer. Copy its target as well so replacing
+	// credentials on the caller's configuration cannot change this run.
+	sources = slices.Clone(sources)
+	for i, src := range sources {
+		if src.Newsletter != nil {
+			mailbox := *src.Newsletter
+			sources[i].Newsletter = &mailbox
+		}
 	}
 
 	runner := &Runner{
@@ -121,14 +132,8 @@ type CollectResult struct {
 
 // Collect reads every enabled source and stores what is new.
 func (r *Runner) Collect(ctx context.Context) (CollectResult, error) {
-	synced, err := r.store.SyncSources(ctx, r.sources)
-	if err != nil {
-		return CollectResult{}, err
-	}
-
-	r.sources = synced
-	enabled := make([]domain.Source, 0, len(synced))
-	for _, s := range synced {
+	enabled := make([]domain.Source, 0, len(r.sources))
+	for _, s := range r.sources {
 		if s.Enabled {
 			enabled = append(enabled, s)
 		}

@@ -135,8 +135,11 @@ Collection does not start until setup is complete.
 Newsletter credentials can be entered or changed in Settings. Stored usernames
 and passwords are never displayed again.
 
-Turning off collection for a source stops future collection. It does not remove
-articles that Ziba already collected.
+Each manual or scheduled run takes a snapshot of the saved sources when it
+builds its runner. A run already in progress can finish collecting from a
+source you just disabled. The next run uses your edits, including new sources
+and replacement credentials. Collection never writes the snapshot back to
+Settings. Disabling a source keeps its existing articles and their origins.
 
 Newsletter emails are retained separately from article processing inputs. Ziba
 records which emails supplied each collected link and which article each input

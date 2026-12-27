@@ -88,9 +88,6 @@ func TestRetiredSourceTypesMigration(t *testing.T) {
 	if err := legacy.SaveConfiguration(ctx, configuration.Interests, configuration.Sources); err != nil {
 		t.Fatalf("save Settings after upgrade: %v", err)
 	}
-	if _, err := legacy.SyncSources(ctx, configuration.Sources); err != nil {
-		t.Fatalf("sync sources after upgrade: %v", err)
-	}
 	var count int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sources WHERE id IN (3,4) AND NOT enabled`).Scan(&count); err != nil || count != 2 {
 		t.Fatalf("disabled historical sources = %d, err %v", count, err)

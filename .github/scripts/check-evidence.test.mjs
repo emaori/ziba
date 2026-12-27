@@ -20,6 +20,7 @@ const required = [
     'TestDatabaseIsolation/keyword_database',
     'TestDatabaseIsolation/keyword_both',
     'TestDatabaseIsolation/keyword_quoted',
+    'TestTokenTallies',
     'TestNewsletterOriginsSurviveDeduplication',
     'TestInterestThresholdPersistence',
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
@@ -51,6 +52,13 @@ const required = [
     'TestDatabaseIsolation/keyword_database',
     'TestDatabaseIsolation/keyword_both',
     'TestDatabaseIsolation/keyword_quoted',
+    'TestManualAndScheduledRunsShareTheDrainingWorkflow',
+    'TestManualAndScheduledRunsShareTheDrainingWorkflow/manual',
+    'TestManualAndScheduledRunsShareTheDrainingWorkflow/scheduled',
+    'TestCollectUsesConfiguredBrowserSidecar',
+    'TestNewsletterCollectionRetainsMessagesAndArticleOrigins',
+    'TestCollectionReportsFirstFailureGroupsAndRecovers',
+    'TestNewsletterUncertaintyReportsRetainedMessageWithoutArticle',
     'TestHydrateRecordsWhatBecameOfEachItem', 'TestRetrievalFailureRetainsFallbackAndRecovers'],
   ['TestDatabaseEvaluationUsesOwnedSchemaOrExplicitlySkips'],
   [
@@ -65,6 +73,9 @@ const required = [
     'TestStartupDatabaseIsolation/keyword_database',
     'TestStartupDatabaseIsolation/keyword_both',
     'TestStartupDatabaseIsolation/keyword_quoted',
+    'TestCollectionSourceSnapshot',
+    'TestCollectionSourceSnapshot/manual',
+    'TestCollectionSourceSnapshot/scheduled',
     'TestStartupMigrations',
     'TestStartupMigrations/fresh_setup', 'TestStartupMigrations/up_to_date_setup',
     'TestStartupMigrations/incomplete_command', 'TestStartupMigrations/incomplete_run_offline',
@@ -126,6 +137,20 @@ test('SQL guard requires each named database case even when its package passes',
   assert.throws(() => checkGoEvidence(encode(unitOnly)), /required SQL test did not pass/);
   const noMigrations = passing.filter(event => !event.Test?.includes('Migration'));
   assert.throws(() => checkGoEvidence(encode(noMigrations)), /required SQL test did not pass/);
+});
+
+test('manual and scheduled collection must each pass in both source snapshot and drain tests', () => {
+  for (const parent of ['TestCollectionSourceSnapshot', 'TestManualAndScheduledRunsShareTheDrainingWorkflow']) {
+    const children = [parent + '/manual', parent + '/scheduled'];
+    const without = passing.filter(event => !children.includes(event.Test));
+    assert.ok(without.some(event => event.Test === parent));
+    assert.throws(() => checkGoEvidence(encode(without)), /did not pass exactly once/);
+    for (const child of children) {
+      const duplicate = passing.map(event => children.includes(event.Test) ? { ...event, Test: child } : event);
+      assert.throws(() => checkGoEvidence(encode(duplicate)), /did not pass exactly once/);
+    }
+    checkGoEvidence(encode(passing));
+  }
 });
 
 test('startup SQL identities cannot be replaced by green parents, duplicates or unrelated command tests', () => {

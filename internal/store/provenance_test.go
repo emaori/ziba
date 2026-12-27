@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/emaori/ziba/internal/domain"
+	"github.com/emaori/ziba/internal/testdb"
 )
 
 func assertCount(t *testing.T, db *Store, query string, want int, args ...any) {
@@ -26,13 +27,10 @@ func assertCount(t *testing.T, db *Store, query string, want int, args ...any) {
 func TestNewsletterOriginsSurviveDeduplication(t *testing.T) {
 	db := testStore(t)
 	ctx := t.Context()
-	sources, err := db.SyncSources(ctx, []domain.Source{
-		{Name: "Feed", Type: domain.SourceTypeRSS, URL: "https://example.com/feed", Enabled: true},
-		{Name: "Mail", Type: domain.SourceTypeNewsletter, URL: "imaps://mail.example", Enabled: true},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sources := testdb.SeedSources(t, db.pool,
+		domain.Source{Name: "Feed", Type: domain.SourceTypeRSS, URL: "https://example.com/feed", Enabled: true},
+		domain.Source{Name: "Mail", Type: domain.SourceTypeNewsletter, URL: "imaps://mail.example", Enabled: true},
+	)
 	now := time.Now().Truncate(time.Microsecond)
 	item := domain.RawItem{
 		SourceID: sources[0].ID, URL: "https://example.com/story", CollectedAt: now,

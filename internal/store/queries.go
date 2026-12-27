@@ -11,56 +11,6 @@ import (
 	"github.com/emaori/ziba/internal/domain"
 )
 
-// SyncSources makes the sources table match the configured list and returns the
-// sources with their database IDs filled in.
-//
-// PostgreSQL is the source of truth. This keeps IDs and collection metadata
-// stable while filling the runner's snapshot with database IDs.
-func (s *Store) SyncSources(ctx context.Context, configured []domain.Source) ([]domain.Source, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("begin transaction: %w", err)
-	}
-	defer tx.Rollback(ctx)
-
-	synced := make([]domain.Source, 0, len(configured))
-	keep := make([]int64, 0, len(configured))
-
-	for _, src := range configured {
-		// (type, url) is the natural key: it is what the user actually edits.
-		row := tx.QueryRow(ctx, `
-			INSERT INTO sources (name, type, url, enabled, roundup, browser_fetch, collect_from)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)
-			ON CONFLICT (type, url) DO UPDATE
-			SET name = EXCLUDED.name, enabled = EXCLUDED.enabled,
-			    roundup = EXCLUDED.roundup,
-			    browser_fetch = EXCLUDED.browser_fetch,
-			    collect_from = EXCLUDED.collect_from
-			RETURNING id, created_at`,
-			src.Name, string(src.Type), src.URL, src.Enabled,
-			src.Roundup, src.BrowserFetch, formatCollectFrom(src.CollectFrom))
-
-		// created_at is deliberately not in the UPDATE list: it records when the
-		// source was first seen, and CollectFrom anchors to it.
-		if err := row.Scan(&src.ID, &src.CreatedAt); err != nil {
-			return nil, fmt.Errorf("upsert source %q: %w", src.Name, err)
-		}
-		synced = append(synced, src)
-		keep = append(keep, src.ID)
-	}
-
-	if _, err := tx.Exec(ctx,
-		`UPDATE sources SET enabled = FALSE WHERE enabled AND NOT (id = ANY($1))`,
-		keep); err != nil {
-		return nil, fmt.Errorf("disable removed sources: %w", err)
-	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit source sync: %w", err)
-	}
-	return synced, nil
-}
-
 // Newsletter extraction adds RETURNING id to link each candidate to its message.
 const insertRawItem = `
 	INSERT INTO raw_items (source_id, title, url, author, published_at, collected_at, text, kind)
