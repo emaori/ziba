@@ -175,9 +175,7 @@ checklists and prewritten replies. Run with `-suite path/to/suite.json`.
 
 </details>
 
-See the [CI workflow](../.github/workflows/evaluation.yml) for automated checks and
-the [evaluation policy](https://github.com/emaori/ziba-docs/blob/main/EVALUATION.md)
-for detailed acceptance criteria and metrics.
+See [CI and local verification](ci.md#offline-evaluation) for the full suite and required SQL evidence.
 
 The scenario `eligible` field checks the relevance policy used by summarization
 and interest pages. Digest selection separately requires a known total reading

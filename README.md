@@ -5,338 +5,208 @@
 [![License: MIT](https://img.shields.io/github/license/emaori/ziba)](LICENSE)
 [![ghcr.io](https://img.shields.io/badge/ghcr.io-ziba-blue?logo=docker)](https://github.com/emaori/ziba/pkgs/container/ziba)
 
-Ziba is a self-hosted personal content aggregator. It collects articles from
-configured sources, processes them with AI, and presents them as a personalized
-magazine.
+Ziba turns RSS feeds and email newsletters into a personal magazine. It stores
+articles in PostgreSQL, ranks them by your interests and serves a rolling
+24-hour digest.
 
-Sources and interests are configured through the setup wizard and Settings and
-stored in PostgreSQL. Each article is assessed against the reader's global
-interests. It appears in the last-24-hours digest only if it matches an interest
-and its total reading priority meets the configured minimum score. Reading priority
-is **70% reading value + 30% relevance**, rounded to the nearest integer (halves up).
-The digest excludes unknown totals and orders qualifying articles by this score.
-Interest pages and summarization continue to use the relevance component against
-the same configured threshold; usable text is also required for summarization.
-
-The supported source types are:
-
-- RSS feeds
-- Email newsletters
-
-In the web interface, articles are grouped by interest and ordered by reading priority.
-Interest headers show the full eligible unread total across all 50-card pages;
-the digest count matches every visible article in its stored selection, without
-a page-size cap. Counts refresh when the page loads.
-
-Scoring and summarization use models chosen by the operator: a fast one to
-analyze and score each article, and a more capable one to write the summary.
-Models from OpenAI and Anthropic are supported.
-
-Each article goes through two stages. **Assessment** says what the article is
-about and independently estimates relevance and reading value, in one fast-model
-call. Relevance measures topic fit; reading value measures the benefit of reading
-the piece. Low reading value can exclude an article from the digest while it
-remains eligible for its interest page and summary.
-**Summarization** writes a summary aimed at those interests on the capable model,
-subject to the minimum relevance and content-quality rules above.
-
-Both stages receive up to 64,000 Unicode characters of stored article text.
-Longer inputs are marked limited, and the reader shows an explicit AI text-limit
-notice with the stored and permitted character counts. The stored text is kept
-intact. Provider context limits still apply; incomplete model replies are not
-saved as assessments or summaries. Reading value remains unknown for missing or
-mismatched article text; those articles have no numeric priority and sort last.
-
-Migration 0022 retains existing articles, bodies, summaries, read state and digest
-membership. Their old mixed-meaning scores become unknown components/priority;
-existing articles are not automatically re-assessed or charged for a bulk run.
-
-Articles below the digest threshold keep their score and stay browsable in the
-archive and day view when they match an interest. Summarization requires minimum
-relevance, independently of digest selection. Saved digests recheck current totals
-against their recorded threshold and omit read or no-longer-assessed articles.
-Changing the threshold affects the digest at its next generation.
-The archive and day view include read and below-threshold articles that match a
-configured interest. Articles matching no current interest remain stored and
-are excluded from those lists.
-
-Failed full-text requests retain the available excerpt and article origin while
-remaining queued for a later run. Retrieval is attempted once per run and stops
-after the initial attempt and three retries. Recovery refreshes the original
-fallback article and clears an assessment based on changed text, so the complete
-body can be assessed normally. No article is deleted by this recovery.
-
-An offline analyzer is also available. It only matches against the configured
-interest vocabulary, so it is crude — it exists for
-debugging, not for daily use.
-
+[Deploy](#deploy) · [Set up sources](#first-run) · [Understand the digest](#how-articles-are-selected) · [Investigate a problem](#reports) · [Develop locally](#local-development-and-checks)
 
 ## Deploy
 
-Use the [compose.yaml](compose.yaml) file in the repository. Set the database
-password in both `POSTGRES_PASSWORD` and `ZIBA_DATABASE_URL` and supply your
-OpenAI key. Compose selects GPT-6 Luna for assessment and GPT-6.1 Terra for
-summaries. To use different models, set both model variables in the shell or
-Compose `.env` file. To use Anthropic, also select it in Compose and provide
-its API key.
+**Ziba has no login.** Anyone who can reach the app can read your articles,
+inspect retained mail and change Settings. The supplied [compose.yaml](compose.yaml)
+publishes port 8080 on all interfaces. For local access, change the mapping to
+`127.0.0.1:8080:8080` before starting. Arrange a reverse proxy or VPN separately
+for remote access.
 
-When upgrading an existing deployment, pull a released Ziba image with GPT-6
-reasoning support before applying the new model settings. Remove old model
-overrides to inherit the defaults, or set both variables to the new model IDs.
-Then start the stack:
+1. In a private copy of `compose.yaml`, replace `POSTGRES_PASSWORD` and put the
+   same password after `ziba:` in `ZIBA_DATABASE_URL`. URL-encode special
+   characters in the URL. Keep secrets out of Git.
+2. For AI analysis, export `OPENAI_API_KEY`. **Provider calls cost money.**
+   To use Anthropic, change `ZIBA_AI_PROVIDER` to `anthropic`, enable
+   `ANTHROPIC_API_KEY` in Compose, supply that key and set both model IDs.
+   Without a working analyzer the server still collects, retrieves and serves
+   articles. New articles need analysis to appear in the digest or interest lists.
+3. Set `TZ` to your local timezone, for example `Europe/Rome`. Compose uses UTC
+   by default. Start the stack and open `http://localhost:8080`.
 
 ```sh
 docker compose up -d --wait
 ```
 
-Open `http://localhost:8080`. The supplied Compose file publishes the application
-on port 8080 and PostgreSQL on `127.0.0.1:5432`. Edit the application port mapping
-if access should go through a local reverse proxy or VPN. Compose does not
-include Caddy or another reverse proxy.
+Compose runs [Ziba](https://github.com/emaori/ziba/pkgs/container/ziba),
+PostgreSQL 17 on `127.0.0.1:5432` and `ghcr.io/emaori/ziba-browser` on a private
+network. A direct Compose deployment needs no `.env` file.
 
-Compose pulls [`ghcr.io/emaori/ziba`](https://github.com/emaori/ziba/pkgs/container/ziba)
-for the application and `ghcr.io/emaori/ziba-browser` for the Firefox feed
-helper. The third service is Postgres. The browser has no published port and is
-used only by RSS sources that explicitly opt in.
+### Models and upgrades
 
-Settings are documented in this table and in the Compose file itself. Direct
-Compose deployment does not require a `.env` file.
+| Setting | Compose default | Purpose |
+| --- | --- | --- |
+| `ZIBA_AI_PROVIDER` | `openai` | The standalone app defaults to `anthropic` |
+| `ZIBA_FAST_MODEL` | `gpt-6-luna` | Assess each article |
+| `ZIBA_CAPABLE_MODEL` | `gpt-6.1-terra` | Summarize eligible articles |
+| `ZIBA_FAST_EFFORT`, `ZIBA_CAPABLE_EFFORT` | `low` | Optional reasoning effort for supported OpenAI models. Anthropic ignores it |
+| `ZIBA_BROWSER_URL` | `http://ziba-browser:3000` | Firefox helper for feeds that opt in |
 
-| Setting | What it decides | What to put |
-|---|---|---|
-| `POSTGRES_PASSWORD` | the database password | **change it** — anything |
-| `ZIBA_DATABASE_URL` | how Ziba reaches the database | the same password, after `ziba:` — it ships blank |
-| `ZIBA_BROWSER_URL` | how Ziba reaches the Firefox feed helper | keep the Compose value `http://ziba-browser:3000` |
-| `ZIBA_AI_PROVIDER` | which company answers | `openai` or `anthropic` |
-| `OPENAI_API_KEY` | pays for it | **your key** — or `ANTHROPIC_API_KEY`, uncommented, if you chose anthropic |
-| `ZIBA_FAST_MODEL` | assesses every article | Compose defaults to `gpt-6-luna`. Set explicitly for direct CLI runs or when using a different model. |
-| `ZIBA_CAPABLE_MODEL` | writes the summaries | Compose defaults to `gpt-6.1-terra`. Set explicitly for direct CLI runs or when using a different model. |
-| `ZIBA_FAST_EFFORT` | reasoning effort for supported OpenAI model families | optional; Compose sets `low`; ignored by the Anthropic adapter |
-| `ZIBA_CAPABLE_EFFORT` | the same, for summaries | optional; Compose sets `low` |
-| `TZ` | which local clock the schedule follows | your zone, e.g. `Europe/Rome`; otherwise UTC |
+When upgrading, pull a released image with GPT-6 reasoning support before
+changing models. Remove old model overrides to inherit the defaults or set both
+IDs in the shell or Compose `.env`. Direct CLI runs need both IDs for real AI.
 
+Migration 0022 keeps articles, bodies, summaries, read state and digest links.
+Old scores become unknown. Ziba does not automatically reassess the archive,
+reclassify completed mail or reconstruct historical email links.
 
-On the first launch, open Ziba in a
-browser. The setup wizard has three steps: interests, sources, then the
-collection schedule. Add or edit one item on its
-own page. You can also add a preconfigured
-interest or RSS source, then edit it if needed. The Schedule step proposes the
-defaults `6h` and `04:00`:
-- **Run every** is the interval between runs
-- **Start the daily cycle at** anchors those runs to the local time set by `TZ`.
-For example, `6h` starting at `04:00` runs at 04:00, 10:00, 16:00,
-and 22:00. Enter `0` as the interval to stop scheduled collection. Changes take
-effect without restarting Ziba.
+## First run
 
-It also proposes starting the first collection as
-soon as setup finishes; clear that checkbox to wait for the next scheduled time.
-Collection does not start until setup is complete.
+Complete the wizard before collecting. Settings lets you change these later.
 
-Newsletter credentials can be entered or changed in Settings. Stored usernames
-and passwords are never displayed again.
+1. **Interests** — add your own topics or edit a preset. Include priorities,
+   subtopics and notes to guide new assessments.
+2. **Sources** — add an RSS feed (presets available) or a newsletter mailbox.
+   For a mailbox use `imaps://` and enter credentials separately. For Gmail use
+   an App Password without spaces. Stored usernames and passwords never appear
+   on the form. Leave replacements blank to keep them.
+3. **Schedule** — the default interval of `6h` starting at `04:00` runs at
+   04:00, 10:00, 16:00 and 22:00 local time. Set the interval to `0` to disable
+   periodic runs. Clear **Start the first collection** to skip the immediate run.
 
-Each manual or scheduled run takes a snapshot of the saved sources when it
-builds its runner. A run already in progress can finish collecting from a
-source you just disabled. The next run uses your edits, including new sources
-and replacement credentials. Collection never writes the snapshot back to
-Settings. Disabling a source keeps its existing articles and their origins.
+Each manual or scheduled run copies saved sources when it builds its runner.
+Disabling a source preserves its articles and origins. A running job can still
+use its original options and credentials. It never writes them back. The next
+run picks up edits without a restart.
 
-Newsletter emails are retained separately from article processing inputs. Ziba
-records which emails supplied each collected link and which article each input
-became, including when another source already stored that article. Essays retain
-their email and become one article themselves. Completed email extraction is
-skipped on later collection runs; the IMAP window is still fetched.
-
-Historical email-to-article associations are not reconstructed during upgrade.
-
-Newsletter classification uses the original email structure, without model
-calls. A single-article preview retrieves its linked article; a roundup yields
-its independent reading entries, including when it has a curator introduction.
-A complete article in the email yields its own body and suppresses citations.
-Short reading buttons and linked images can borrow a title from their article
-section. Uncertain messages remain retained without article candidates;
-Reports retains their classification reasons and structural evidence for review,
-even without an article.
-Completed messages are not reclassified automatically after an upgrade.
-
-An RSS source that receives 403 responses from an ordinary HTTP client can
-enable **Fetch this feed with Firefox**. Use it only for affected feeds: it is
-slower and requires the browser service. Firefox downloads the feed XML only;
-article and roundup pages continue through Ziba's ordinary HTTP client.
-
-The Firefox helper uses one active fetch and a bounded queue. Compose allocates
-1536 MiB memory and 128 MiB shared memory, based on container measurements for
-feeds near its 8 MiB response limit. It recovers a crashed browser automatically
-and exits after exhausted recovery attempts so Docker can restart it. See
-[browser operations and reproduction](browser/README.md) for the measured
-resource budget, request limits, recovery tests and troubleshooting.
+Web pages use one configuration read per GET or HEAD request, shared by
+setup checks, filters and navigation. Static assets bypass it. Later requests
+reload settings, POST handlers read fresh values and collection status stays
+live. Only a POST with a valid CSRF token can remove a setup draft. Linkwarden
+errors show local guidance, omit remote diagnostics and leave secret inputs blank.
 
 ### Things worth knowing
 
-**There is no login.** Ziba is single-user by design and has no accounts, no
-password and no session. Whoever can reach the port can read articles and change
-Settings, including sources, interests, collection timing and integrations.
+- For RSS issues that list articles, enable roundup extraction. For feeds
+  returning 403, try **Fetch this feed with Firefox**. The slower helper handles
+  only feed XML. Go still fetches roundup and article pages. See
+  [Firefox limits, recovery and probes](browser/README.md).
+- Web collection rejects destinations and redirects if **any** address is
+  loopback, private, link-local or otherwise non-public. This includes Firefox.
+  The operator chooses trusted IMAP servers separately.
+- Ziba reads a recent mail window regardless of read state. It skips completed
+  extraction but still fetches the window. It keeps each email and links its
+  inputs to articles, even across duplicates. Previews and roundups yield
+  links, including short controls or images with nearby titles. Essays supply
+  their own body and suppress citations. Uncertain mail goes to Reports.
 
-**AI analysis incurs provider charges.** Assessment uses the fast model;
-eligible summaries use the capable model. Minimum relevance limits summarization
-for every source. Model choice and OpenAI reasoning
-effort also affect usage. Statistics reports stored input/output token counts,
-including breakdowns by interest and analysis day. Daily histories show five
-active dates per page, with collection source detail available on request; all
-30 recent active dates in each history remain reachable without JavaScript.
-Statistics does not calculate a
-currency bill or include every unsuccessful provider attempt.
+## How articles are selected
 
-The same page shows whether retrieval or analysis is falling behind. Temporary
-processing failures retry automatically; repeatedly failing items are reported
-there instead of blocking newer work.
+The fast model assesses **relevance** (topic fit) and **reading value** (benefit
+to the reader) independently. Reading priority is **70% value + 30% relevance**,
+rounded to the nearest integer with halves up. The same minimum score applies
+to all sources, but different views use different scores.
 
-**The server runs without a key.** `serve` continues collecting and retrieving
-when the analyzer cannot be constructed, and skips analysis. New unanalyzed
-articles do not populate interest lists or the digest. The explicit `-offline`
-flag uses the deterministic analyzer instead. Manual `process` and `run`
-commands require a working analyzer or `-offline`.
+| View | What qualifies |
+| --- | --- |
+| Digest | Unread, analyzed articles collected in the last 24 hours that match an interest and meet the minimum **total priority** |
+| Interest page | Unread, analyzed matches that meet the minimum **relevance**, ordered by priority with unknown totals last |
+| Summary | Matches that meet the minimum **relevance**, subject to the text checks below |
+| Archive and publication day | All matches for current interests, including read and below-threshold articles. Other articles stay stored |
 
-**Stored text can be incomplete.** A failed article fetch retains the feed
-excerpt, which may be empty. Assessment records content quality; limited
-overviews are labelled, and mismatched or unavailable text is hidden in the
-reader. HTTP/HTTPS articles retain an original link; email essays have none.
+The digest keeps its ranking. On load it omits read articles, missing assessments
+and totals below its saved minimum. Changing the minimum affects the next digest.
+Counts refresh on load and include all visible digest articles and all eligible
+interest matches, even when a page holds only 50 cards.
 
-**Newsletter credentials are write-only in Settings.** Ziba never displays a
-stored username or password. Leave those fields blank while editing to keep the
-stored values. With Gmail, use an App Password and paste it without spaces.
-
-For each GET or HEAD request, the setup gate loads configuration once and keeps
-it in the request context. Read handlers, interest filtering and page navigation
-reuse that value until the response ends. Static assets bypass this load.
-Every later request reloads saved settings; POST handlers retain their fresh
-configuration reads. Live collection status is read separately, and stored
-newsletter credentials and Linkwarden secrets remain excluded from responses.
-Setup removal confirmations are read-only for GET/HEAD; only a CSRF-valid POST
-removes a draft. Linkwarden failures show local guidance instead of remote
-diagnostics, and error forms keep password/token fields blank.
-
-**Web collection only connects to public addresses.** RSS feeds, roundup pages,
-article pages, browser-fetched feeds and every redirect are refused if their hostname resolves to a
-loopback, private, link-local or otherwise non-public address. This prevents an
-external feed or newsletter from using Ziba to reach services on the machine or
-home network. IMAP servers are explicitly configured by the operator and are
-not subject to this restriction.
-
-### Debugging what the model was asked
-
-Set `ZIBA_MODEL_JOURNAL=true` and every request to a model, with its reply, is
-appended to `log/modelJournal.txt`, which can be bind-mounted so it can be read
-from the host. Uncomment both the switch and the journal volume in
-`compose.yaml`.
-
-Headers are never recorded, so the API key never reaches the file.
-
-The container runs as `nobody`, uid 65534, so the `log/` directory on the host
-has to belong to it. Docker creates that directory as root on the first `up`,
-and root's is not writable by `nobody`:
-
-```sh
-chown 65534:65534 log
-```
-
-Without it, startup fails with a message. It only matters while the journal is switched on — nothing
-writes there otherwise.
+Both AI stages use up to 64,000 Unicode characters. The reader shows the limit
+and stored length when text is clipped. Stored text stays intact. Provider
+context limits still apply and Ziba discards incomplete replies. Limited text
+gets a labelled overview. A mismatched body stays hidden and only metadata can
+support an overview. Empty or unavailable text gets no summary. Missing or
+mismatched text leaves value and priority unknown, so it cannot enter the digest.
+Only web articles offer **Open original**.
 
 ## Reports
 
-Use **Report a problem** in the article reader to record a text, summary,
-assigned-interest or other content problem, with an optional explanation.
-**Reports** in the main navigation lists user submissions and automatic ingestion
-diagnostics. Filter by status, origin and source, then inspect retained email/raw
-text, article text, summary and interests, including snapshots from each failure.
+Choose **Report a problem** in the reader for text, summary, assigned interests
+or another issue. Add an explanation if useful. In **Reports**, filter by status,
+origin or source and inspect retained input, article text, summary and interests.
+Diagnostic reasons omit addresses and credentials. Treat the underlying material
+as private.
 
-Automatic reports start at the first failed attempt, including excerpt and
-missing-summary fallbacks and uncertain newsletter classifications. Repeated
-failures for the same source/input and stage share a count and diagnostic history.
-A later successful attempt records recovery; closing is a separate review action.
-Closed reports remain available across restarts. A recurring failure updates its
-group without reopening it or erasing earlier recovery events.
+Automatic reports start at the first ingestion failure, including degraded
+fallbacks and uncertain mail without an article. Repeats for the same source,
+input and stage share a count and snapshots. Success records recovery. Closing
+records review only. A recurrence preserves closure and history across restarts.
+Neither action changes scoring, visibility or retries. Routine filtering, skips
+and duplicates alone create no report. Logging a reporting error lets ingestion
+continue. Historical failures are not backfilled.
 
-Reporting and closure leave content, scoring and reading visibility unchanged.
-Existing automatic retries continue. Routine filtering, duplicates and deliberate
-non-article skips alone create no report. Previously committed mail and historical
-failures are not backfilled. Diagnostic reasons omit addresses and credentials;
-source text stays available for inspection. Recording errors are logged without
-blocking other ingestion work.
+A failed page fetch keeps the excerpt (possibly empty) and origin. Ziba tries
+once per run, up to four attempts. Recovery updates the original fallback and
+clears stale analysis if the text changed. Check **Statistics** for pending and
+terminal work, source details and stored token counts by interest and analysis day.
+Each history shows five of its last 30 active dates per page, even without
+JavaScript. Totals exclude some failed attempts and do not calculate a bill.
+
+### Debugging what the model was asked
+
+Enable `ZIBA_MODEL_JOURNAL=true` and uncomment the journal volume in Compose.
+Create the host `log/` directory and give the container user write access.
+
+```sh
+mkdir -p log
+chown 65534:65534 log
+```
+
+An unwritable enabled journal stops startup. `log/modelJournal.txt` contains
+requests and replies, including article text, without authentication headers.
+Keep it private and turn it off after debugging. The file has no rotation.
+Direct runs can change the directory with `ZIBA_LOG_DIR`.
 
 ## Local development and checks
 
-Use `make eval` for rule-driven offline AI evaluation and `make eval-live` for
-budgeted runs against the configured real AI provider. The separate `ziba-eval`
-development binary shares production adapters and pipeline rules; its runner,
-scripted responses and scenarios are excluded from the deployed `ziba` binary.
-Build it with `make build-eval`. See the [evaluation guide](docs/ai-evaluation.md)
-for selection, provider setup, replay, review, baseline comparison and CI.
-
-Use Go matching [go.mod](go.mod) and PostgreSQL. The Make targets for local
-application commands require a `.env` file; the file is sourced by the recipes,
-while the binary itself reads process environment variables. `make eval` needs
-no `.env`; `make eval-live` loads it when present or uses exported settings.
-Set `ZIBA_DATABASE_URL` to
-your development database. For real analysis also set `ZIBA_AI_PROVIDER`, the
-matching API key, `ZIBA_FAST_MODEL` and `ZIBA_CAPABLE_MODEL`.
+Use the Go version in [go.mod](go.mod) and a development PostgreSQL database.
+Local application recipes source a required `.env` file with `ZIBA_DATABASE_URL`.
+The binary reads exported variables directly. For real models also set the
+provider, key and both [model IDs](#models-and-upgrades).
 
 ```sh
 make build
 make serve ARGS="-addr 127.0.0.1:8080 -offline"
 ```
 
-Finish the setup wizard before collecting. The command boundaries are:
+`-offline` replaces the analyzer with a simple keyword matcher for debugging.
+Collection still contacts sources. Finish setup before using the manual commands.
 
-| Command | Work performed |
-|---|---|
-| `make collect` | Collect sources, expand roundups, retrieve article text; `ARGS=-no-fetch` stops after collection |
-| `make process ARGS=-offline` | Analyze already stored articles with the deterministic analyzer; does not retrieve text |
-| `make digest` | Replace the stored rolling 24-hour digest using existing analysis |
-| `make run-once ARGS=-offline` | Collect, drain retrieval and analysis queues, refresh the digest |
-| `make serve` | Serve the UI and run the scheduler; `ARGS=-no-schedule` serves only |
+| Command | Work |
+| --- | --- |
+| `make collect` | Collect sources, expand roundups and retrieve text. `ARGS=-no-fetch` stops after collection |
+| `make process ARGS=-offline` | Analyze stored articles without retrieving pages |
+| `make digest` | Replace the rolling digest using existing analysis |
+| `make run-once ARGS=-offline` | Collect, drain work and refresh the digest |
+| `make serve` | Serve the UI and scheduler. `ARGS=-no-schedule` serves only |
 
-Commands that open the application setup apply pending migrations once, before
-reading stored configuration, and log each applied filename. `serve` keeps that
-same setup when a missing key or invalid analyzer configuration makes it continue
-without analysis. Migration, schedule-initialization and enabled-journal errors
-remain fatal. The explicit `migrate` command prints applied filenames, or
-`schema is up to date` when there is nothing to apply.
+`-batch` limits each expansion/retrieval stage in `collect` (default 100)
+and analyses in `process` (50). In `run` it sets the chunk size for draining
+all eligible work (default 100, also the scheduled size).
 
-For `collect` and `process`, `-batch` is a total limit for that command (100 per
-retrieval/expansion stage and 50 analyses by default). For `run`, it is a chunk
-size: the command drains all eligible work. Scheduled runs use chunks of 100.
+Startup migrates once before reading configuration and logs each applied file.
+`make migrate` prints applied filenames or `schema is up to date`. Migration,
+schedule initialization and enabled-journal errors stop startup. Only `serve`
+can keep the same setup after analyzer construction fails. Manual `process` and
+`run` need a working analyzer or `-offline`.
 
-Run the existing checks from this repository:
+### Verify changes
+
+**Use disposable PostgreSQL only.** `make check` loads `.env` if present.
+Check both database URLs first. SQL tests reset fixed databases and some
+require a disposable superuser. Without database settings, SQL tests skip.
+Follow [CI and local verification](docs/ci.md#reproduce-checks) for isolation,
+tagged offline checks, race/coverage results, browser smoke and container builds.
 
 ```sh
 make check
 node --test browser/*.test.mjs
 ```
 
-`make check` rejects unformatted tracked and new non-ignored Go files without
-changing them, and fails if Git cannot discover the files. PR CI also runs the
-full suite with SQL, race detection and coverage, offline evaluation, desktop
-and phone browser smoke checks, and both container builds without publishing.
-See [CI and local verification](docs/ci.md) for reproduction and evidence.
-
-Database-backed Go tests skip when `ZIBA_DATABASE_URL` is unset; configured SQL
-targets must be reachable. They
-create and reset the fixed databases `ziba_store_test`, `ziba_job_test`,
-`ziba_startup_test`, and (with the integration tag) `ziba_integration`. Their shared
-target builder handles PostgreSQL URLs and keyword DSNs, removes URL database
-overrides and checks the effective pgx database before migrations or resets.
-These guards do not isolate concurrent copies of a suite: give each copy a
-separate disposable PostgreSQL instance. The `integration,testdbisolation` build selection in the CI guide runs without
-collecting sources or calling providers and excludes the live integration tests.
-Its generated connection-form probes require one disposable TCP endpoint with
-TLS disabled; TLS-enabled or fallback configurations are refused before alternative
-connection strings are generated or opened. Ordinary suite target construction
-preserves the original transport settings.
-Startup migration tests also install
-event triggers, so the complete suite requires a disposable PostgreSQL superuser;
-application credentials need no additional permissions. See the companion
-[test plan](https://github.com/emaori/ziba-docs/blob/main/TEST-PLAN.md) for database
-isolation, tagged live tests and manual acceptance checks. Browser resource and
-recovery checks are documented in [browser/README.md](browser/README.md).
+For [AI evaluation](docs/ai-evaluation.md), `make eval` runs offline without
+`.env`. `make eval-live` makes paid calls. `make build-eval` builds the separate
+development tool. Scenarios and scripted responses stay out of the deployed app.
