@@ -206,6 +206,16 @@ reader. HTTP/HTTPS articles retain an original link; email essays have none.
 stored username or password. Leave those fields blank while editing to keep the
 stored values. With Gmail, use an App Password and paste it without spaces.
 
+For each GET or HEAD request, the setup gate loads configuration once and keeps
+it in the request context. Read handlers, interest filtering and page navigation
+reuse that value until the response ends. Static assets bypass this load.
+Every later request reloads saved settings; POST handlers retain their fresh
+configuration reads. Live collection status is read separately, and stored
+newsletter credentials and Linkwarden secrets remain excluded from responses.
+Setup removal confirmations are read-only for GET/HEAD; only a CSRF-valid POST
+removes a draft. Linkwarden failures show local guidance instead of remote
+diagnostics, and error forms keep password/token fields blank.
+
 **Web collection only connects to public addresses.** RSS feeds, roundup pages,
 article pages, browser-fetched feeds and every redirect are refused if their hostname resolves to a
 loopback, private, link-local or otherwise non-public address. This prevents an

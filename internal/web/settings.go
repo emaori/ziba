@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"crypto/subtle"
 	"fmt"
 	"net/http"
@@ -18,7 +19,13 @@ import (
 func (s *Server) configStore() (configurationStore, bool) {
 	return s.configuration, s.configuration != nil
 }
+
+type requestConfigurationKey struct{}
+
 func (s *Server) currentConfiguration(r *http.Request) (store.Configuration, error) {
+	if cfg, ok := r.Context().Value(requestConfigurationKey{}).(store.Configuration); ok {
+		return cfg, nil
+	}
 	if cs, ok := s.configStore(); ok {
 		return cs.Configuration(r.Context())
 	}
@@ -42,6 +49,12 @@ func (s *Server) setupGate(next http.Handler) http.Handler {
 		if err != nil {
 			s.fail(w, r, err)
 			return
+		}
+		// Read handlers share this request's configuration without loading it
+		// again for navigation and rendering. Writes keep their existing fresh
+		// reads; no snapshot survives into a later request.
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			r = r.WithContext(context.WithValue(r.Context(), requestConfigurationKey{}, cfg))
 		}
 		setup := strings.HasPrefix(r.URL.Path, "/setup")
 		if !cfg.Configured && !setup {
@@ -68,12 +81,12 @@ func (s *Server) handleSetupInterests(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "setup_interests.html", &settingsPage{layoutData: layoutData{Title: "Welcome", SetupMode: true}, Settings: cfg, InterestPresets: interestPresets})
 }
 func (s *Server) handleSetupSources(w http.ResponseWriter, r *http.Request) {
-	cs, ok := s.configStore()
+	_, ok := s.configStore()
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	cfg, err := cs.Configuration(r.Context())
+	cfg, err := s.currentConfiguration(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -103,7 +116,7 @@ func (s *Server) handleSetupSchedule(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	cfg, err := cs.Configuration(r.Context())
+	cfg, err := s.currentConfiguration(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -195,13 +208,18 @@ func (s *Server) handleSettingsLinkwarden(w http.ResponseWriter, r *http.Request
 	if err = in.Validate(); err == nil && in.Enabled {
 		s.linkwarden.Configure(in)
 		err = s.linkwarden.Test(r.Context())
+		if err != nil {
+			err = fmt.Errorf("could not verify the Linkwarden connection; check the address and credentials")
+		}
 	}
 	if err == nil {
 		err = cs.SaveLinkwarden(r.Context(), in)
+		if err != nil {
+			err = fmt.Errorf("could not save Linkwarden settings; try again")
+		}
 	}
 	if err != nil {
 		in.Password, in.Token = "", ""
-		stored.Linkwarden = in
 		s.render(w, r, "settings_linkwarden.html", &settingsPage{layoutData: layoutData{Title: "Settings"}, Settings: stored, SettingsSection: "linkwarden", LinkwardenForm: in, Error: err.Error()})
 		return
 	}
@@ -241,7 +259,7 @@ func (s *Server) handleInterestForm(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	cfg, err := cs.Configuration(r.Context())
+	cfg, err := s.currentConfiguration(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -346,13 +364,13 @@ func (s *Server) handleSetupInterestRemove(w http.ResponseWriter, r *http.Reques
 		http.NotFound(w, r)
 		return
 	}
-	cfg, err := cs.Configuration(r.Context())
+	cfg, err := s.currentConfiguration(r)
 	id, parseErr := strconv.Atoi(r.PathValue("id"))
 	if err != nil || parseErr != nil || id < 0 || id >= len(cfg.Interests.Topics) {
 		http.NotFound(w, r)
 		return
 	}
-	if r.Method == http.MethodGet {
+	if r.Method != http.MethodPost {
 		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove interest", SetupMode: true}, RemoveName: cfg.Interests.Topics[id].Topic, RemoveKind: "interest", RemoveAction: r.URL.Path, CancelURL: "/setup/interests"})
 		return
 	}
@@ -383,7 +401,7 @@ func (s *Server) handleSetupSourceRemove(w http.ResponseWriter, r *http.Request)
 		http.NotFound(w, r)
 		return
 	}
-	cfg, err := cs.Configuration(r.Context())
+	cfg, err := s.currentConfiguration(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -398,7 +416,7 @@ func (s *Server) handleSetupSourceRemove(w http.ResponseWriter, r *http.Request)
 		http.NotFound(w, r)
 		return
 	}
-	if r.Method == http.MethodGet {
+	if r.Method != http.MethodPost {
 		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove source", SetupMode: true}, RemoveName: name, RemoveKind: "source", RemoveAction: r.URL.Path, CancelURL: "/setup/sources"})
 		return
 	}
@@ -446,7 +464,7 @@ func (s *Server) handleSource(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	cfg, err := cs.Configuration(r.Context())
+	cfg, err := s.currentConfiguration(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return

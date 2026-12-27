@@ -41,20 +41,6 @@ func (s *Server) handleLinkwardenArticle(w http.ResponseWriter, r *http.Request)
 	fallback := "/article/" + strconv.FormatInt(id, 10)
 	form := formFromArticle(article)
 	form.returnTo = localReturnTo(r.URL.Query().Get("return_to"), fallback)
-	s.linkwarden.Configure(cfg.Linkwarden)
-	collections, err := s.linkwarden.Collections(r.Context())
-	if err != nil {
-		s.renderLinkwardenForm(w, r, article, nil, nil, form, err.Error())
-		return
-	}
-	tags, err := s.linkwarden.Tags(r.Context())
-	if err != nil {
-		s.renderLinkwardenForm(w, r, article, collections, nil, form, err.Error())
-		return
-	}
-	if len(collections) > 0 {
-		form.collectionID = collections[0].ID
-	}
 	if r.Method == http.MethodPost {
 		if !s.validCSRF(r) {
 			http.Error(w, "invalid CSRF token", http.StatusForbidden)
@@ -62,11 +48,30 @@ func (s *Server) handleLinkwardenArticle(w http.ResponseWriter, r *http.Request)
 		}
 		form = parseLinkwardenForm(r)
 		form.returnTo = localReturnTo(form.returnTo, fallback)
+	}
+	s.linkwarden.Configure(cfg.Linkwarden)
+	collections, err := s.linkwarden.Collections(r.Context())
+	if err != nil {
+		s.renderLinkwardenForm(w, r, article, nil, nil, form, "could not load Linkwarden collections; check the connection in Settings and try again")
+		return
+	}
+	tags, err := s.linkwarden.Tags(r.Context())
+	if err != nil {
+		s.renderLinkwardenForm(w, r, article, collections, nil, form, "could not load Linkwarden tags; try again")
+		return
+	}
+	if len(collections) > 0 && r.Method != http.MethodPost {
+		form.collectionID = collections[0].ID
+	}
+	if r.Method == http.MethodPost {
 		if err = validateLinkwardenForm(form, collections, tags); err == nil {
 			err = s.linkwarden.CreateLink(r.Context(), linkwarden.Link{
 				URL: article.URL, Name: form.name, Description: form.description,
 				CollectionID: form.collectionID, Tags: selectedLinkwardenTags(form, tags),
 			})
+			if err != nil {
+				err = errors.New("could not confirm the save to Linkwarden; check your library before trying again")
+			}
 		}
 		if err == nil {
 			http.Redirect(w, r, form.returnTo, http.StatusSeeOther)
