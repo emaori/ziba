@@ -4,13 +4,13 @@ import (
 	"context"
 	"os"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/emaori/ziba/internal/domain"
+	"github.com/emaori/ziba/internal/testdb"
 )
 
 // These tests run against a real PostgreSQL, because what they are testing is
@@ -52,12 +52,15 @@ func testStore(t *testing.T) *Store {
 	}
 	conn.Close(ctx)
 
-	db, err := Open(ctx, swapDatabase(adminURL, testDatabase))
+	db, err := Open(ctx, databaseURL(t, adminURL))
 	if err != nil {
 		t.Fatalf("open the test database: %v", err)
 	}
 	t.Cleanup(db.Close)
 
+	if err := testdb.Verify(db.Pool().Config().ConnConfig, testDatabase); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Migrate(ctx); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
@@ -70,18 +73,6 @@ func testStore(t *testing.T) *Store {
 		t.Fatalf("empty the test database: %v", err)
 	}
 	return db
-}
-
-// swapDatabase rewrites the database name in a connection string.
-func swapDatabase(url, name string) string {
-	base, query, hasQuery := strings.Cut(url, "?")
-	if slash := strings.LastIndex(base, "/"); slash >= 0 {
-		base = base[:slash+1] + name
-	}
-	if hasQuery {
-		return base + "?" + query
-	}
-	return base
 }
 
 // seedSource adds one source and returns its id.
@@ -263,4 +254,24 @@ func containsURL(articles []domain.Article, url string) bool {
 		}
 	}
 	return false
+}
+
+func databaseURL(t *testing.T, adminURL string) string {
+	t.Helper()
+	target, err := testdb.URL(adminURL, testDatabase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+func TestDatabaseIsolation(t *testing.T) {
+	testdb.RunIsolation(t, testDatabase, func(t *testing.T) string {
+		db := testStore(t)
+		var database string
+		if err := db.Pool().QueryRow(t.Context(), "SELECT current_database()").Scan(&database); err != nil {
+			t.Fatal(err)
+		}
+		return database
+	})
 }

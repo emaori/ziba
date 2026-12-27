@@ -47,7 +47,7 @@ func TestReportHistoryGroupingRecoveryAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A new connection models a restart; the lifecycle cannot live in memory.
-	reopened, err := Open(ctx, swapDatabase(os.Getenv("ZIBA_DATABASE_URL"), testDatabase))
+	reopened, err := Open(ctx, databaseURL(t, os.Getenv("ZIBA_DATABASE_URL")))
 	if err != nil {
 		t.Fatal(err)
 	}

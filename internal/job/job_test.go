@@ -24,6 +24,7 @@ import (
 	"github.com/emaori/ziba/internal/domain"
 	"github.com/emaori/ziba/internal/pipeline"
 	"github.com/emaori/ziba/internal/store"
+	"github.com/emaori/ziba/internal/testdb"
 )
 
 // The runner is the part that joins collection, expansion, retrieval and
@@ -59,38 +60,33 @@ func testStore(t *testing.T) *store.Store {
 	}
 	conn.Close(ctx)
 
-	db, err := store.Open(ctx, swapDatabase(adminURL, testDatabase))
+	db, err := store.Open(ctx, databaseURL(t, adminURL))
 	if err != nil {
 		t.Fatalf("open the test database: %v", err)
 	}
 	t.Cleanup(db.Close)
 
+	if err := testdb.Verify(db.Pool().Config().ConnConfig, testDatabase); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.Migrate(ctx); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	// Emptied over a plain connection rather than through the store: wiping a
 	// database is a test's business, not something production code should offer.
-	empty, err := pgx.Connect(ctx, swapDatabase(adminURL, testDatabase))
+	empty, err := pgx.Connect(ctx, databaseURL(t, adminURL))
 	if err != nil {
 		t.Fatalf("connect to empty the test database: %v", err)
 	}
 	defer empty.Close(ctx)
+	if err := testdb.Verify(empty.Config(), testDatabase); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := empty.Exec(ctx,
 		`TRUNCATE digest_articles, digests, articles, raw_items, sources RESTART IDENTITY CASCADE`); err != nil {
 		t.Fatalf("empty the test database: %v", err)
 	}
 	return db
-}
-
-func swapDatabase(url, name string) string {
-	base, query, hasQuery := strings.Cut(url, "?")
-	if slash := strings.LastIndex(base, "/"); slash >= 0 {
-		base = base[:slash+1] + name
-	}
-	if hasQuery {
-		return base + "?" + query
-	}
-	return base
 }
 
 func testRunner(t *testing.T, db *store.Store) *Runner {
@@ -524,4 +520,24 @@ func (r rewriteArticleTransport) RoundTrip(req *http.Request) (*http.Response, e
 		resp.Request = req
 	}
 	return resp, err
+}
+
+func databaseURL(t *testing.T, adminURL string) string {
+	t.Helper()
+	target, err := testdb.URL(adminURL, testDatabase)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+func TestDatabaseIsolation(t *testing.T) {
+	testdb.RunIsolation(t, testDatabase, func(t *testing.T) string {
+		db := testStore(t)
+		var database string
+		if err := db.Pool().QueryRow(t.Context(), "SELECT current_database()").Scan(&database); err != nil {
+			t.Fatal(err)
+		}
+		return database
+	})
 }

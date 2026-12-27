@@ -18,7 +18,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -30,6 +29,7 @@ import (
 	"github.com/emaori/ziba/internal/job"
 	"github.com/emaori/ziba/internal/pipeline"
 	"github.com/emaori/ziba/internal/store"
+	"github.com/emaori/ziba/internal/testdb"
 )
 
 // testDatabase is the database these tests use. It is deliberately not the one
@@ -49,8 +49,7 @@ var (
 	sharedOnce sync.Once
 )
 
-// TestMain prepares the database and performs the single collection the whole
-// suite shares.
+// TestMain runs the selected tests. Shared collection is lazy in sharedHarness.
 func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
@@ -111,18 +110,8 @@ func newHarness(t *testing.T) *harness {
 	}
 	interests, sources := stored.Interests, stored.Sources
 
-	testURL := createTestDatabase(t, ctx, adminURL)
-
-	db, err := store.Open(ctx, testURL)
-	if err != nil {
-		t.Fatalf("open test database: %v", err)
-	}
+	db := prepareTestStore(t, ctx, adminURL)
 	// Not closed per test: the harness is shared across the suite.
-
-	if _, err := db.Migrate(ctx); err != nil {
-		t.Fatalf("migrate test database: %v", err)
-	}
-	truncateAll(t, ctx, db)
 
 	analyzer, real := buildAnalyzer(t, interests)
 
@@ -184,25 +173,18 @@ func createTestDatabase(t *testing.T, ctx context.Context, adminURL string) stri
 		}
 	}
 
-	return swapDatabaseName(adminURL, testDatabase)
-}
-
-// swapDatabaseName rewrites the path of a connection string.
-func swapDatabaseName(url, name string) string {
-	base, query, hasQuery := strings.Cut(url, "?")
-	slash := strings.LastIndex(base, "/")
-	if slash < 0 {
-		return url
+	target, err := testdb.URL(adminURL, testDatabase)
+	if err != nil {
+		t.Fatal(err)
 	}
-	swapped := base[:slash+1] + name
-	if hasQuery {
-		return swapped + "?" + query
-	}
-	return swapped
+	return target
 }
 
 func truncateAll(t *testing.T, ctx context.Context, db *store.Store) {
 	t.Helper()
+	if err := testdb.Verify(db.Pool().Config().ConnConfig, testDatabase); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.TruncateAll(ctx); err != nil {
 		t.Fatalf("truncate test database: %v", err)
 	}
@@ -300,3 +282,24 @@ func plural(n int, singular string) string {
 // current day, and having one place that says so makes it obvious where a
 // fixed clock would go if one is ever needed.
 func timeNow() time.Time { return time.Now() }
+
+// prepareTestStore is also exercised by the offline isolation regression.
+func prepareTestStore(t *testing.T, ctx context.Context, adminURL string) *store.Store {
+	t.Helper()
+	testURL := createTestDatabase(t, ctx, adminURL)
+
+	db, err := store.Open(ctx, testURL)
+	if err != nil {
+		t.Fatalf("open test database: %v", err)
+	}
+
+	if err := testdb.Verify(db.Pool().Config().ConnConfig, testDatabase); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Migrate(ctx); err != nil {
+		t.Fatalf("migrate test database: %v", err)
+	}
+	truncateAll(t, ctx, db)
+
+	return db
+}

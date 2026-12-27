@@ -308,8 +308,20 @@ full suite with SQL, race detection and coverage, offline evaluation, desktop
 and phone browser smoke checks, and both container builds without publishing.
 See [CI and local verification](docs/ci.md) for reproduction and evidence.
 
-Database-backed Go tests skip without a reachable `ZIBA_DATABASE_URL`. They
-create and reset dedicated test databases. Startup migration tests also install
+Database-backed Go tests skip when `ZIBA_DATABASE_URL` is unset; configured SQL
+targets must be reachable. They
+create and reset the fixed databases `ziba_store_test`, `ziba_job_test`,
+`ziba_startup_test`, and (with the integration tag) `ziba_integration`. Their shared
+target builder handles PostgreSQL URLs and keyword DSNs, removes URL database
+overrides and checks the effective pgx database before migrations or resets.
+These guards do not isolate concurrent copies of a suite: give each copy a
+separate disposable PostgreSQL instance. The `integration,testdbisolation` build selection in the CI guide runs without
+collecting sources or calling providers and excludes the live integration tests.
+Its generated connection-form probes require one disposable TCP endpoint with
+TLS disabled; TLS-enabled or fallback configurations are refused before alternative
+connection strings are generated or opened. Ordinary suite target construction
+preserves the original transport settings.
+Startup migration tests also install
 event triggers, so the complete suite requires a disposable PostgreSQL superuser;
 application credentials need no additional permissions. See the companion
 [test plan](https://github.com/emaori/ziba-docs/blob/main/TEST-PLAN.md) for database

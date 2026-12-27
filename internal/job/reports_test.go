@@ -16,6 +16,7 @@ import (
 	"github.com/emaori/ziba/internal/domain"
 	"github.com/emaori/ziba/internal/pipeline"
 	"github.com/emaori/ziba/internal/store"
+	"github.com/emaori/ziba/internal/testdb"
 )
 
 type reportingCollector struct {
@@ -218,11 +219,14 @@ func TestReportPersistenceFailureDoesNotBlockArticleProcessing(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Deliberately make only the report table unavailable in this disposable DB.
-	conn, err := pgx.Connect(t.Context(), swapDatabase(os.Getenv("ZIBA_DATABASE_URL"), testDatabase))
+	conn, err := pgx.Connect(t.Context(), databaseURL(t, os.Getenv("ZIBA_DATABASE_URL")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close(context.Background())
+	if err := testdb.Verify(conn.Config(), testDatabase); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = conn.Exec(t.Context(), `ALTER TABLE reports RENAME TO unavailable_reports`); err != nil {
 		t.Fatal(err)
 	}
