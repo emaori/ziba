@@ -13,6 +13,10 @@ import (
 // keeps the existing template field names while allowing each handler to use a
 // page model that describes only its own content.
 type layoutData struct {
+	Browse, Wide        bool
+	Style, Theme        string
+	Directory           []string
+	AllDisabled         bool
 	Title               string
 	Interests           []string
 	Active              string
@@ -75,6 +79,12 @@ type statisticsPagination struct {
 func (p *statisticsPage) layout() *layoutData { return &p.layoutData }
 
 type settingsPage struct {
+	InvalidField                                  string
+	Version, ThresholdInput, Preview, ServerTime  string
+	Counts                                        [101]int
+	Automatic, CollectNow, Root, Saved, SetupList bool
+	Enabled                                       int
+	Suggestions                                   []suggestion
 	layoutData
 	Settings        store.Configuration
 	Source          store.SourceInput

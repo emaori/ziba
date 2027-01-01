@@ -17,8 +17,9 @@ const (
 // CollectionSchedule controls the unattended collection and digest cycle.
 // PostgreSQL owns the live value; legacy environment values are imported once.
 type CollectionSchedule struct {
-	Every time.Duration
-	At    TimeOfDay
+	PausedEvery time.Duration // Last chosen interval while automatic collection is off.
+	Every       time.Duration
+	At          TimeOfDay
 }
 
 // ParseCollectionSchedule validates the values accepted by Settings and by the

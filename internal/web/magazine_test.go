@@ -1,0 +1,144 @@
+package web
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/emaori/ziba/internal/domain"
+)
+
+func postSetting(h http.Handler, path string, fields url.Values) *httptest.ResponseRecorder {
+	fields.Set("csrf_token", "test-csrf")
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(fields.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(asyncHeader, "1")
+	out := httptest.NewRecorder()
+	h.ServeHTTP(out, req)
+	return out
+}
+
+func TestQuickEditsGuardIdentityAndUndo(t *testing.T) {
+	db := requestConfigurationFixture()
+	db.configuration.Interests.Threshold = 0
+	db.configuration.Interests.Topics[0].ID = 12
+	h := configurationHandler(t, db)
+	topic := db.configuration.Interests.Topics[0]
+	priority := "/settings/interest/0/priority"
+	fields := url.Values{"version": {itemVersion(topic)}, "priority": {"8"}}
+	res := postSetting(h, priority, fields)
+	if res.Code != 204 || db.configuration.Interests.Topics[0].Priority != 8 || db.configuration.Interests.Threshold != 0 {
+		t.Fatalf("priority change failed %d", res.Code)
+	}
+	if stale := postSetting(h, priority, fields); stale.Code != 409 {
+		t.Fatalf("stale edit %d", stale.Code)
+	}
+	fields.Set("version", res.Header().Get("X-Ziba-Version"))
+	fields.Set("priority", "1")
+	if res = postSetting(h, priority, fields); res.Code != 204 || db.configuration.Interests.Topics[0].Priority != 1 {
+		t.Fatalf("undo %d", res.Code)
+	}
+	db.configuration.Interests.Topics[0].ID++ // Recreated at the same position with the same label.
+	fields.Set("version", itemVersion(topic))
+	if res = postSetting(h, priority, fields); res.Code != 409 {
+		t.Fatalf("recreated identity edit %d", res.Code)
+	}
+	toggle := "/settings/source/1/enabled"
+	src := db.configuration.Sources[0]
+	state := url.Values{"version": {itemVersion(src)}}
+	if res = postSetting(h, toggle, state); res.Code != 204 || db.configuration.Sources[0].Enabled {
+		t.Fatalf("disable %d", res.Code)
+	}
+	state.Set("version", res.Header().Get("X-Ziba-Version"))
+	state.Set("enabled", "on")
+	if res = postSetting(h, toggle, state); res.Code != 204 || !db.configuration.Sources[0].Enabled || db.configuration.Sources[0].Newsletter.Password != src.Newsletter.Password {
+		t.Fatalf("enable %d", res.Code)
+	}
+}
+
+func TestSetupPresetProtectionAndZeroDraft(t *testing.T) {
+	db := requestConfigurationFixture()
+	db.configuration.Configured = false
+	db.configuration.Interests.Topics = nil
+	h := configurationHandler(t, db)
+	for range 2 {
+		res := postSetting(h, "/setup/interests/preset/ai", url.Values{})
+		if res.Code != 303 || len(db.configuration.Interests.Topics) != 1 {
+			t.Fatal("duplicate preset added")
+		}
+	}
+	old := db.configuration.Interests.Topics[0]
+	db.configuration.Interests.Topics[0].Note = "Customized"
+	res := postSetting(h, "/setup/interest/0/remove", url.Values{"version": {itemVersion(old)}})
+	if res.Code != 409 || len(db.configuration.Interests.Topics) != 1 {
+		t.Fatal("stale preset removed customized interest")
+	}
+	row := suggestions(db.configuration, false, true)[0]
+	if !row.Edited || !row.Selected || row.Name != "AI" {
+		t.Fatalf("unprotected customization %+v", row)
+	}
+	res = postSetting(h, row.Action, url.Values{"version": {row.Version}})
+	if res.Code != 303 || len(db.configuration.Interests.Topics) != 0 || db.configuration.Configured {
+		t.Fatal("setup failed to return to zero")
+	}
+	for _, path := range []string{"/setup/sources", "/setup/schedule"} {
+		res = postSetting(h, path, url.Values{"collect_now": {"on"}})
+		if res.Code != 303 || res.Header().Get("Location") != "/setup/interests" || db.collectNow {
+			t.Fatalf("%s accepted empty draft", path)
+		}
+	}
+}
+
+func TestPausedScheduleAndSafeSourceFailure(t *testing.T) {
+	db := requestConfigurationFixture()
+	h := configurationHandler(t, db)
+	fields := url.Values{"schedule_switch": {"1"}, "collect_every_amount": {"90"}, "collect_every_unit": {"minutes"}, "collect_at": {"07:30"}}
+	res := postSetting(h, "/settings/schedule", fields)
+	got := db.configuration.Schedule
+	if res.Code != 303 || got.Every != 0 || preferredInterval(got) != 90*time.Minute || got.At.String() != "07:30" {
+		t.Fatalf("paused schedule %+v, status %d", got, res.Code)
+	}
+	fields.Set("automatic", "on")
+	if res = postSetting(h, "/settings/schedule", fields); res.Code != 303 || db.configuration.Schedule.Every != 90*time.Minute {
+		t.Fatal("interval not recovered")
+	}
+	res = postSetting(h, "/settings/source/new", url.Values{"type": {"rss"}, "name": {"Unknown"}, "url": {"https://reader:password123@example.invalid"}})
+	if res.Code != 200 || strings.Contains(res.Body.String(), "password123") || !strings.Contains(res.Body.String(), "without credentials") || db.configurationWrites != 0 {
+		t.Fatal("unsafe address not rejected safely")
+	}
+}
+
+func TestReaderSafetyAndErrorAppearance(t *testing.T) {
+	db := requestConfigurationFixture()
+	a := sampleArticle()
+	a.URL = "imap://example.invalid/essay"
+	a.FullText = "Only stored newsletter prose"
+	bad := a
+	bad.ID++
+	bad.ContentQuality = domain.ContentMismatched
+	bad.FullText = "NEVER DISCLOSE"
+	db.articles = []domain.Article{a, bad}
+	h := configurationHandler(t, db)
+	for _, tc := range []struct {
+		path   string
+		status int
+		want   string
+	}{{"/archive", 200, "Only stored newsletter prose"}, {"/interest/Missing", 404, "404 page not found"}, {"/", 500, "something went wrong"}} {
+		if tc.status == 500 {
+			db.configurationErr = errors.New("NEVER DISCLOSE")
+		}
+		req := httptest.NewRequest("GET", tc.path, nil)
+		req.Header.Set("Accept", "text/html")
+		req.AddCookie(&http.Cookie{Name: "style", Value: "Pixel M0"})
+		out := httptest.NewRecorder()
+		h.ServeHTTP(out, req)
+		body := out.Body.String()
+		if out.Code != tc.status || !strings.Contains(body, tc.want) || !strings.Contains(body, `data-style="Pixel M0"`) || strings.Contains(body, "imap://") || strings.Contains(body, "NEVER DISCLOSE") {
+			t.Fatalf("unsafe or incomplete %s response: %d", tc.path, out.Code)
+		}
+	}
+}

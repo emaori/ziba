@@ -13,29 +13,25 @@ import (
 // articleColumns is the projection every reading query shares. Full text is
 // deliberately absent: a list of thirty articles does not need thirty article
 // bodies, and fetching them would dominate the query.
-const articleColumns = `
-	a.id, a.source_id, s.name, a.url, a.title, a.author,
-	COALESCE(a.published_at, a.collected_at), a.collected_at,
+const articleIdentity = `a.id, a.source_id, s.name, a.url, a.title, a.author, `
+const articleDetails = `, a.collected_at,
 	a.categories, a.entities, a.tone,
 	a.summary, a.content_quality, a.content_quality_reason,
 	a.relevance, a.reading_value, COALESCE(a.score, 0), a.score_reason`
 
+// Ordinary reading retains the established collection-date fallback.
+const articleColumns = " " + articleIdentity + "COALESCE(a.published_at, a.collected_at)" + articleDetails
+
 // articleScanTargets follows articleColumns. Views with an extra column append
 // its destination after these common fields.
-func articleScanTargets(a *domain.Article) []any {
+func articleScanTargets(a *domain.Article, published any) []any {
 	return []any{
 		&a.ID, &a.SourceID, &a.SourceName, &a.URL, &a.Title, &a.Author,
-		&a.PublishedAt, &a.CollectedAt,
+		published, &a.CollectedAt,
 		&a.Categories, &a.Entities, &a.Tone,
 		&a.Summary, &a.ContentQuality, &a.ContentQualityReason,
 		&a.Relevance, &a.ReadingValue, &a.Score, &a.ScoreReason,
 	}
-}
-
-func scanArticle(row pgx.CollectableRow) (domain.Article, error) {
-	var a domain.Article
-	err := row.Scan(articleScanTargets(&a)...)
-	return a, err
 }
 
 // GenerateDigest builds the selection for the 24 hours ending at date and
@@ -81,8 +77,7 @@ func (s *Store) GenerateDigest(ctx context.Context, date time.Time,
 		  AND a.collected_at > $3::timestamptz - interval '24 hours'
 		  AND a.collected_at <= $3::timestamptz
 		  AND a.score >= $2
-		  -- An article matching none of the reader's interests is not shown
-		  -- anywhere, so it does not belong in the latest selection either.
+		  -- Digest generation requires at least one current interest.
 		  AND a.categories && $4::text[]`,
 		digestID, int16(threshold), date, interests)
 	if err != nil {
@@ -119,15 +114,12 @@ func (s *Store) LatestDigest(ctx context.Context) (domain.Digest, error) {
 	}
 
 	rows, err := s.pool.Query(ctx, `
-		SELECT`+articleColumns+`
+		SELECT`+articleColumnsArchived+`
 		FROM digest_articles da
 		JOIN digests d ON d.id = da.digest_id
 		JOIN articles a ON a.id = da.article_id
 		JOIN sources s ON s.id = a.source_id
 		WHERE da.digest_id = $1
-		  -- Also filtered here, not only at generation: marking an article read
-		  -- must take it off today's page now, not tomorrow.
-		  AND a.archived_at IS NULL
 		  -- Existing memberships can predate total-score selection, or the
 		  -- assessment can change after generation. NULL totals never qualify.
 		  AND a.processed_at IS NOT NULL
@@ -137,7 +129,14 @@ func (s *Store) LatestDigest(ctx context.Context) (domain.Digest, error) {
 		return domain.Digest{}, fmt.Errorf("query digest articles: %w", err)
 	}
 
-	digest.Articles, err = pgx.CollectRows(rows, scanArticle)
+	members, err := collectArchivable(rows, "digest")
+	for _, article := range members {
+		if article.Archived() {
+			digest.Read++
+			continue
+		}
+		digest.Articles = append(digest.Articles, article)
+	}
 	if err != nil {
 		return domain.Digest{}, fmt.Errorf("read digest articles: %w", err)
 	}
@@ -147,13 +146,17 @@ func (s *Store) LatestDigest(ctx context.Context) (domain.Digest, error) {
 // Article returns one article with its full text, for the reading view.
 func (s *Store) Article(ctx context.Context, id int64) (domain.Article, error) {
 	row := s.pool.QueryRow(ctx, `
-		SELECT`+articleColumns+`, a.full_text
+		SELECT`+articleColumns+`, a.full_text, a.archived_at
 		FROM articles a
 		JOIN sources s ON s.id = a.source_id
 		WHERE a.id = $1`, id)
 
 	var a domain.Article
-	err := row.Scan(append(articleScanTargets(&a), &a.FullText)...)
+	var marked *time.Time
+	err := row.Scan(append(articleScanTargets(&a, &a.PublishedAt), &a.FullText, &marked)...)
+	if marked != nil {
+		a.ArchivedAt = *marked
+	}
 	if err != nil {
 		return domain.Article{}, err
 	}
@@ -188,12 +191,9 @@ func (s *Store) Archive(ctx context.Context, limit, offset int, interests []stri
 // article is out of the interest tabs and the daily selection, but the
 // day-by-day view still shows it, which is what makes un-archiving reachable.
 func (s *Store) SetArchived(ctx context.Context, id int64, archived bool) error {
-	var when any
-	if archived {
-		when = time.Now()
-	}
-
-	tag, err := s.pool.Exec(ctx, `UPDATE articles SET archived_at = $2 WHERE id = $1`, id, when)
+	// A retry after a lost response must not change the date of the read.
+	tag, err := s.pool.Exec(ctx, `UPDATE articles SET archived_at =
+ CASE WHEN $2 THEN COALESCE(archived_at, now()) END WHERE id = $1`, id, archived)
 	if err != nil {
 		return fmt.Errorf("set archived on article %d: %w", id, err)
 	}
@@ -315,13 +315,18 @@ type DayNavigation struct {
 
 // articleColumnsArchived is articleColumns plus the archived marker, for the
 // screens that show a read/unread state.
-const articleColumnsArchived = articleColumns + `, a.archived_at`
+const articleColumnsArchived = articleColumns + `, a.archived_at,
+ CASE WHEN (a.url LIKE 'imap://%' OR a.url LIKE 'imaps://%') AND a.content_quality NOT IN ('mismatched','unavailable')
+ THEN a.full_text ELSE '' END`
 
 func collectArchivable(rows pgx.Rows, what string) ([]domain.Article, error) {
 	articles, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Article, error) {
 		var a domain.Article
-		var archived *time.Time
-		err := row.Scan(append(articleScanTargets(&a), &archived)...)
+		var published, archived *time.Time
+		err := row.Scan(append(articleScanTargets(&a, &published), &archived, &a.FullText)...)
+		if published != nil {
+			a.PublishedAt = *published
+		}
 		if archived != nil {
 			a.ArchivedAt = *archived
 		}
@@ -331,4 +336,36 @@ func collectArchivable(rows pgx.Rows, what string) ([]domain.Article, error) {
 		return nil, fmt.Errorf("read %s: %w", what, err)
 	}
 	return articles, nil
+}
+
+// CountArchive matches Archive independently of its page offset.
+func (s *Store) CountArchive(ctx context.Context, interests []string) (int, error) {
+	var count int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM articles WHERE categories && $1::text[]`, interests).Scan(&count)
+	return count, err
+}
+
+// DigestPreview returns cumulative counts indexed by minimum score. Fetch
+// only the histogram, so moving the slider never transfers individual items.
+func (s *Store) DigestPreview(ctx context.Context, interests []string) ([101]int, error) {
+	var counts [101]int
+	rows, err := s.pool.Query(ctx, `SELECT score,count(*) FROM articles
+ WHERE processed_at IS NOT NULL AND archived_at IS NULL AND score IS NOT NULL
+ AND collected_at > now() - interval '24 hours' AND collected_at <= now()
+ AND categories && $1::text[] GROUP BY score`, interests)
+	if err != nil {
+		return counts, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var score, n int
+		if err := rows.Scan(&score, &n); err != nil {
+			return counts, err
+		}
+		counts[score] = n
+	}
+	for score := 99; score >= 0; score-- {
+		counts[score] += counts[score+1]
+	}
+	return counts, rows.Err()
 }

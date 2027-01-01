@@ -58,9 +58,17 @@ func (s *Store) SaveSchedule(ctx context.Context, schedule config.CollectionSche
 	if err != nil {
 		return err
 	}
+	var paused *string
+	if schedule.Every == 0 && schedule.PausedEvery != 0 {
+		if schedule.PausedEvery < time.Minute {
+			return fmt.Errorf("invalid paused interval")
+		}
+		value := schedule.PausedEvery.String()
+		paused = &value
+	}
 	_, err = s.pool.Exec(ctx, `
-		UPDATE app_settings SET collect_every=$1, collect_at=$2, updated_at=now()
-		WHERE singleton`, validated.Every.String(), validated.At.String())
+		UPDATE app_settings SET collect_every=$1, collect_at=$2, paused_every=$3, updated_at=now()
+		WHERE singleton`, validated.Every.String(), validated.At.String(), paused)
 	if err != nil {
 		return fmt.Errorf("save collection schedule: %w", err)
 	}
@@ -69,22 +77,21 @@ func (s *Store) SaveSchedule(ctx context.Context, schedule config.CollectionSche
 
 // SaveSetupInterests persists the first wizard step without enabling Ziba.
 func (s *Store) SaveSetupInterests(ctx context.Context, interests config.Interests) error {
-	if err := config.ValidateInterests(interests); err != nil {
-		return err
+	if len(interests.Topics) > 0 {
+		if err := config.ValidateInterests(interests); err != nil {
+			return err
+		}
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("begin setup interests: %w", err)
+		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `DELETE FROM interests`); err != nil {
-		return fmt.Errorf("clear setup interests: %w", err)
+	if err := requireDraft(ctx, tx); err != nil {
+		return err
 	}
-	for position, interest := range interests.Topics {
-		if _, err := tx.Exec(ctx, `INSERT INTO interests (topic, priority, subtopics, note, position) VALUES ($1,$2,$3,$4,$5)`,
-			interest.Topic, interest.Priority, stringSlice(interest.Subtopics), interest.Note, position); err != nil {
-			return fmt.Errorf("save setup interest %q: %w", interest.Topic, err)
-		}
+	if err := writeInterests(ctx, tx, interests); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE app_settings SET threshold=$1, updated_at=now() WHERE singleton`, interests.Threshold); err != nil {
 		return fmt.Errorf("save setup threshold: %w", err)
@@ -97,7 +104,7 @@ func (s *Store) SaveSetupInterests(ctx context.Context, interests config.Interes
 
 // SaveSetupSources persists wizard source drafts without enabling Ziba.
 func (s *Store) SaveSetupSources(ctx context.Context, interests config.Interests, sources []domain.Source) error {
-	return s.saveConfiguration(ctx, interests, sources, false, false)
+	return s.saveConfiguration(ctx, interests, sources, false, false, true)
 }
 
 // DeleteSetupSource removes a draft created before setup completed. Collection
@@ -106,7 +113,8 @@ func (s *Store) SaveSetupSources(ctx context.Context, interests config.Interests
 func (s *Store) DeleteSetupSource(ctx context.Context, id int64) error {
 	tag, err := s.pool.Exec(ctx, `
 		DELETE FROM sources
-		WHERE id=$1 AND NOT (SELECT configured FROM app_settings WHERE singleton)`, id)
+		WHERE id=$1 AND NOT (SELECT configured FROM app_settings WHERE singleton)
+ AND NOT EXISTS (SELECT FROM raw_items WHERE source_id=$1)`, id)
 	if err != nil {
 		return fmt.Errorf("delete setup source: %w", err)
 	}
@@ -119,13 +127,13 @@ func (s *Store) DeleteSetupSource(ctx context.Context, id int64) error {
 // Configuration returns one consistent snapshot from PostgreSQL.
 func (s *Store) Configuration(ctx context.Context) (Configuration, error) {
 	var out Configuration
-	var every, at sql.NullString
+	var every, at, paused sql.NullString
 	if err := s.pool.QueryRow(ctx, `
-		SELECT configured, threshold, collect_every, collect_at,
+		SELECT configured, threshold, collect_every, collect_at, paused_every,
 		       linkwarden_enabled, linkwarden_url, linkwarden_auth,
 		       linkwarden_username, linkwarden_password, linkwarden_token
 		FROM app_settings WHERE singleton`).Scan(
-		&out.Configured, &out.Interests.Threshold, &every, &at,
+		&out.Configured, &out.Interests.Threshold, &every, &at, &paused,
 		&out.Linkwarden.Enabled, &out.Linkwarden.URL, &out.Linkwarden.Auth,
 		&out.Linkwarden.Username, &out.Linkwarden.Password, &out.Linkwarden.Token); err != nil {
 		return out, fmt.Errorf("read application settings: %w", err)
@@ -138,15 +146,22 @@ func (s *Store) Configuration(ctx context.Context) (Configuration, error) {
 		}
 	}
 
+	if paused.Valid && out.Schedule.Every == 0 {
+		var err error
+		out.Schedule.PausedEvery, err = time.ParseDuration(paused.String)
+		if err != nil {
+			return out, fmt.Errorf("read paused schedule: %w", err)
+		}
+	}
 	rows, err := s.pool.Query(ctx, `
-		SELECT topic, priority, subtopics, note
+		SELECT id, topic, priority, subtopics, note
 		FROM interests ORDER BY position, id`)
 	if err != nil {
 		return out, fmt.Errorf("query interests: %w", err)
 	}
 	out.Interests.Topics, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (config.Interest, error) {
 		var interest config.Interest
-		err := row.Scan(&interest.Topic, &interest.Priority, &interest.Subtopics, &interest.Note)
+		err := row.Scan(&interest.ID, &interest.Topic, &interest.Priority, &interest.Subtopics, &interest.Note)
 		return interest, err
 	})
 	if err != nil {
@@ -157,7 +172,7 @@ func (s *Store) Configuration(ctx context.Context) (Configuration, error) {
 		SELECT id, name, type, url, enabled, created_at, roundup, browser_fetch,
 		       collect_from, newsletter_folder, newsletter_username,
 		       newsletter_password, newsletter_days, newsletter_max
-		FROM sources WHERE type IN ('rss', 'newsletter') ORDER BY name, id`)
+		FROM sources WHERE type IN ('rss', 'newsletter') ORDER BY CASE WHEN NOT (SELECT configured FROM app_settings WHERE singleton) THEN id END, name, id`)
 	if err != nil {
 		return out, fmt.Errorf("query configured sources: %w", err)
 	}
@@ -226,32 +241,35 @@ func scanConfiguredSource(row pgx.CollectableRow) (domain.Source, error) {
 // SaveConfiguration atomically replaces interests and upserts sources. Source
 // IDs are retained by their natural key, preserving every existing article.
 func (s *Store) SaveConfiguration(ctx context.Context, interests config.Interests, sources []domain.Source) error {
-	return s.saveConfiguration(ctx, interests, sources, true, false)
+	return s.saveConfiguration(ctx, interests, sources, true, false, false)
 }
 
 // FinishSetup enables Ziba and optionally queues one immediate first run in the
 // same transaction, so a restart between those actions cannot lose the request.
 func (s *Store) FinishSetup(ctx context.Context, interests config.Interests, sources []domain.Source, collectNow bool) error {
-	return s.saveConfiguration(ctx, interests, sources, true, collectNow)
+	if len(sources) == 0 {
+		return fmt.Errorf("add at least one source")
+	}
+	return s.saveConfiguration(ctx, interests, sources, true, collectNow, true)
 }
 
-func (s *Store) saveConfiguration(ctx context.Context, interests config.Interests, sources []domain.Source, configured, collectNow bool) error {
+func (s *Store) saveConfiguration(ctx context.Context, interests config.Interests, sources []domain.Source, configured, collectNow, setup bool) error {
+	if err := config.ValidateInterests(interests); err != nil {
+		return err
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin configuration update: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
-	if _, err := tx.Exec(ctx, `DELETE FROM interests`); err != nil {
-		return fmt.Errorf("clear interests: %w", err)
-	}
-	for position, interest := range interests.Topics {
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO interests (topic, priority, subtopics, note, position)
-			VALUES ($1, $2, $3, $4, $5)`, interest.Topic, interest.Priority,
-			stringSlice(interest.Subtopics), interest.Note, position); err != nil {
-			return fmt.Errorf("save interest %q: %w", interest.Topic, err)
+	if setup {
+		if err := requireDraft(ctx, tx); err != nil {
+			return err
 		}
+	}
+	if err := writeInterests(ctx, tx, interests); err != nil {
+		return err
 	}
 	keep := make([]int64, 0, len(sources))
 	for _, src := range sources {
@@ -260,6 +278,17 @@ func (s *Store) saveConfiguration(ctx context.Context, interests config.Interest
 		if src.Newsletter != nil {
 			folder, username, password = src.Newsletter.Folder, src.Newsletter.Username, src.Newsletter.Password
 			days, maxMessages = src.Newsletter.LookBackDays, src.Newsletter.MaxMessages
+		}
+		// Only an unused draft may change its natural key in place. Once a
+		// source has history the old record stays attached to its articles.
+		if !configured && src.ID > 0 {
+			if _, err := tx.Exec(ctx, `UPDATE sources SET type=$2,url=$3 WHERE id=$1
+ AND NOT EXISTS (SELECT FROM articles WHERE source_id=$1)
+ AND NOT EXISTS (SELECT FROM raw_items WHERE source_id=$1)
+ AND NOT EXISTS (SELECT FROM newsletter_messages WHERE source_id=$1)
+ AND NOT EXISTS (SELECT FROM reports WHERE source_id=$1)`, src.ID, src.Type, src.URL); err != nil {
+				return fmt.Errorf("update draft address: %w", err)
+			}
 		}
 		var id int64
 		err := tx.QueryRow(ctx, `
@@ -410,4 +439,45 @@ func ValidateSourceInput(in SourceInput, existing *domain.Source) (domain.Source
 		src.Newsletter = &domain.NewsletterOptions{Folder: folder, Username: username, Password: password, LookBackDays: days, MaxMessages: in.MaxMessages}
 	}
 	return src, nil
+}
+
+func requireDraft(ctx context.Context, tx pgx.Tx) error {
+	var configured bool
+	if err := tx.QueryRow(ctx, `SELECT configured FROM app_settings WHERE singleton FOR UPDATE`).Scan(&configured); err != nil {
+		return err
+	}
+	if configured {
+		return fmt.Errorf("setup already completed")
+	}
+	return nil
+}
+
+// Keep each existing row's identity across edits and remove only dropped rows.
+func writeInterests(ctx context.Context, tx pgx.Tx, interests config.Interests) error {
+	keep := make([]int64, 0, len(interests.Topics))
+	for _, v := range interests.Topics {
+		if v.ID != 0 {
+			keep = append(keep, v.ID)
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM interests WHERE NOT (id=ANY($1))`, keep); err != nil {
+		return err
+	}
+	for position, v := range interests.Topics {
+		args := []any{v.Topic, v.Priority, stringSlice(v.Subtopics), v.Note, position}
+		if v.ID == 0 {
+			if _, err := tx.Exec(ctx, `INSERT INTO interests (topic,priority,subtopics,note,position) VALUES ($1,$2,$3,$4,$5)`, args...); err != nil {
+				return err
+			}
+		} else {
+			result, err := tx.Exec(ctx, `UPDATE interests SET topic=$1,priority=$2,subtopics=$3,note=$4,position=$5 WHERE id=$6`, append(args, v.ID)...)
+			if err != nil {
+				return err
+			}
+			if result.RowsAffected() != 1 {
+				return fmt.Errorf("interest changed, reload and try again")
+			}
+		}
+	}
+	return nil
 }

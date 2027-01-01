@@ -39,7 +39,11 @@ func TestSetupRemovalRequiresPostAndFreshConfiguration(t *testing.T) {
 					} else if token == "invalid" {
 						query.Set("csrf_token", "wrong-token")
 					}
-					req := httptest.NewRequest(method, path+"?"+query.Encode(), nil)
+					version := itemVersion(saved.Interests.Topics[0])
+					if kind == "source" {
+						version = itemVersion(saved.Sources[0])
+					}
+					req := httptest.NewRequest(method, path+"?"+query.Encode(), strings.NewReader("version="+version))
 					req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 					rec := httptest.NewRecorder()
 					configurationHandler(t, db).ServeHTTP(rec, req)

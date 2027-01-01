@@ -16,8 +16,8 @@
        Both copies stay in step: the script toggles every control for the
        article, not just the one that was clicked. */}}
   <div class="actions">
-    {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank">Open original ↗</a>{{end}}
-    {{if $.LinkwardenEnabled}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
+    {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>{{end}}
+    {{if and $.LinkwardenEnabled .HasOriginal}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
     <a class="button secondary" href="/article/{{.ID}}/report">Report a problem</a>
     {{template "archiveButton" .}}
   </div>
@@ -52,7 +52,7 @@
         {{if .HasOriginal}}
         Reliable article text could not be retrieved — the page may be behind
         a paywall, may have refused the request, or may have returned a different page. Use
-        <a href="{{.URL}}" rel="noreferrer noopener" target="_blank">Open original ↗</a>
+        <a href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>
         to read it at the source.
         {{else}}
         Readable text is unavailable for this article.
@@ -64,8 +64,8 @@
     <p class="entities">Mentions: {{join .Entities ", "}}</p>
   {{end}}
   <div class="actions">
-    {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank">Open original ↗</a>{{end}}
-    {{if $.LinkwardenEnabled}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
+    {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>{{end}}
+    {{if and $.LinkwardenEnabled .HasOriginal}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
     <a class="button secondary" href="/article/{{.ID}}/report">Report a problem</a>
     {{template "archiveButton" .}}
   </div>

@@ -19,6 +19,7 @@ type Interests struct {
 // Interest is one topic, with as much context as the reader cares to give. The
 // notes matter: they are what turns a keyword list into a description of taste.
 type Interest struct {
+	ID        int64 `json:"-"` // Persisted identity, independent of list position and name.
 	Topic     string
 	Priority  int
 	Subtopics []string

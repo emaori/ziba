@@ -1,0 +1,12 @@
+{{define "content"}}{{template "preferences" .}}{{end}}
+{{define "preference"}}
+<h2>Appearance</h2><p>Choose how Ziba looks in this browser.</p>
+<form action="/appearance" method="post" class="settings-form">{{template "csrf" .}}
+  <fieldset class="specimens"><legend>Reading style</legend>
+    {{range styles}}<button class="type-specimen" name="style" value="{{.}}" data-specimen="{{.}}" aria-pressed="{{eq $.Style .}}"><span>{{.}}</span><strong>Today’s digest</strong><span>Stories worth your time.</span></button>{{end}}
+  </fieldset>
+  <fieldset class="palette"><legend>Theme</legend>
+    {{range themes}}<button name="theme" value="{{.}}" aria-pressed="{{eq $.Theme .}}">{{themeIcon .}} {{.}}</button>{{end}}
+  </fieldset>
+</form>
+{{end}}

@@ -6,13 +6,13 @@
 
   {{/* A real date picker rather than a strip of days. The browser supplies the
        calendar; min and max keep it inside the span that actually holds
-       something. The interest travels as a hidden field so changing the date
+       something. The interest travels with the form so changing the date
        does not silently drop the filter.
 
        The arrows step to the nearest day that has articles, not to yesterday:
        stepping one empty day at a time through a quiet week is not navigation. */}}
   <form class="daypick" method="get" action="/day">
-    {{if .Interest}}<input type="hidden" name="interest" value="{{.Interest}}">{{end}}
+    <label>Interest<select name="interest" data-view data-submit><option value="">All interests</option>{{range .Interests}}<option {{if eq . $.Interest}}selected{{end}}>{{.}}</option>{{end}}</select></label>
 
     {{if .Nav.Prev.IsZero}}
       <span class="step off" aria-hidden="true">←</span>
@@ -41,6 +41,7 @@
 
   {{if .Articles}}
     {{range .Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
+    {{template "backToTop" .}}
   {{else}}
     <p class="note">
       Nothing published on this day.

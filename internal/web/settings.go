@@ -45,6 +45,10 @@ func (s *Server) setupGate(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if r.Method == http.MethodPost && (strings.HasPrefix(r.URL.Path, "/setup/") || strings.HasPrefix(r.URL.Path, "/settings/")) {
+			s.settingsWrite.Lock()
+			defer s.settingsWrite.Unlock()
+		}
 		cfg, err := s.currentConfiguration(r)
 		if err != nil {
 			s.fail(w, r, err)
@@ -57,19 +61,24 @@ func (s *Server) setupGate(next http.Handler) http.Handler {
 			r = r.WithContext(context.WithValue(r.Context(), requestConfigurationKey{}, cfg))
 		}
 		setup := strings.HasPrefix(r.URL.Path, "/setup")
-		if !cfg.Configured && !setup {
-			http.Redirect(w, r, "/setup/interests", http.StatusSeeOther)
+		if !cfg.Configured && !setup && r.URL.Path != "/appearance" {
+			http.Redirect(w, r, "/setup", http.StatusSeeOther)
 			return
 		}
 		if cfg.Configured && setup {
 			http.Redirect(w, r, "/settings/interests", http.StatusSeeOther)
 			return
 		}
+		if setup && len(cfg.Interests.Topics) == 0 && strings.HasPrefix(r.URL.Path, "/setup/source") {
+			http.Redirect(w, r, "/setup/interests", http.StatusSeeOther)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }
 func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
-	http.Redirect(w, r, "/setup/interests", http.StatusSeeOther)
+	cfg, _ := s.currentConfiguration(r)
+	s.render(w, r, "setup.html", &settingsPage{layoutData: layoutData{Title: "How Ziba works", SetupMode: true}, Settings: cfg})
 }
 
 func (s *Server) handleSetupInterests(w http.ResponseWriter, r *http.Request) {
@@ -78,12 +87,12 @@ func (s *Server) handleSetupInterests(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.render(w, r, "setup_interests.html", &settingsPage{layoutData: layoutData{Title: "Welcome", SetupMode: true}, Settings: cfg, InterestPresets: interestPresets})
+	s.render(w, r, "setup_interests.html", &settingsPage{layoutData: layoutData{Title: "Welcome", SetupMode: true}, SettingsSection: "interests", Settings: cfg, InterestPresets: interestPresets})
 }
 func (s *Server) handleSetupSources(w http.ResponseWriter, r *http.Request) {
 	_, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cfg, err := s.currentConfiguration(r)
@@ -101,19 +110,19 @@ func (s *Server) handleSetupSources(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(cfg.Sources) == 0 {
-			s.render(w, r, "setup_sources.html", &settingsPage{layoutData: layoutData{Title: "Sources", SetupMode: true}, Settings: cfg, SourcePresets: sourcePresets, Error: "add at least one source"})
+			s.render(w, r, "setup_sources.html", &settingsPage{layoutData: layoutData{Title: "Sources", SetupMode: true}, SettingsSection: "sources", Settings: cfg, SourcePresets: sourcePresets, Error: "add at least one source"})
 			return
 		}
 		http.Redirect(w, r, "/setup/schedule", http.StatusSeeOther)
 		return
 	}
-	s.render(w, r, "setup_sources.html", &settingsPage{layoutData: layoutData{Title: "Sources", SetupMode: true}, Settings: cfg, SourcePresets: sourcePresets})
+	s.render(w, r, "setup_sources.html", &settingsPage{layoutData: layoutData{Title: "Sources", SetupMode: true}, SettingsSection: "sources", Settings: cfg, SourcePresets: sourcePresets})
 }
 
 func (s *Server) handleSetupSchedule(w http.ResponseWriter, r *http.Request) {
 	cs, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cfg, err := s.currentConfiguration(r)
@@ -129,21 +138,39 @@ func (s *Server) handleSetupSchedule(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/setup/sources", http.StatusSeeOther)
 		return
 	}
-	amount, unit := scheduleParts(cfg.Schedule.Every)
-	data := &settingsPage{layoutData: layoutData{Title: "Schedule", SetupMode: true}, Settings: cfg, ScheduleAmount: amount, ScheduleUnit: unit, ScheduleAt: cfg.Schedule.At.String()}
+	amount, unit := scheduleParts(preferredInterval(cfg.Schedule))
+	data := &settingsPage{layoutData: layoutData{Title: "Schedule", SetupMode: true}, SettingsSection: "schedule", Settings: cfg, CollectNow: true, Automatic: cfg.Schedule.Every > 0, ScheduleAmount: amount, ScheduleUnit: unit, ScheduleAt: cfg.Schedule.At.String()}
+	if c, err := r.Cookie("setup_first"); err == nil {
+		data.CollectNow = c.Value == "yes"
+	}
 	if r.Method == http.MethodPost {
 		if !s.validCSRF(r) {
 			http.Error(w, "invalid CSRF token", http.StatusForbidden)
 			return
 		}
+		data.CollectNow = r.Form.Get("collect_now") == "on"
+		data.Automatic = r.Form.Get("automatic") == "on"
 		data.ScheduleAt, data.ScheduleUnit = r.Form.Get("collect_at"), r.Form.Get("collect_every_unit")
 		data.ScheduleAmount, _ = strconv.Atoi(r.Form.Get("collect_every_amount"))
 		schedule, saveErr := parseScheduleForm(r)
 		if saveErr == nil {
-			saveErr = cs.SaveSchedule(r.Context(), schedule)
+			if saveErr = cs.SaveSchedule(r.Context(), schedule); saveErr != nil {
+				saveErr = fmt.Errorf("Could not save your schedule. Please try again.")
+			}
+		}
+		if saveErr == nil && r.PostForm.Get("back") == "sources" {
+			value := "no"
+			if data.CollectNow {
+				value = "yes"
+			}
+			http.SetCookie(w, &http.Cookie{Name: "setup_first", Value: value, Path: "/setup", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+			http.Redirect(w, r, "/setup/sources", http.StatusSeeOther)
+			return
 		}
 		if saveErr == nil {
-			saveErr = cs.FinishSetup(r.Context(), cfg.Interests, cfg.Sources, r.Form.Get("collect_now") == "on")
+			if saveErr = cs.FinishSetup(r.Context(), cfg.Interests, cfg.Sources, r.Form.Get("collect_now") == "on"); saveErr != nil {
+				saveErr = fmt.Errorf("Could not finish setup. Check your interests and sources, then try again.")
+			}
 		}
 		if saveErr == nil {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -155,17 +182,23 @@ func (s *Server) handleSetupSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Path == "/settings" {
-		http.Redirect(w, r, "/settings/interests", http.StatusSeeOther)
-		return
-	}
+
 	cfg, err := s.currentConfiguration(r)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	section := strings.TrimPrefix(r.URL.Path, "/settings/")
+	if section == "/settings" {
+		section = "interests"
+	}
+	if section == "integrations" {
+		section = "linkwarden"
+	}
 	tmpl := "settings_interests.html"
+	if section == "digest" || section == "appearance" {
+		tmpl = "settings_" + section + ".html"
+	}
 	if section == "sources" {
 		tmpl = "settings_sources.html"
 	} else if section == "schedule" {
@@ -173,10 +206,10 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 	} else if section == "linkwarden" {
 		tmpl = "settings_linkwarden.html"
 	}
-	amount, unit := scheduleParts(cfg.Schedule.Every)
+	amount, unit := scheduleParts(preferredInterval(cfg.Schedule))
 	form := cfg.Linkwarden
 	form.Password, form.Token = "", ""
-	s.render(w, r, tmpl, &settingsPage{layoutData: layoutData{Title: "Settings"}, Settings: cfg, SettingsSection: section, LinkwardenForm: form, InterestPresets: interestPresets, SourcePresets: sourcePresets, ScheduleAmount: amount, ScheduleUnit: unit, ScheduleAt: cfg.Schedule.At.String()})
+	s.render(w, r, tmpl, &settingsPage{layoutData: layoutData{Title: "Settings"}, Settings: cfg, SettingsSection: section, Root: r.URL.Path == "/settings", Automatic: cfg.Schedule.Every > 0, LinkwardenForm: form, InterestPresets: interestPresets, SourcePresets: sourcePresets, ScheduleAmount: amount, ScheduleUnit: unit, ScheduleAt: cfg.Schedule.At.String()})
 }
 
 func (s *Server) handleSettingsLinkwarden(w http.ResponseWriter, r *http.Request) {
@@ -186,7 +219,7 @@ func (s *Server) handleSettingsLinkwarden(w http.ResponseWriter, r *http.Request
 	}
 	cs, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	stored, err := cs.Configuration(r.Context())
@@ -205,7 +238,12 @@ func (s *Server) handleSettingsLinkwarden(w http.ResponseWriter, r *http.Request
 	if in.Token == "" {
 		in.Token = stored.Linkwarden.Token
 	}
-	if err = in.Validate(); err == nil && in.Enabled {
+	err = in.Validate()
+	if address, parseErr := url.Parse(strings.TrimSpace(in.URL)); parseErr != nil || address.User != nil || address.RawQuery != "" || address.Fragment != "" {
+		in.URL = ""
+		err = fmt.Errorf("Linkwarden address cannot contain credentials, a query, or a fragment")
+	}
+	if err == nil && in.Enabled {
 		s.linkwarden.Configure(in)
 		err = s.linkwarden.Test(r.Context())
 		if err != nil {
@@ -233,7 +271,7 @@ func (s *Server) handleSettingsSchedule(w http.ResponseWriter, r *http.Request) 
 	}
 	cs, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cfg, err := cs.Configuration(r.Context())
@@ -243,20 +281,22 @@ func (s *Server) handleSettingsSchedule(w http.ResponseWriter, r *http.Request) 
 	}
 	schedule, err := parseScheduleForm(r)
 	if err == nil {
-		err = cs.SaveSchedule(r.Context(), schedule)
+		if err = cs.SaveSchedule(r.Context(), schedule); err != nil {
+			err = fmt.Errorf("Could not save your schedule. Please try again.")
+		}
 	}
 	if err != nil {
 		amount, _ := strconv.Atoi(r.Form.Get("collect_every_amount"))
-		s.render(w, r, "settings_schedule.html", &settingsPage{layoutData: layoutData{Title: "Settings"}, Settings: cfg, SettingsSection: "schedule", ScheduleAmount: amount, ScheduleUnit: r.Form.Get("collect_every_unit"), ScheduleAt: r.Form.Get("collect_at"), Error: err.Error()})
+		s.render(w, r, "settings_schedule.html", &settingsPage{layoutData: layoutData{Title: "Settings"}, Settings: cfg, SettingsSection: "schedule", Automatic: r.Form.Get("automatic") == "on", ScheduleAmount: amount, ScheduleUnit: r.Form.Get("collect_every_unit"), ScheduleAt: r.Form.Get("collect_at"), Error: err.Error()})
 		return
 	}
-	http.Redirect(w, r, "/settings/schedule", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/schedule?saved=1", http.StatusSeeOther)
 }
 
 func (s *Server) handleInterestForm(w http.ResponseWriter, r *http.Request) {
 	cs, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cfg, err := s.currentConfiguration(r)
@@ -269,7 +309,7 @@ func (s *Server) handleInterestForm(w http.ResponseWriter, r *http.Request) {
 	if raw := r.PathValue("id"); raw != "" {
 		id, err = strconv.Atoi(raw)
 		if err != nil || id < 0 || id >= len(cfg.Interests.Topics) {
-			http.NotFound(w, r)
+			s.pageError(w, r, http.StatusNotFound, "404 page not found")
 			return
 		}
 	}
@@ -277,13 +317,24 @@ func (s *Server) handleInterestForm(w http.ResponseWriter, r *http.Request) {
 	if id >= 0 {
 		interest = cfg.Interests.Topics[id]
 	}
-	data := &settingsPage{layoutData: layoutData{Title: "Interest", SetupMode: setup}, Settings: cfg, SettingsSection: "interests", InterestForm: interest, InterestIndex: id, EditingInterest: id >= 0, CancelURL: modeURL(setup, "/setup/interests", "/settings/interests")}
+	data := &settingsPage{layoutData: layoutData{Title: "Interest", SetupMode: setup}, Settings: cfg, SettingsSection: "interests", Version: itemVersion(interest), InterestForm: interest, InterestIndex: id, EditingInterest: id >= 0, CancelURL: modeURL(setup, "/setup/interests", "/settings/interests")}
 	if r.Method == http.MethodPost {
 		if !s.validCSRF(r) {
 			http.Error(w, "invalid CSRF token", http.StatusForbidden)
 			return
 		}
+		if id >= 0 && !unchanged(w, r, interest) {
+			return
+		}
 		interest, err = parseInterest(r)
+		if id >= 0 {
+			interest.ID = cfg.Interests.Topics[id].ID
+		}
+		for i, other := range cfg.Interests.Topics {
+			if i != id && strings.EqualFold(other.Topic, interest.Topic) {
+				err = fmt.Errorf("this interest already exists")
+			}
+		}
 		data.InterestForm = interest
 		candidate := append([]config.Interest(nil), cfg.Interests.Topics...)
 		if id >= 0 {
@@ -302,14 +353,36 @@ func (s *Server) handleInterestForm(w http.ResponseWriter, r *http.Request) {
 			} else {
 				err = cs.SaveConfiguration(r.Context(), updated, cfg.Sources)
 			}
+			if err != nil {
+				err = fmt.Errorf("Could not save your interest. Please try again.")
+			}
 		}
 		if err == nil {
-			http.Redirect(w, r, data.CancelURL, http.StatusSeeOther)
+			target := data.CancelURL
+			if r.PostForm.Has("return_item") {
+				target += fmt.Sprintf("#interest-%d", max(id, 0))
+				if id < 0 {
+					target = fmt.Sprintf("%s#interest-%d", data.CancelURL, len(updated.Topics)-1)
+				}
+			}
+			http.Redirect(w, r, target, http.StatusSeeOther)
 			return
 		}
 		data.Error = err.Error()
 	}
+	if id >= 0 {
+		data.CancelURL += fmt.Sprintf("#interest-%d", id)
+	}
 	s.render(w, r, "interest_form.html", data)
+}
+
+// A native setup submission returns to the same suggestion button, even
+// when the list now has no entries. Dedicated editors return to their row.
+func suggestionTarget(r *http.Request, target string) string {
+	if id := r.PostForm.Get("return_suggestion"); id != "" && strings.HasPrefix(target, "/setup/") {
+		return target + "#suggestion-" + url.PathEscape(id)
+	}
+	return target
 }
 
 func (s *Server) handleInterestPreset(w http.ResponseWriter, r *http.Request) {
@@ -319,7 +392,7 @@ func (s *Server) handleInterestPreset(w http.ResponseWriter, r *http.Request) {
 	}
 	cs, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cfg, err := cs.Configuration(r.Context())
@@ -335,12 +408,13 @@ func (s *Server) handleInterestPreset(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if found == nil {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	for _, v := range cfg.Interests.Topics {
 		if strings.EqualFold(v.Topic, found.Topic) {
-			http.Redirect(w, r, modeURL(strings.HasPrefix(r.URL.Path, "/setup/"), "/setup/interests", "/settings/interests"), http.StatusSeeOther)
+			target := modeURL(strings.HasPrefix(r.URL.Path, "/setup/"), "/setup/interests", "/settings/interests")
+			http.Redirect(w, r, suggestionTarget(r, target), http.StatusSeeOther)
 			return
 		}
 	}
@@ -355,50 +429,53 @@ func (s *Server) handleInterestPreset(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, modeURL(setup, "/setup/interests", "/settings/interests"), http.StatusSeeOther)
+	target := modeURL(setup, "/setup/interests", "/settings/interests")
+	if r.PostForm.Has("return_item") {
+		target += fmt.Sprintf("#interest-%d", len(cfg.Interests.Topics)-1)
+	}
+	http.Redirect(w, r, suggestionTarget(r, target), http.StatusSeeOther)
 }
 
 func (s *Server) handleSetupInterestRemove(w http.ResponseWriter, r *http.Request) {
 	cs, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cfg, err := s.currentConfiguration(r)
 	id, parseErr := strconv.Atoi(r.PathValue("id"))
 	if err != nil || parseErr != nil || id < 0 || id >= len(cfg.Interests.Topics) {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	if r.Method != http.MethodPost {
-		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove interest", SetupMode: true}, RemoveName: cfg.Interests.Topics[id].Topic, RemoveKind: "interest", RemoveAction: r.URL.Path, CancelURL: "/setup/interests"})
+		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove interest", SetupMode: true}, Version: itemVersion(cfg.Interests.Topics[id]), RemoveName: cfg.Interests.Topics[id].Topic, RemoveKind: "interest", RemoveAction: r.URL.Path, CancelURL: "/setup/interests"})
 		return
 	}
 	if !s.validCSRF(r) {
 		http.Error(w, "invalid CSRF token", http.StatusForbidden)
 		return
 	}
-	if len(cfg.Interests.Topics) == 1 {
-		s.render(w, r, "setup_interests.html", &settingsPage{layoutData: layoutData{Title: "Welcome", SetupMode: true}, Settings: cfg, InterestPresets: interestPresets, Error: "add another interest before removing the only one"})
+	if !unchanged(w, r, cfg.Interests.Topics[id]) {
 		return
 	}
-	cfg.Interests.Topics = append(cfg.Interests.Topics[:id], cfg.Interests.Topics[id+1:]...)
+	cfg.Interests.Topics = append(cfg.Interests.Topics[:id:id], cfg.Interests.Topics[id+1:]...)
 	if err := cs.SaveSetupInterests(r.Context(), cfg.Interests); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/setup/interests", http.StatusSeeOther)
+	http.Redirect(w, r, suggestionTarget(r, "/setup/interests"), http.StatusSeeOther)
 }
 
 func (s *Server) handleSetupSourceRemove(w http.ResponseWriter, r *http.Request) {
 	cs, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id < 1 {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cfg, err := s.currentConfiguration(r)
@@ -407,28 +484,33 @@ func (s *Server) handleSetupSourceRemove(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var name string
+	var selected domain.Source
 	for _, source := range cfg.Sources {
 		if source.ID == id {
 			name = source.Name
+			selected = source
 		}
 	}
 	if name == "" {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	if r.Method != http.MethodPost {
-		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove source", SetupMode: true}, RemoveName: name, RemoveKind: "source", RemoveAction: r.URL.Path, CancelURL: "/setup/sources"})
+		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove source", SetupMode: true}, Version: itemVersion(selected), RemoveName: name, RemoveKind: "source", RemoveAction: r.URL.Path, CancelURL: "/setup/sources"})
 		return
 	}
 	if !s.validCSRF(r) {
 		http.Error(w, "invalid CSRF token", http.StatusForbidden)
 		return
 	}
-	if err := cs.DeleteSetupSource(r.Context(), id); err != nil {
-		http.NotFound(w, r)
+	if !unchanged(w, r, selected) {
 		return
 	}
-	http.Redirect(w, r, "/setup/sources", http.StatusSeeOther)
+	if err := cs.DeleteSetupSource(r.Context(), id); err != nil {
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
+		return
+	}
+	http.Redirect(w, r, suggestionTarget(r, "/setup/sources"), http.StatusSeeOther)
 }
 
 func (s *Server) handleThreshold(w http.ResponseWriter, r *http.Request) {
@@ -438,7 +520,7 @@ func (s *Server) handleThreshold(w http.ResponseWriter, r *http.Request) {
 	}
 	cs, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cfg, err := cs.Configuration(r.Context())
@@ -452,16 +534,17 @@ func (s *Server) handleThreshold(w http.ResponseWriter, r *http.Request) {
 		err = cs.SaveConfiguration(r.Context(), cfg.Interests, cfg.Sources)
 	}
 	if err != nil {
-		s.render(w, r, "settings_interests.html", &settingsPage{layoutData: layoutData{Title: "Settings"}, Settings: cfg, SettingsSection: "interests", InterestPresets: interestPresets, Error: err.Error()})
+		stored, _ := s.currentConfiguration(r)
+		s.render(w, r, "settings_digest.html", &settingsPage{layoutData: layoutData{Title: "Digest"}, Settings: stored, SettingsSection: "digest", ThresholdInput: r.Form.Get("threshold"), Error: "Enter a minimum score from 0 to 100. If the problem persists, try again."})
 		return
 	}
-	http.Redirect(w, r, "/settings/interests", http.StatusSeeOther)
+	http.Redirect(w, r, "/settings/digest?saved=1", http.StatusSeeOther)
 }
 
 func (s *Server) handleSource(w http.ResponseWriter, r *http.Request) {
 	cs, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cfg, err := s.currentConfiguration(r)
@@ -470,7 +553,14 @@ func (s *Server) handleSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	setup := strings.HasPrefix(r.URL.Path, "/setup/")
-	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var id int64
+	if raw := r.PathValue("id"); raw != "" {
+		id, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || id < 1 {
+			s.pageError(w, r, http.StatusNotFound, "404 page not found")
+			return
+		}
+	}
 	var existing *domain.Source
 	input := store.SourceInput{ID: id, Type: "rss", Enabled: true, Days: 1}
 	for i := range cfg.Sources {
@@ -481,19 +571,34 @@ func (s *Server) handleSource(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if id != 0 && existing == nil {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cancel := modeURL(setup, "/setup/sources", "/settings/sources")
-	data := &settingsPage{layoutData: layoutData{Title: "Source", SetupMode: setup}, Settings: cfg, SettingsSection: "sources", Source: input, EditingSource: existing != nil, CancelURL: cancel}
+	data := &settingsPage{layoutData: layoutData{Title: "Source", SetupMode: setup}, Settings: cfg, SettingsSection: "sources", Source: input, Version: itemVersion(existing), EditingSource: existing != nil, CancelURL: cancel}
 	if r.Method == http.MethodPost {
 		if !s.validCSRF(r) {
 			http.Error(w, "invalid CSRF token", http.StatusForbidden)
 			return
 		}
+		if existing != nil && !unchanged(w, r, existing) {
+			return
+		}
 		input = parseSourceInput(r, id)
 		data.Source = input
+		data.Source.Username, data.Source.Password = "", ""
+		if parsed, err := url.Parse(input.URL); err != nil || parsed.User != nil {
+			data.Source.URL = ""
+			data.Error = "Enter an address without credentials. Use the separate username and password fields."
+			s.render(w, r, "source.html", data)
+			return
+		}
 		src, saveErr := store.ValidateSourceInput(input, existing)
+		for _, other := range cfg.Sources {
+			if other.ID != id && other.Type == src.Type && other.URL == src.URL {
+				saveErr = fmt.Errorf("this source address already exists")
+			}
+		}
 		if saveErr == nil {
 			if existing == nil {
 				cfg.Sources = append(cfg.Sources, src)
@@ -509,12 +614,21 @@ func (s *Server) handleSource(w http.ResponseWriter, r *http.Request) {
 			} else {
 				saveErr = cs.SaveConfiguration(r.Context(), cfg.Interests, cfg.Sources)
 			}
+			if saveErr != nil {
+				saveErr = fmt.Errorf("Could not save your source. Please try again.")
+			}
 		}
 		if saveErr == nil {
+			if r.PostForm.Has("return_item") {
+				cancel = sourceReturnURL(r, cs, src, cancel)
+			}
 			http.Redirect(w, r, cancel, http.StatusSeeOther)
 			return
 		}
 		data.Error = saveErr.Error()
+	}
+	if existing != nil {
+		data.CancelURL += fmt.Sprintf("#source-%d", existing.ID)
 	}
 	s.render(w, r, "source.html", data)
 }
@@ -526,7 +640,7 @@ func (s *Server) handleSourcePreset(w http.ResponseWriter, r *http.Request) {
 	}
 	cs, ok := s.configStore()
 	if !ok {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	cfg, err := cs.Configuration(r.Context())
@@ -542,14 +656,14 @@ func (s *Server) handleSourcePreset(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if input == nil {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	setup := strings.HasPrefix(r.URL.Path, "/setup/")
 	redirect := modeURL(setup, "/setup/sources", "/settings/sources")
 	for _, v := range cfg.Sources {
 		if v.URL == input.URL {
-			http.Redirect(w, r, redirect, http.StatusSeeOther)
+			http.Redirect(w, r, suggestionTarget(r, redirect), http.StatusSeeOther)
 			return
 		}
 	}
@@ -566,7 +680,22 @@ func (s *Server) handleSourcePreset(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, redirect, http.StatusSeeOther)
+	if r.PostForm.Has("return_item") {
+		redirect = sourceReturnURL(r, cs, src, redirect)
+	}
+	http.Redirect(w, r, suggestionTarget(r, redirect), http.StatusSeeOther)
+}
+
+func sourceReturnURL(r *http.Request, cs configurationStore, src domain.Source, target string) string {
+	fresh, err := cs.Configuration(r.Context())
+	if err == nil {
+		for _, saved := range fresh.Sources {
+			if saved.Type == src.Type && saved.URL == src.URL {
+				return fmt.Sprintf("%s#source-%d", target, saved.ID)
+			}
+		}
+	}
+	return target
 }
 
 func modeURL(setup bool, a, b string) string {
@@ -589,29 +718,51 @@ func parseScheduleForm(r *http.Request) (config.CollectionSchedule, error) {
 		return config.CollectionSchedule{}, fmt.Errorf("run every must be zero or a positive whole number")
 	}
 	unit := r.Form.Get("collect_every_unit")
-	var every time.Duration
+	if r.Form.Has("schedule_switch") && amount < 1 {
+		return config.CollectionSchedule{}, fmt.Errorf("run every must be a positive whole number")
+	}
+	var suffix string
 	switch unit {
 	case "minutes":
-		every = time.Duration(amount) * time.Minute
+		suffix = "m"
 	case "hours":
-		every = time.Duration(amount) * time.Hour
+		suffix = "h"
 	default:
 		return config.CollectionSchedule{}, fmt.Errorf("choose minutes or hours for run every")
 	}
-	return config.ParseCollectionSchedule(every.String(), r.Form.Get("collect_at"))
+	if r.Form.Get("collect_at") == "" {
+		return config.CollectionSchedule{}, fmt.Errorf("enter a daily start time")
+	}
+	schedule, err := config.ParseCollectionSchedule(strconv.Itoa(amount)+suffix, r.Form.Get("collect_at"))
+	if r.Form.Has("schedule_switch") && r.Form.Get("automatic") != "on" {
+		schedule.PausedEvery = schedule.Every
+		schedule.Every = 0
+	}
+	return schedule, err
 }
 func parseInterest(r *http.Request) (config.Interest, error) {
 	_ = r.ParseForm()
 	p, err := strconv.Atoi(r.Form.Get("priority"))
-	if err != nil {
-		return config.Interest{}, fmt.Errorf("priority must be a number")
+	topic := config.Interest{Topic: strings.TrimSpace(r.Form.Get("topic")), Priority: p, Subtopics: splitComma(r.Form.Get("subtopics")), Note: strings.TrimSpace(r.Form.Get("note"))}
+	if err != nil || p > 2147483647 {
+		return topic, fmt.Errorf("priority must be a number from 1 to 2147483647")
 	}
-	return config.Interest{Topic: strings.TrimSpace(r.Form.Get("topic")), Priority: p, Subtopics: splitComma(r.Form.Get("subtopics")), Note: strings.TrimSpace(r.Form.Get("note"))}, nil
+	return topic, nil
 }
 func parseSourceInput(r *http.Request, id int64) store.SourceInput {
 	_ = r.ParseForm()
-	days, _ := strconv.Atoi(r.Form.Get("days"))
-	maxMessages, _ := strconv.Atoi(r.Form.Get("max_messages"))
+	number := func(key string) int {
+		raw := r.Form.Get(key)
+		if raw == "" {
+			return 0
+		}
+		n, err := strconv.ParseInt(raw, 10, 32)
+		if err != nil {
+			return -1
+		}
+		return int(n)
+	}
+	days, maxMessages := number("days"), number("max_messages")
 	return store.SourceInput{ID: id, Name: r.Form.Get("name"), Type: r.Form.Get("type"), URL: r.Form.Get("url"), Enabled: r.Form.Get("enabled") == "on", Roundup: r.Form.Get("roundup") == "on", BrowserFetch: r.Form.Get("browser_fetch") == "on", CollectFrom: r.Form.Get("collect_from"), Folder: r.Form.Get("folder"), Username: r.Form.Get("username"), Password: r.Form.Get("password"), Days: days, MaxMessages: maxMessages}
 }
 func sourceInput(src domain.Source) store.SourceInput {

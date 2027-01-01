@@ -52,6 +52,7 @@ func TestRetiredSourceTypesMigration(t *testing.T) {
 	}
 	conn.Release()
 	if _, err := pool.Exec(ctx, `
+		INSERT INTO interests (topic, priority) VALUES ('Science', 1);
 		INSERT INTO sources (name, type, url) VALUES
 			('Feed', 'rss', 'https://example.com/feed'),
 			('Mail', 'newsletter', 'imaps://mail.example'),
@@ -76,6 +77,9 @@ func TestRetiredSourceTypesMigration(t *testing.T) {
 	configuration, err := legacy.Configuration(ctx)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(configuration.Interests.Topics) != 1 || configuration.Interests.Topics[0].Topic != "Science" {
+		t.Fatal("upgrade lost the configured interest")
 	}
 	if len(configuration.Sources) != 2 {
 		t.Fatalf("configured sources = %+v, want only feed and mailbox", configuration.Sources)

@@ -1,0 +1,6 @@
+{{define "content"}}
+<h1>{{.Title}}</h1>
+<p role="alert">{{.Message}}</p>
+<p>Check the address or try again in a moment.</p>
+{{if .SetupMode}}<a href="/setup">Return to setup</a>{{else}}<a href="/">Return to your digest</a>{{end}}
+{{end}}

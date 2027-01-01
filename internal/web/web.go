@@ -19,6 +19,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -32,6 +33,25 @@ var assets embed.FS
 
 // templateFuncs are the helpers available inside every template.
 var templateFuncs = template.FuncMap{
+	"version":  itemVersion,
+	"statuses": func() []string { return []string{"All", "Enabled", "Disabled"} },
+	"removal": func(kind string, id any, name string, v any) suggestion {
+		return suggestion{Action: fmt.Sprintf("/setup/%s/%v/remove", kind, id), Name: name, Version: itemVersion(v)}
+	},
+	"nextTheme": func(theme string) string {
+		return map[string]string{"System": "Light", "Light": "Dark", "Dark": "System"}[theme]
+	},
+	"themeIcon": func(theme string) string {
+		return map[string]string{"System": "◐", "Light": "☀", "Dark": "☾"}[theme]
+	},
+	"sourceDetail": sourceDetail,
+	"priorities":   priorities,
+	"styles":       func() []string { return []string{"Ziba", "Studio", "Classic", "Pixel M0"} },
+	"themes":       func() []string { return []string{"System", "Light", "Dark"} },
+	"formatInterval": func(s config.CollectionSchedule) string {
+		n, u := scheduleParts(preferredInterval(s))
+		return fmt.Sprintf("%d %s", n, u)
+	},
 	"paragraphs":        paragraphs,
 	"reportLabel":       reportLabel,
 	"dateTime":          func(t time.Time) string { return t.Local().Format("2 Jan 2006 15:04:05 MST") },
@@ -139,6 +159,7 @@ func shortDate(t time.Time) string {
 
 // Server holds everything the handlers need.
 type Server struct {
+	settingsWrite   sync.Mutex // Serialize web configuration read-modify-write cycles.
 	reports         reportStore
 	reading         readingStore
 	statistics      statisticsStore
@@ -188,7 +209,7 @@ func newServer(store Store, interests config.Interests, csrfToken string) (*Serv
 	pages := make(map[string]*template.Template, len(files))
 	for _, file := range files {
 		name := path.Base(file)
-		if name == layoutFile {
+		if name == layoutFile || strings.HasPrefix(name, "_") {
 			continue // the frame, not a page
 		}
 
@@ -199,7 +220,7 @@ func newServer(store Store, interests config.Interests, csrfToken string) (*Serv
 		funcs["csrfToken"] = func() string { return csrfToken }
 
 		set, err := template.New(name).Funcs(funcs).
-			ParseFS(assets, "templates/"+layoutFile, file)
+			ParseFS(assets, "templates/"+layoutFile, "templates/_*.html", file)
 		if err != nil {
 			return nil, fmt.Errorf("parse template %s: %w", name, err)
 		}
@@ -246,6 +267,7 @@ const layoutFile = "layout.html"
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("POST /appearance", s.handleAppearance)
 	mux.HandleFunc("GET /{$}", s.handleDigest)
 	mux.HandleFunc("GET /interest/{name}", s.handleInterest)
 	mux.HandleFunc("GET /day", s.handleDay)
@@ -258,7 +280,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /article/{id}/linkwarden", s.handleLinkwardenArticle)
 	mux.HandleFunc("POST /article/{id}/linkwarden", s.handleLinkwardenArticle)
 	mux.HandleFunc("GET /archive", s.handleArchiveAll)
-	mux.HandleFunc("GET /stats", s.handleStats)
+	mux.HandleFunc("GET /stats", s.handleActivity)
 	mux.HandleFunc("GET /status", s.handleCollectionStatus)
 	mux.HandleFunc("GET /setup", s.handleSetup)
 	mux.HandleFunc("GET /setup/interests", s.handleSetupInterests)
@@ -280,6 +302,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /setup/sources/preset/{id}", s.handleSourcePreset)
 	mux.HandleFunc("POST /setup/source/{id}/remove", s.handleSetupSourceRemove)
 	mux.HandleFunc("GET /setup/source/{id}/remove", s.handleSetupSourceRemove)
+	mux.HandleFunc("GET /setup/schedule/preview", s.handleSchedulePreview)
+	mux.HandleFunc("GET /settings/schedule/preview", s.handleSchedulePreview)
+	mux.HandleFunc("GET /settings/appearance", s.handleSettings)
+	mux.HandleFunc("GET /settings/digest", s.handleSettings)
+	mux.HandleFunc("GET /settings/integrations", s.handleSettings)
+	mux.HandleFunc("POST /settings/interest/{id}/priority", s.handleQuickEdit)
+	mux.HandleFunc("POST /settings/source/{id}/enabled", s.handleQuickEdit)
 	mux.HandleFunc("GET /settings", s.handleSettings)
 	mux.HandleFunc("GET /settings/interests", s.handleSettings)
 	mux.HandleFunc("GET /settings/sources", s.handleSettings)

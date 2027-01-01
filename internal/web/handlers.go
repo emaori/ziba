@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -25,6 +27,8 @@ import (
 const listPageSize = 50
 
 type readingStore interface {
+	DigestPreview(context.Context, []string) ([101]int, error)
+	CountArchive(context.Context, []string) (int, error)
 	LatestDigest(ctx context.Context) (domain.Digest, error)
 	Article(ctx context.Context, id int64) (domain.Article, error)
 	SetArchived(ctx context.Context, id int64, archived bool) error
@@ -36,6 +40,8 @@ type readingStore interface {
 }
 
 type statisticsStore interface {
+	ReadingActivity(context.Context, int, int, []string) (store.Activity, error)
+	ActivityArticles(context.Context, store.ActivityQuery) ([]domain.Article, error)
 	TalliesBySource(ctx context.Context) ([]store.Tally, error)
 	TalliesByDay(ctx context.Context, limit int) ([]store.DayTally, error)
 	Articles(ctx context.Context, interests []string, threshold int) (store.ArticleStats, error)
@@ -79,7 +85,7 @@ func (s *Server) handleInterest(w http.ResponseWriter, r *http.Request) {
 	}
 	interest := r.PathValue("name")
 	if !knownInterest(interests, interest) {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 
@@ -114,7 +120,7 @@ func (s *Server) handleDay(w http.ResponseWriter, r *http.Request) {
 	}
 	interest := r.URL.Query().Get("interest")
 	if interest != "" && !knownInterest(interests, interest) {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 
@@ -122,7 +128,7 @@ func (s *Server) handleDay(w http.ResponseWriter, r *http.Request) {
 	if raw := r.URL.Query().Get("date"); raw != "" {
 		parsed, err := time.Parse(time.DateOnly, raw)
 		if err != nil {
-			http.NotFound(w, r)
+			s.pageError(w, r, http.StatusNotFound, "404 page not found")
 			return
 		}
 		day = parsed
@@ -157,13 +163,13 @@ func (s *Server) handleDigest(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleArticle(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 
 	article, err := s.reading.Article(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	if err != nil {
@@ -192,7 +198,7 @@ func (s *Server) handleArticle(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleArchive(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 
@@ -201,7 +207,7 @@ func (s *Server) handleArchive(w http.ResponseWriter, r *http.Request) {
 		action = path.Base(r.URL.Path)
 	}
 	if action != "archive" && action != "unarchive" {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	if err := parseRequestForm(r); err != nil {
@@ -216,7 +222,7 @@ func (s *Server) handleArchive(w http.ResponseWriter, r *http.Request) {
 	archived := action == "archive"
 	if err := s.reading.SetArchived(r.Context(), id, archived); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			http.NotFound(w, r)
+			s.pageError(w, r, http.StatusNotFound, "404 page not found")
 			return
 		}
 		s.fail(w, r, err)
@@ -263,11 +269,11 @@ func backTo(r *http.Request) string {
 		return "/"
 	}
 
-	back := referer.Path
+	back := referer.EscapedPath()
 	if referer.RawQuery != "" {
 		back += "?" + referer.RawQuery
 	}
-	return back
+	return localReturnTo(back, "/")
 }
 
 func (s *Server) handleArchiveAll(w http.ResponseWriter, r *http.Request) {
@@ -285,8 +291,13 @@ func (s *Server) handleArchiveAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.render(w, r, "list.html", &readingPage{
-		layoutData: layoutData{Title: "Everything"}, Articles: articles, Offset: offset, PageSize: listPageSize,
+	total, err := s.reading.CountArchive(r.Context(), interests)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.render(w, r, "list.html", &readingPage{Total: total, HasMore: total > offset && total-offset > len(articles),
+		layoutData: layoutData{Title: "Archive"}, Articles: articles, Offset: offset, PageSize: listPageSize,
 	})
 }
 
@@ -294,8 +305,8 @@ func (s *Server) handleArchiveAll(w http.ResponseWriter, r *http.Request) {
 const statsDays = 30
 const statsPageSize = 5
 
-// handleStats shows what collection has actually been doing.
-func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
+// prepareStatistics shares the two independent histories across views.
+func (s *Server) prepareStatistics(w http.ResponseWriter, r *http.Request, render func(*statisticsPage)) {
 	interests, threshold, err := s.currentValues(r)
 	if err != nil {
 		s.fail(w, r, err)
@@ -399,7 +410,7 @@ func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) {
 	if analysisDays.Total > 0 {
 		analysisDays.Start++
 	}
-	s.render(w, r, "stats.html", &statisticsPage{
+	render(&statisticsPage{
 		layoutData: layoutData{Title: "Statistics"}, BySource: bySource, ByDay: days,
 		Library: library, Unknown: unknown,
 		Tokens: tokens, TokensByInterest: tokensByInterest, TokensByDay: tokensByDay[analysisPage*statsPageSize : analysisDays.End],
@@ -441,7 +452,19 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	}
 	layout := data.layout()
 	layout.Interests = interests
+	layout.Style, layout.Theme = appearance(r)
 	layout.Threshold = threshold
+	layout.Browse = name == "digest.html" || name == "interest.html" || name == "list.html" || name == "day.html"
+	layout.Directory = slices.Clone(interests)
+	slices.SortFunc(layout.Directory, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
+	_, settings := data.(*settingsPage)
+	layout.Wide = settings || name == "activity.html" || name == "reports.html"
+	if p, ok := data.(*settingsPage); ok {
+		if err := s.preparePreferences(r, p, name); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	if !layout.SetupMode {
 		cfg, cfgErr := s.currentConfiguration(r)
 		if cfgErr != nil {
@@ -449,6 +472,13 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 			return
 		}
 		layout.ScheduleDisabled = cfg.Schedule.Every <= 0
+		layout.AllDisabled = len(cfg.Sources) > 0
+		for _, src := range cfg.Sources {
+			if src.Enabled {
+				layout.AllDisabled = false
+				break
+			}
+		}
 		layout.LinkwardenEnabled = cfg.Linkwarden.Enabled
 		if layout.ReturnTo == "" {
 			layout.ReturnTo = r.URL.RequestURI()
@@ -535,5 +565,24 @@ func (s *Server) currentValues(r *http.Request) ([]string, domain.RelevanceScore
 
 func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	slog.Error("request failed", "path", r.URL.Path, "error", err)
-	http.Error(w, "something went wrong", http.StatusInternalServerError)
+	s.pageError(w, r, http.StatusInternalServerError, "something went wrong")
+}
+
+// Error rendering must also work when configuration or collection status
+// is unavailable. Keep plain text for scripted requests and API clients.
+func (s *Server) pageError(w http.ResponseWriter, r *http.Request, code int, message string) {
+	if !strings.Contains(r.Header.Get("Accept"), "text/html") || r.URL.Path == "/status" {
+		http.Error(w, message, code)
+		return
+	}
+	data := &layoutData{Title: http.StatusText(code), SetupMode: strings.HasPrefix(r.URL.Path, "/setup")}
+	data.Style, data.Theme = appearance(r)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	if err := s.pages["error.html"].ExecuteTemplate(w, "layout", struct {
+		*layoutData
+		Message string
+	}{data, message}); err != nil {
+		slog.Error("error page render failed", "error", err)
+	}
 }

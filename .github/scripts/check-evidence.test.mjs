@@ -23,6 +23,15 @@ const required = [
     'TestTokenTallies',
     'TestNewsletterOriginsSurviveDeduplication',
     'TestInterestThresholdPersistence',
+    'TestFinishSetupQueuesFirstCollectionOnce',
+    'TestReadingActivity',
+    'TestReadingActivity/inactive',
+    'TestReadingActivity/mark_dates',
+    'TestReadingActivity/overlap_and_visibility',
+    'TestDraftAndDigestState',
+    'TestDraftAndDigestState/draft_identity',
+    'TestDraftAndDigestState/paused_and_completed',
+    'TestDraftAndDigestState/snapshot_progress',
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
     'TestInterestTotalIgnoresPagination',
     'TestDigestMembershipHasNoPageLimit',
@@ -450,4 +459,32 @@ test('namespace identity, ownership and ACL evidence cannot be replaced by a gre
   }
   reject(passing.filter(event => event.Package !== Package || event.Test === parent || !event.Test));
   reject(passing.filter(event => event.Package !== Package));
+});
+
+test('reading activity and setup SQL cases retain both parent and child evidence', () => {
+  const groups = {
+    TestReadingActivity: ['inactive', 'mark_dates', 'overlap_and_visibility'],
+    TestDraftAndDigestState: ['draft_identity', 'paused_and_completed', 'snapshot_progress'],
+  };
+  const names = ['TestInterestThresholdPersistence', 'TestFinishSetupQueuesFirstCollectionOnce'];
+  for (const [parent, children] of Object.entries(groups)) {
+    names.push(parent, ...children.map(child => parent + '/' + child));
+  }
+  const Package = packages[0];
+  const reject = events => {
+    assert.ok(events.some(e => e.Package === Package && !e.Test && e.Action === 'pass'));
+    assert.throws(() => checkGoEvidence(encode(events)), /required SQL/);
+    checkGoEvidence(encode(passing));
+  };
+  for (const Test of names) {
+    const rest = passing.filter(e => e.Package !== Package || e.Test !== Test);
+    if (Test.includes('/')) assert.ok(rest.some(e => e.Test === Test.split('/')[0] && e.Action === 'pass'));
+    reject(rest);
+    for (const Action of ['skip', 'fail', 'NOT RUN']) reject([...rest, {Package, Test, Action}]);
+    reject([...passing, {Package, Test, Action:'pass'}]);
+    reject([...rest, {Package, Test:'TestUnrelatedReading', Action:'pass'}]);
+  }
+  for (const parent of Object.keys(groups)) {
+    reject(passing.filter(e => !e.Test?.startsWith(parent + '/')));
+  }
 });

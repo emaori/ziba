@@ -161,7 +161,7 @@ func TestRequestConfigurationSetupAndFailures(t *testing.T) {
 		status     int
 		location   string
 	}{
-		{"needs_setup", false, "/interest/Computer%20Science", http.StatusSeeOther, "/setup/interests"},
+		{"needs_setup", false, "/interest/Computer%20Science", http.StatusSeeOther, "/setup"},
 		{"already_configured", true, "/setup/sources", http.StatusSeeOther, "/settings/interests"},
 		{"setup_interests", false, "/setup/interests", http.StatusOK, ""},
 		{"setup_sources", false, "/setup/sources", http.StatusOK, ""},
@@ -265,6 +265,7 @@ func TestRequestConfigurationWritesStayFresh(t *testing.T) {
 			handler := configurationHandler(t, db)
 			before := requestConfigurationFixture().configuration
 			tc.form.Set("csrf_token", "test-csrf")
+			tc.form.Set("version", itemVersion(before.Sources[0]))
 			req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.form.Encode()))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			rec := httptest.NewRecorder()

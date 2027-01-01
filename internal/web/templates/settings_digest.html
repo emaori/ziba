@@ -1,0 +1,14 @@
+{{define "content"}}{{template "preferences" .}}{{end}}
+{{define "preference"}}
+<h2>Digest</h2>
+<p>Choose how selective your next digest should be.</p>
+{{template "formError" .}}
+<form method="post" action="/settings/interests/threshold" class="settings-form" data-dirty>
+  {{template "csrf" .}}
+  <label for="threshold">Minimum score</label>
+  <input id="threshold" name="threshold" type="number" min="0" max="100" required value="{{.ThresholdInput}}" aria-describedby="threshold-help">
+  <div data-slider hidden><input type="range" min="0" max="100" value="{{.ThresholdInput}}" aria-label="Minimum score slider"><div class="list-heading"><span>More articles</span><span>More selective</span></div></div>
+  <p role="status" data-counts="{{.Counts}}"><strong>{{index .Counts .Settings.Interests.Threshold}}</strong> matching unread articles collected in the last 24 hours</p>
+  <p id="threshold-help">The digest uses total reading priority (70% reading value + 30% relevance) at or above the minimum score. Interest pages and summaries use relevance alone. Changes apply to the next digest without reanalyzing earlier articles.</p>
+  {{template "save" "Save digest"}}
+</form>{{end}}

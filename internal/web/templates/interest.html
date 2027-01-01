@@ -1,9 +1,11 @@
 {{define "content"}}
   <h1 class="page-title">
     {{.Interest}}
-    <span class="subtitle">{{.Total}} unread, most relevant first</span>
+    <span class="subtitle"><span data-unread>{{.Total}}</span> unread · by reading priority</span>
   </h1>
 
+  <a href="/day?interest={{urlquery .Interest}}">Browse by day</a>
+  <div data-queue data-offset="{{.Offset}}">
   {{if .Articles}}
     {{range .Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
   {{else if .Total}}
@@ -16,12 +18,13 @@
     </p>
   {{end}}
 
+  <p data-completed hidden>Nothing unread on this page.</p></div>
   <p class="pager">
     {{if gt .Offset 0}}
       <a class="button secondary" href="/interest/{{pathEscape .Interest}}">← First page</a>
     {{end}}
     {{if .HasMore}}
-      <a class="button" href="/interest/{{pathEscape .Interest}}?offset={{add .Offset .PageSize}}">More →</a>
+      <a class="button" data-more href="/interest/{{pathEscape .Interest}}?offset={{add .Offset .PageSize}}">More →</a>
     {{end}}
   </p>
   {{if .Articles}}{{template "backToTop" .}}{{end}}

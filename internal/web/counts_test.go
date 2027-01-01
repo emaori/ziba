@@ -54,7 +54,7 @@ func TestInterestTotalAndPagination(t *testing.T) {
 				}
 				f := &interestCountStore{fakeStore: &fakeStore{articles: articles}, total: total, wantOffset: offset, t: t}
 				code, body := get(t, newTestServer(t, f), fmt.Sprintf("/interest/Robotics?offset=%d", offset))
-				if code != http.StatusOK || !strings.Contains(body, fmt.Sprintf("%d unread, most relevant first", total)) {
+				if code != http.StatusOK || !strings.Contains(body, fmt.Sprintf("data-unread>%d</span> unread · by reading priority", total)) {
 					t.Fatalf("status=%d; missing total %d", code, total)
 				}
 				if got := strings.Count(body, `class="card`); got != shown {
@@ -104,7 +104,7 @@ func TestDigestCountIncludesEveryVisibleCard(t *testing.T) {
 			}
 			f := &fakeStore{digest: domain.Digest{Articles: articles}}
 			code, body := get(t, newTestServer(t, f), "/")
-			if code != http.StatusOK || !strings.Contains(body, fmt.Sprintf("%d articles, highest reading priority first", total)) || strings.Count(body, `class="card`) != total {
+			if code != http.StatusOK || !strings.Contains(body, fmt.Sprintf("of %d read", total)) || strings.Count(body, `class="card`) != total {
 				t.Fatalf("digest did not render all %d cards/count: status=%d", total, code)
 			}
 		})

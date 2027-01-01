@@ -5,6 +5,7 @@ package domain
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -301,12 +302,14 @@ func (a Article) HasReadableText() bool {
 // external original — the email is the article — and its address is the
 // synthetic one that identifies the message, which no browser can open.
 func (a Article) HasOriginal() bool {
-	return strings.HasPrefix(a.URL, "http://") || strings.HasPrefix(a.URL, "https://")
+	u, err := url.Parse(a.URL)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
 }
 
 // Digest is the daily selection of the most relevant articles, ranked by score.
 // Only the date part of Date is meaningful.
 type Digest struct {
+	Read     int // Eligible members of this snapshot already marked read.
 	Date     time.Time
 	Articles []Article
 }

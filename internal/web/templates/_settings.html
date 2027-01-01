@@ -1,0 +1,144 @@
+{{define "settingsNav"}}
+<nav class="settings-nav" aria-label="Settings">
+  <h2>Content</h2>
+  <a {{if eq .SettingsSection "interests"}}aria-current="page"{{end}} href="/settings/interests">Interests <small>{{len .Settings.Interests.Topics}} topics</small></a>
+  <a {{if eq .SettingsSection "sources"}}aria-current="page"{{end}} href="/settings/sources">Sources <small data-enabled>{{.Enabled}} of {{len .Settings.Sources}} enabled</small></a>
+  <a {{if eq .SettingsSection "digest"}}aria-current="page"{{end}} href="/settings/digest">Digest <small>Minimum {{.Settings.Interests.Threshold}}</small></a>
+  <h2>Collection</h2>
+  <a {{if eq .SettingsSection "schedule"}}aria-current="page"{{end}} href="/settings/schedule">Schedule <small>{{if .CollectionRunning}}Collecting…{{else if .ScheduleDisabled}}Automatic off{{else}}Every {{formatInterval .Settings.Schedule}} · {{.NextCollection.Format "15:04"}}{{end}}</small></a>
+  <h2>Preferences</h2>
+  <a {{if eq .SettingsSection "appearance"}}aria-current="page"{{end}} href="/settings/appearance">Appearance <small data-appearance>{{.Style}} · {{.Theme}}</small></a>
+  <h2>Connections</h2>
+  <a {{if eq .SettingsSection "linkwarden"}}aria-current="page"{{end}} href="/settings/integrations">Integrations <small>Linkwarden {{if .Settings.Linkwarden.Enabled}}on{{else}}off{{end}}</small></a>
+</nav>
+{{end}}
+
+{{define "preferences"}}
+<section class="preferences {{if .Root}}index{{end}}">
+  <h1>Settings</h1>
+  <div class="panes">{{template "settingsNav" .}}
+  <section class="pane">
+    <a class="back" href="/settings">← Settings</a>
+    {{if .Saved}}<p class="form-success" role="status">Changes saved.</p>{{end}}
+    {{template "preference" .}}
+  </section></div>
+</section>
+{{end}}
+{{define "save"}}<div class="actions"><button type="submit" class="button">{{.}}</button><button type="reset">Discard changes</button></div>{{end}}
+
+{{define "setupSteps"}}
+<nav class="setup-steps" aria-label="Setup progress">
+  <a href="/setup/interests" {{if eq .SettingsSection "interests"}}aria-current="step"{{end}}>1 Interests <small>{{len .Settings.Interests.Topics}}</small></a>
+  {{if .Settings.Interests.Topics}}<a href="/setup/sources" {{if eq .SettingsSection "sources"}}aria-current="step"{{end}}>2 Sources <small>{{len .Settings.Sources}}</small></a>{{else}}<span>2 Sources</span>{{end}}
+  {{if and .Settings.Interests.Topics .Settings.Sources}}<a href="/setup/schedule" {{if eq .SettingsSection "schedule"}}aria-current="step"{{end}}>3 Schedule</a>{{else}}<span>3 Schedule</span>{{end}}
+</nav>
+{{end}}
+
+{{define "suggestions"}}
+{{if .Suggestions}}<section class="suggestions">
+  <h2>Suggestions</h2>
+  <div class="preset-grid">
+  {{range .Suggestions}}
+    <form method="post" action="{{.Action}}" data-suggestion="{{.ID}}" {{if .Selected}}data-removal="{{.Name}}" {{if .Edited}}data-confirm{{end}}{{end}}>
+      {{if not .Edited}}{{template "csrf" .}}{{end}}
+      {{if $.SetupList}}<input type="hidden" name="return_suggestion" value="{{.ID}}">
+      {{else}}<input type="hidden" name="return_item" value="1">{{end}}
+      <input type="hidden" name="version" value="{{.Version}}">
+      <button id="suggestion-{{.ID}}" aria-pressed="{{.Selected}}" {{if .Edited}}formmethod="get"{{end}}><span aria-hidden="true">{{if .Selected}}✓{{else}}＋{{end}}</span> {{.Label}}</button>
+    </form>
+  {{end}}</div>
+</section>{{end}}
+{{end}}
+
+{{define "management"}}
+{{$feeds:=eq .SettingsSection "sources"}}
+{{$kind:="interest"}}{{if $feeds}}{{$kind = "source"}}{{end}}
+{{$prefix:="/settings"}}{{if .SetupMode}}{{$prefix = "/setup"}}{{end}}
+{{$count:=len .Settings.Interests.Topics}}{{if $feeds}}{{$count = len .Settings.Sources}}{{end}}
+<section class="management" data-list="{{.SettingsSection}}">
+  <div class="list-heading">
+    <h2>{{if .SetupMode}}Your {{$kind}}s{{else if $feeds}}Sources{{else}}Interests{{end}} <small>{{$count}}</small></h2>
+    {{if $count}}<a class="list-add" href="{{$prefix}}/{{$kind}}/new">＋ Add {{if .SetupMode}}your own {{end}}{{$kind}}</a>{{end}}
+  </div>
+  {{if not .SetupMode}}
+    <p class="note">{{if $feeds}}Disabling a source stops future collection. Earlier articles stay in the archive.{{else}}Priority 1 is highest. Changes guide new assessments. Earlier articles are not reanalyzed.{{end}}</p>
+    {{if $count}}<div class="filters" hidden>
+      <input type="search" aria-label="Search {{$kind}}s" placeholder="Search {{$kind}}s">
+      {{if $feeds}}
+      <div class="source-filters">
+        <div class="status-tabs">{{range statuses}}<button type="button" data-status="{{.}}">{{.}}</button>{{end}}</div>
+        <label>Type <select data-view name="type"><option value="">All types</option><option value="rss">RSS</option><option value="newsletter">Newsletter</option></select></label>
+      </div>
+      <button data-phone-filter type="button">Filters</button>
+      <div class="applied"></div>
+      {{else}}
+      <label>Sort by <select data-view name="order"><option value="priority">Priority</option><option value="name">Name</option></select></label>
+      {{end}}
+      <span role="status" data-results></span><button type="button" data-clear>Clear filters</button>
+    </div>{{end}}
+  {{end}}
+  <div class="entries">
+  {{if $feeds}}
+    {{range .Settings.Sources}}
+    <article id="source-{{.ID}}" tabindex="-1" data-name="{{.Name}}" data-type="{{.Type}}" data-enabled="{{.Enabled}}">
+      <div><h3>{{.Name}}</h3><span>{{sourceDetail .}}</span></div>
+      {{if $.SetupMode}}<span>{{if .Enabled}}Collecting{{else}}Not collecting{{end}}</span>
+      {{else}}
+      <form class="quick" method="post" action="/settings/source/{{.ID}}/enabled">{{template "csrf" .}}<input type="hidden" name="version" value="{{version .}}">
+        <label class="check"><input type="checkbox" role="switch" name="enabled" aria-label="Collect from {{.Name}}" {{if .Enabled}}checked{{end}}> <span>{{if .Enabled}}Enabled{{else}}Disabled{{end}}</span></label>
+        <button>Save</button>
+      </form>{{end}}
+      <a href="{{$prefix}}/source/{{.ID}}" aria-label="Edit {{.Name}}">Edit</a>
+      {{if $.SetupMode}}{{template "remove" (removal "source" .ID .Name .)}}{{end}}
+    </article>
+    {{end}}
+  {{else}}
+    {{$levels:=priorities .Settings}}
+    {{range $i,$v:=.Settings.Interests.Topics}}
+    <article id="interest-{{$i}}" tabindex="-1" data-name="{{.Topic}}" data-priority="{{.Priority}}">
+      <div><h3>{{.Topic}}</h3>{{if .Subtopics}}<span>{{join .Subtopics ", "}}</span>{{end}}</div>
+      {{if $.SetupMode}}<span>Priority {{.Priority}}</span>
+      {{else}}
+      <form class="quick" method="post" action="/settings/interest/{{$i}}/priority">{{template "csrf" .}}<input type="hidden" name="version" value="{{version .}}">
+        <label>Priority <select name="priority" aria-label="Priority for {{.Topic}}">{{range $levels}}<option {{if eq . $v.Priority}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+        <button>Save</button>
+      </form>{{end}}
+      <a href="{{$prefix}}/interest/{{$i}}" aria-label="Edit {{.Topic}}">Edit</a>
+      {{if $.SetupMode}}{{template "remove" (removal "interest" $i .Topic .)}}{{end}}
+    </article>
+    {{end}}
+  {{end}}
+  </div>
+  {{if not $count}}<p>No {{$kind}}s yet.</p><a class="button" href="{{$prefix}}/{{$kind}}/new">＋ Add your own {{$kind}}</a>{{end}}
+  <p class="inline-error" role="alert"></p>
+</section>
+{{end}}
+
+{{define "remove"}}<form method="post" action="{{.Action}}" data-removal="{{.Name}}" data-confirm>
+  <input type="hidden" name="version" value="{{.Version}}">
+  <button formmethod="get" aria-label="Remove {{.Name}}">Remove</button>
+</form>{{end}}
+
+{{define "schedule"}}
+<form method="post" class="settings-form schedule-form" data-dirty action="{{if .SetupMode}}/setup{{else}}/settings{{end}}/schedule">
+  {{template "csrf" .}}
+  <input type="hidden" name="schedule_switch" value="1">
+  <label class="check"><input type="checkbox" name="automatic" role="switch" {{if .Automatic}}checked{{end}}> Automatic collection</label>
+  <fieldset>
+    <legend>Timing</legend>
+    <label for="collect-every-amount">Run every</label>
+    <div class="duration-control"><input id="collect-every-amount" type="number" name="collect_every_amount" min="1" step="1" value="{{.ScheduleAmount}}" required><select name="collect_every_unit" aria-label="Run interval unit"><option value="minutes" {{if eq .ScheduleUnit "minutes"}}selected{{end}}>minutes</option><option value="hours" {{if eq .ScheduleUnit "hours"}}selected{{end}}>hours</option></select></div>
+    <label for="collect-at">Start the daily cycle at</label>
+    <input id="collect-at" type="time" name="collect_at" value="{{.ScheduleAt}}" step="60" required>
+    <p class="help">Server time · {{.ServerTime}}. The cycle restarts at this time each day.</p>
+  </fieldset>
+  <p role="status" data-preview>{{.Preview}}</p>
+  {{if .SetupMode}}
+    <label class="check"><input type="checkbox" name="collect_now" {{if .CollectNow}}checked{{end}}> Collect when I finish setup</label>
+    <p data-first>Start one collection after setup, independently of automatic collection.</p>
+    <div class="wizard-actions"><button type="submit" name="back" value="sources">Back: sources</button><button class="button">Finish setup</button></div>
+  {{else}}{{template "save" "Save schedule"}}{{end}}
+</form>
+{{end}}
+
+{{define "formError"}}{{if .Error}}<p class="form-error" id="form-error" role="alert">{{if .InvalidField}}<a href="#{{.InvalidField}}">{{.Error}}</a>{{else}}{{.Error}}{{end}}</p>{{end}}{{end}}

@@ -58,7 +58,10 @@ reclassify completed mail or reconstruct historical email links.
 
 ## First run
 
-Complete the wizard before collecting. Settings lets you change these later.
+The illustrated introduction explains how Ziba chooses stories. Continue setup
+to resume a draft. Add suggestions with one tap and tap again to remove them.
+Edited suggestions and explicit removals ask for confirmation. Both draft lists
+can return to zero. Add at least one entry on each step to finish.
 
 1. **Interests** — add your own topics or edit a preset. Include priorities,
    subtopics and notes to guide new assessments.
@@ -67,8 +70,15 @@ Complete the wizard before collecting. Settings lets you change these later.
    an App Password without spaces. Stored usernames and passwords never appear
    on the form. Leave replacements blank to keep them.
 3. **Schedule** — the default interval of `6h` starting at `04:00` runs at
-   04:00, 10:00, 16:00 and 22:00 local time. Set the interval to `0` to disable
-   periodic runs. Clear **Start the first collection** to skip the immediate run.
+   04:00, 10:00, 16:00 and 22:00 server time. Turn **Automatic collection**
+   off to pause future runs while retaining the interval and start time.
+   Clear **Collect when I finish setup** to skip the immediate run.
+
+Settings opens a grouped index on phones and Interests beside the navigation
+on wider screens. Interests and Sources offer search and quick changes with
+Undo. Use Digest for the next minimum score, Schedule for upcoming runs,
+Appearance for reading style and theme, and Integrations for Linkwarden.
+The existing `/settings/linkwarden` address still works.
 
 Each manual or scheduled run copies saved sources when it builds its runner.
 Disabling a source preserves its articles and origins. A running job can still
@@ -110,10 +120,19 @@ to all sources, but different views use different scores.
 | Summary | Matches that meet the minimum **relevance**, subject to the text checks below |
 | Archive and publication day | All matches for current interests, including read and below-threshold articles. Other articles stay stored |
 
-The digest keeps its ranking. On load it omits read articles, missing assessments
-and totals below its saved minimum. Changing the minimum affects the next digest.
-Counts refresh on load and include all visible digest articles and all eligible
-interest matches, even when a page holds only 50 cards.
+The digest keeps its saved order. Progress counts assessed members at or
+above the saved minimum, including those marked read. A new generation
+starts from the qualifying unread articles. Changing the minimum affects
+the next digest. Interest totals include all eligible unread matches,
+even when a page holds only 50 articles.
+
+Choose Ziba, Studio, Classic or Pixel M0 from the masthead or Appearance.
+System, Light and Dark are independent choices stored in this browser.
+The headline and **Open original** open a publisher in a new tab. Newsletter
+essays without a public link expand inline. Older `/article/{id}` links still
+open the stored reader. **Mark read** removes a story from the digest or
+interest queue and offers inline Undo. Archive and By day keep the story
+in place and offer **Mark unread**.
 
 Both AI stages use up to 64,000 Unicode characters. The reader shows the limit
 and stored length when text is clipped. Stored text stays intact. Provider
@@ -123,9 +142,20 @@ support an overview. Empty or unavailable text gets no summary. Missing or
 mismatched text leaves value and priority unknown, so it cannot enter the digest.
 Only web articles offer **Open original**.
 
+## Statistics
+
+Compare the last 7 or 30 days. Published counts use publication dates.
+High priority counts published articles matching current interests at the
+current minimum total score. Marked read uses the date you marked each
+article, including older stories. Marking it unread removes that count.
+An article can appear under multiple interests while counting once overall.
+Source details include all publications, even those outside current interests.
+Explore ten summaries at a time. System health and AI usage retain lifetime
+totals and independent histories under Administration.
+
 ## Reports
 
-Choose **Report a problem** in the reader for text, summary, assigned interests
+Choose **Report a problem** from the article menu or reader for text, summary, assigned interests
 or another issue. Add an explanation if useful. In **Reports**, filter by status,
 origin or source and inspect retained input, article text, summary and interests.
 Diagnostic reasons omit addresses and credentials. Treat the underlying material

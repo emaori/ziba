@@ -31,7 +31,7 @@
         <input id="lw-tag-input" name="tag_names" list="lw-tag-suggestions" data-tag-input autocomplete="off" placeholder="Start typing a tag">
         <datalist id="lw-tag-suggestions">{{range .LinkwardenTags}}<option value="{{.Name}}"></option>{{end}}</datalist>
       </div>
-      <p class="help">Choose an existing suggestion or enter a new tag. Press Enter or type a comma to add another. New names are created in Linkwarden.</p>
+      <p class="help">Choose an existing suggestion or enter a new tag. Separate names with commas or press Enter to add a tag. New names are created in Linkwarden.</p>
     </fieldset>
     <div class="form-actions"><a class="button secondary" href="{{.ReturnTo}}">Cancel</a><button class="button" type="submit">Save article</button></div>
   </form>

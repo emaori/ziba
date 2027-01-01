@@ -1,0 +1,16 @@
+{{define "archiveButton"}}
+<form class="inline" method="post" action="/article/{{.ID}}/{{if .Archived}}unarchive{{else}}archive{{end}}">
+  <input type="hidden" name="csrf_token" value="{{csrfToken}}">
+  {{if .Archived}}
+    <button class="button secondary" type="submit"
+            title="Put this back in the reading list"
+            data-alt-label="Mark read"
+            data-alt-title="Take this out of the reading list">Mark unread</button>
+  {{else}}
+    <button class="button secondary" type="submit"
+            title="Take this out of the reading list"
+            data-alt-label="Mark unread"
+            data-alt-title="Put this back in the reading list">Mark read</button>
+  {{end}}
+</form>
+{{end}}

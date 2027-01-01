@@ -85,6 +85,15 @@ successfully without skips and each listed identity must pass exactly once.
 - `TestTokenTallies`
 - `TestNewsletterOriginsSurviveDeduplication`
 - `TestInterestThresholdPersistence`
+- `TestFinishSetupQueuesFirstCollectionOnce`
+- `TestReadingActivity`
+- `TestReadingActivity/inactive`
+- `TestReadingActivity/mark_dates`
+- `TestReadingActivity/overlap_and_visibility`
+- `TestDraftAndDigestState`
+- `TestDraftAndDigestState/draft_identity`
+- `TestDraftAndDigestState/paused_and_completed`
+- `TestDraftAndDigestState/snapshot_progress`
 - `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`
 - `TestInterestTotalIgnoresPagination`
 - `TestDigestMembershipHasNoPageLimit`
@@ -167,6 +176,13 @@ Each `TestDatabaseIsolation` or `TestStartupDatabaseIsolation` parent requires
   IDs/ordinals before loading a saved digest. High-scoring read or unprocessed
   articles stay out. Test both ends of `(end - 24h, end]` and one microsecond
   after each. Removing either predicate or including the lower edge must fail.
+  Check the saved digest denominator across mark, reload and regeneration.
+  Exercise an empty draft, stable interest and unused source identities,
+  retained timing while paused and exactly one requested first collection.
+- **Reading activity.** Verify inactive dates, older marks and unread reversals,
+  distinct publication dates, renamed sources, overlapping topics, ten-row
+  pages and zero denominators. Unmatched publications appear in Statistics
+  source details and remain absent from ordinary lists.
 
 When changing SQL coverage, update the list, guard and
 [guard regressions](../.github/scripts/check-evidence.test.mjs) together.
@@ -210,12 +226,16 @@ Require one PASS per project for **each** journey in a fresh Playwright JSON
 report. The [runner](../.github/scripts/browser-smoke.mjs) owns a unique temporary
 report outside Go test selection. Verify these outcomes.
 
-1. Complete setup without collecting.
-2. Read escaped content and persist read state with keyboard navigation.
+1. Read the introduction, toggle a suggestion back to an empty draft,
+   add a topic and source, then complete setup without collecting.
+2. Check direct original links, expandable summaries, inline mark and Undo,
+   escaped reader content and persisted read state with keyboard navigation.
    Check digest and interest totals above 50, pages of 50/50/1 cards and reload
    after marking read. Check middle and last pages at 320px with normal and
    doubled text, including the status row's Schedule link.
-3. Check empty digest, configuration and Statistics. Verify independent
+3. Check empty digest, configuration and Statistics. Verify seven daily totals,
+   six five-day groups, date selection, ten-article paging and the System
+   health and AI usage display defaults and switches. Verify independent
    five-date paging in both directions across 30 dates, 20 distinct sources
    per collection date, selected-day labels and figures, interest-token rows,
    stable totals, keyboard fragment focus and Back. Repeat narrow and enlarged.
@@ -225,7 +245,9 @@ report outside Go test selection. Verify these outcomes.
 At 390 and 320px, every Settings link must fit its navigation and viewport,
 stand at least 44px tall and contain its entire label. Compare both scroll
 dimensions to the link's client dimensions. Verify Interests URL, selection and
-content, traverse all four links with Tab/Shift+Tab, then press Enter on Sources
+content, check the Digest minimum and explanation, traverse all six links
+(Interests, Sources, Digest, Schedule, Appearance and Integrations) with
+Tab/Shift+Tab, then press Enter on Sources
 and verify all three changed. Document client width must match the configured
 viewport and contain the scroll width. Mobile `innerWidth` can grow around
 overflow. Check linked CSS rules and applied body/main styles.

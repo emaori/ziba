@@ -159,8 +159,11 @@ func TestStatisticsHistoryNavigationAndSources(t *testing.T) {
 		t.Error("source details did not close")
 	}
 	// Global figures, queues and sources never change with a day page.
-	prefix := func(body string) string { return body[:strings.Index(body, `id="collection-days"`)] }
-	_, first := get(t, h, "/stats")
+	// Sidebar links carry the selected history pages back into the new views.
+	prefix := func(body string) string {
+		return body[strings.Index(body, `class="figures"`):strings.Index(body, `id="collection-days"`)]
+	}
+	_, first := get(t, h, "/stats?collected_page=1")
 	if prefix(body) != prefix(first) {
 		t.Error("day paging changed global figures")
 	}
@@ -474,10 +477,10 @@ func TestStatisticsHistoryPagerDirections(t *testing.T) {
 					if source != "" {
 						query.Set("sources", source)
 					}
-					want := "/stats"
-					if len(query) > 0 {
-						want += "?" + query.Encode()
+					if len(query) == 0 {
+						query.Set("collected_page", "1")
 					}
+					want := "/stats?" + query.Encode()
 					want += "#" + strings.ToLower(series) + "-days"
 					if !exists || got != want {
 						t.Errorf("%s %d/%d %s href=%q, want %q", series, collection, analysis, direction.name, got, want)

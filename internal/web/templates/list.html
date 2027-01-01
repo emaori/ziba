@@ -1,19 +1,20 @@
 {{define "content"}}
   <h1 class="page-title">
     {{.Title}}
-    <span class="subtitle">{{len .Articles}} articles</span>
+    <span class="subtitle">{{.Total}} articles · newest first</span>
   </h1>
   {{if .Articles}}
     {{range .Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
   {{else}}
     <p class="note">Nothing here yet.</p>
   {{end}}
+  {{if .Articles}}{{template "backToTop" .}}{{end}}
   {{if .PageSize}}
     <p class="pager">
       {{if gt .Offset 0}}
         <a class="button secondary" href="/archive?offset=0">Newest</a>
       {{end}}
-      {{if eq (len .Articles) .PageSize}}
+      {{if .HasMore}}
         <a class="button" href="/archive?offset={{add .Offset .PageSize}}">Older →</a>
       {{end}}
     </p>

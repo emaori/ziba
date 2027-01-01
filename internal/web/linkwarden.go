@@ -17,16 +17,20 @@ import (
 func (s *Server) handleLinkwardenArticle(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	article, err := s.reading.Article(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if !article.HasOriginal() {
+		s.pageError(w, r, http.StatusNotFound, "No public article address is available to save.")
 		return
 	}
 	cfg, err := s.currentConfiguration(r)
@@ -181,7 +185,7 @@ func splitTagValues(values []string) []string {
 
 func localReturnTo(raw, fallback string) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") {
+	if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") || strings.Contains(u.Path, "\\") {
 		return fallback
 	}
 	return u.RequestURI()
