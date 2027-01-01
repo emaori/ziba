@@ -40,7 +40,7 @@
   </form>
 
   {{if .Articles}}
-    {{range .Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo $.Day)}}{{end}}
+    {{range .Articles}}{{template "card" (card . $)}}{{end}}
     {{template "backToTop" .}}
   {{else}}
     <p class="note">

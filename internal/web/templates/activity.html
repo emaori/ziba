@@ -198,7 +198,7 @@
     <ul class="compare-articles" id="comparison-articles" tabindex="-1">
       {{range .Articles}}
         <li>
-          <details id="activity-article-{{.ID}}">
+          <details id="activity-article-{{.ID}}"{{if eq $.NoticeID .ID}} open{{end}}>
             <summary>
               <span><small>{{if eq $.Section "interests"}}{{.SourceName}} · {{else if .Categories}}{{join .Categories ", "}} · {{end}}
               {{if eq $.Metric "read"}}Marked read {{calendarDate .ArchivedAt}}{{else}}{{calendarDate .PublishedAt}}{{end}}</small>
@@ -216,6 +216,7 @@
               <a href="/article/{{.ID}}/report?return_to={{urlquery $.ReturnTo}}">Report a problem</a>
               {{if and .HasOriginal $.LinkwardenEnabled}}<a href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
             </div>
+            {{if eq $.NoticeID .ID}}{{template "articleNotice" $.Notice}}{{end}}
           </details>
         </li>
       {{end}}

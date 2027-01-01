@@ -44,6 +44,7 @@ func (s *Server) handleLinkwardenArticle(w http.ResponseWriter, r *http.Request)
 	}
 	fallback := "/article/" + strconv.FormatInt(id, 10)
 	form := formFromArticle(article)
+	form.readerBottom = r.URL.Query().Get("origin") == "bottom"
 	form.returnTo = articleReturnTo(r.URL.Query().Get("return_to"), fallback, id)
 	if r.Method == http.MethodPost {
 		if !s.validCSRF(r) {
@@ -78,7 +79,11 @@ func (s *Server) handleLinkwardenArticle(w http.ResponseWriter, r *http.Request)
 			}
 		}
 		if err == nil {
-			http.Redirect(w, r, form.returnTo, http.StatusSeeOther)
+			action := "linkwarden"
+			if form.readerBottom && form.returnTo == fallback {
+				action = "linkwarden-bottom"
+			}
+			articleSuccess(w, r, form.returnTo, id, action)
 			return
 		}
 		s.renderLinkwardenForm(w, r, article, collections, tags, form, err.Error())
@@ -88,6 +93,7 @@ func (s *Server) handleLinkwardenArticle(w http.ResponseWriter, r *http.Request)
 }
 
 type linkwardenForm struct {
+	readerBottom               bool
 	name, description, newTags string
 	returnTo                   string
 	tagNames                   []string
@@ -112,7 +118,8 @@ func parseLinkwardenForm(r *http.Request) linkwardenForm {
 		}
 	}
 	return linkwardenForm{
-		name: strings.TrimSpace(r.Form.Get("name")), description: strings.TrimSpace(r.Form.Get("description")),
+		readerBottom: r.PostForm.Get("origin") == "bottom",
+		name:         strings.TrimSpace(r.Form.Get("name")), description: strings.TrimSpace(r.Form.Get("description")),
 		collectionID: collectionID, selected: selected, newTags: strings.TrimSpace(r.Form.Get("new_tags")),
 		returnTo: strings.TrimSpace(r.Form.Get("return_to")), tagNames: splitTagValues(r.Form["tag_names"]),
 	}
@@ -219,7 +226,8 @@ func (s *Server) renderLinkwardenForm(w http.ResponseWriter, r *http.Request, ar
 
 func (s *Server) linkwardenPage(article domain.Article, collections []linkwarden.Collection, tags []linkwarden.Tag, form linkwardenForm) *linkwardenPageData {
 	return &linkwardenPageData{
-		layoutData: layoutData{Title: "Save to Linkwarden", LinkwardenEnabled: true, ReturnTo: form.returnTo}, Article: article,
+		ReaderBottom: form.readerBottom,
+		layoutData:   layoutData{Title: "Save to Linkwarden", LinkwardenEnabled: true, ReturnTo: form.returnTo}, Article: article,
 		LinkwardenCollections: collections, LinkwardenTags: tags,
 		LinkwardenName: form.name, LinkwardenDescription: form.description,
 		LinkwardenCollectionID: form.collectionID, LinkwardenSelectedTags: form.selected,

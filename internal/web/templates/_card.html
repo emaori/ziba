@@ -36,5 +36,8 @@
       </div>
     </details>
   </div>
+  {{template "articleNotice" .Notice}}
 </article>
 {{end}}
+
+{{define "articleNotice"}}{{if .}}<p class="note article-notice" role="status" aria-live="polite">{{.}}</p>{{end}}{{end}}

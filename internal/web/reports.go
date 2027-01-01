@@ -195,11 +195,11 @@ func (s *Server) handleArticleReport(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, r, err)
 				return
 			}
-			target := fmt.Sprintf("/reports/%d", reportID)
 			if page.ReturnTo != fallback {
-				target = page.ReturnTo
+				articleSuccess(w, r, page.ReturnTo, id, "report")
+			} else {
+				http.Redirect(w, r, fmt.Sprintf("/reports/%d", reportID), http.StatusSeeOther)
 			}
-			http.Redirect(w, r, target, http.StatusSeeOther)
 			return
 		}
 		w.WriteHeader(http.StatusBadRequest)

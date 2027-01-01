@@ -126,11 +126,49 @@
   // edge. Long notices can scroll away above their buttons.
   function reveal(node,first=node,last=node) {
     node.focus({preventScroll:true});
+    keepVisible(first,last);
+  }
+  function keepVisible(first,last=first) {
     const top = first.getBoundingClientRect().top;
     const bottom = last.getBoundingClientRect().bottom;
     const lower = innerHeight-10;
     if (top < inset() || bottom-top > lower-inset()) scrollBy(0,top-inset());
     else if (bottom > lower) scrollBy(0,bottom-lower);
+  }
+  // The mark chooses focus once. A new line wrap or zoom can move that
+  // same control out of view. Release it on intentional scrolling, not on
+  // browser anchoring or our own scroll adjustments.
+  function followReadFocus(target,notice) {
+    const controller = new AbortController();
+    const options = {signal:controller.signal,passive:true};
+    let frame;
+    function settle() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          if (document.activeElement === target) keepVisible(target);
+          else release();
+        });
+      });
+    }
+    const observer = new ResizeObserver(settle);
+    function release() {
+      controller.abort();
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    }
+    for (const element of [strip,queue,notice,target.closest('h2')]) {
+      if (element) observer.observe(element);
+    }
+    window.addEventListener('resize',settle,options);
+    document.fonts.addEventListener('loadingdone',settle,options);
+    target.addEventListener('blur',release,options);
+    window.addEventListener('pagehide',release,options);
+    window.addEventListener('wheel',e => { if (!e.ctrlKey && e.deltaY) release(); },options);
+    window.addEventListener('touchmove',e => { if (e.touches.length === 1) release(); },options);
+    window.addEventListener('keydown',e => {
+      if (['PageUp','PageDown','Home','End','ArrowUp','ArrowDown',' '].includes(e.key)) release();
+    },options);
   }
   async function clear(row,form) {
     row.inert = true;
@@ -162,6 +200,7 @@
     } else {
       reveal(undo,undo,dismiss);
     }
+    followReadFocus(document.activeElement,notice);
     motion(notice,[{opacity:0},{opacity:1}],150);
     dismiss.onclick = () => {
       if (pending) return;
@@ -222,35 +261,73 @@
     });
   });
 
-  // Save only stable IDs and viewport offsets. Return to the same entry even
-  // if the list has changed or the page has reflowed while away.
-  const key = 'ziba-return:' + location.pathname + location.search;
+  // Remember identifiers and geometry, never article text or form data.
+  // Statistics can canonicalize its query on return from an action.
+  const returnKey = 'ziba-return';
+  function destination(url) {
+    const page = new URL(url,location.href);
+    page.searchParams.sort();
+    return page.pathname + page.search;
+  }
+  function usable(element) {
+    return element?.getClientRects().length && getComputedStyle(element).visibility === 'visible'
+      && !element.closest('[inert]');
+  }
+  function returnControl(row,saved) {
+    if (row.matches('.entries article')) return row;
+    const origin = saved.more ? row.querySelector('.extras summary') :
+      [...row.querySelectorAll('a')].filter(a => a.pathname === saved.path)[saved.index];
+    if (usable(origin)) return origin;
+    const visible = [...row.querySelectorAll('a,button:enabled,summary')].find(el => {
+      if (!usable(el)) return false;
+      const rect = el.getBoundingClientRect();
+      return rect.top >= inset() && rect.bottom <= innerHeight-10;
+    });
+    return visible || headline(row) || row.querySelector('summary,h1') || row;
+  }
   document.addEventListener('click',e => {
     const link = e.target.closest('a');
-    if (!link || link.origin !== location.origin) return;
+    if (!link || link.origin !== location.origin || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (link.closest('#choices')) window.zibaChoices?.dismiss();
-    const row = link.closest('[data-article],.entries article');
+    const row = link.closest('[data-article],.entries article,.compare-articles details,.reader[id]');
     if (!row || link.hasAttribute('data-newsletter')) return;
+    const more = Boolean(link.closest('.extras'));
+    const index = [...row.querySelectorAll('a')].filter(a => a.pathname === link.pathname).indexOf(link);
+    const back = destination(new URL(link.href).searchParams.get('return_to') || location.href);
     try {
-      sessionStorage.setItem(key,JSON.stringify({id:row.id,y:row.getBoundingClientRect().top,summaries:[...expanded]}));
+      sessionStorage.setItem(returnKey,JSON.stringify({back,id:row.id,y:row.getBoundingClientRect().top,
+        more,path:link.pathname,index,summaries:[...expanded]}));
     } catch {}
   });
   try {
-    const saved = JSON.parse(sessionStorage.getItem(key));
-    if (saved) {
-      sessionStorage.removeItem(key);
+    const saved = JSON.parse(sessionStorage.getItem(returnKey));
+    // Keep only the current return trip, including validation retries. A
+    // reader report that finishes at its report detail has no return trip.
+    if (saved && location.pathname !== saved.path) sessionStorage.removeItem(returnKey);
+    if (saved && saved.back === destination(location.href)) {
       saved.summaries.forEach(id => expanded.add(id));
+      const row = document.getElementById(saved.id);
+      if (row?.matches('.compare-articles details')) row.open = true;
       // Apply the stored offset after the browser's native fragment jump.
       window.addEventListener('pageshow',async () => {
         await document.fonts.ready;
         measureAll();
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
-        const row = document.getElementById(saved.id);
-        if (row && (!location.hash || location.hash === '#'+row.id)) {
-          (headline(row) || row).focus({preventScroll:true});
-          scrollBy(0,row.getBoundingClientRect().top-saved.y);
+        if (!row || (location.hash && location.hash !== '#'+row.id)) return;
+        if (document.activeElement !== document.body && !row.contains(document.activeElement)) return;
+        scrollBy(0,row.getBoundingClientRect().top-saved.y);
+        const control = returnControl(row,saved);
+        control.focus({preventScroll:true});
+        const bounds = control.getBoundingClientRect();
+        const stripBottom = strip?.getBoundingClientRect().bottom || 0;
+        if (!row.matches('.entries article') && (bounds.top < stripBottom+6 || bounds.bottom > innerHeight-6)) {
+          keepVisible(control);
         }
+        // Announce the server-confirmed result after focus settles, without
+        // removing the visible text or moving the controls.
+        const notice = row.querySelector('.article-notice');
+        if (notice) notice.replaceChildren(notice.textContent);
       },{once:true});
     }
   } catch {}

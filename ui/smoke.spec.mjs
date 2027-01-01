@@ -114,6 +114,42 @@ async function checkSettingsNavigation(page) {
     expect(link.summary.lines.length,label+' visible summary').toBeGreaterThan(0);
     for (const line of link.summary.lines) inside(line,link.summary,label+' summary text bounds');
   }
+  // The text may fit its link and still be cropped by a nested wrapper.
+  // Inspect each rendered line after scrolling the tested link into view.
+  for (const [index,[label]] of destinations.entries()) {
+    const clipped = await links.nth(index).evaluate(link => {
+      link.scrollIntoView({block:'center',behavior:'instant'});
+      const walker = document.createTreeWalker(link,NodeFilter.SHOW_TEXT);
+      const failures = [];
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (!node.textContent.trim()) continue;
+        const kind = node.parentElement.closest('small') ? 'summary' : 'label';
+        const text = document.createRange();
+        text.selectNodeContents(node);
+        const lines = [...text.getClientRects()];
+        if (!lines.length) failures.push(kind+' has no rendered lines');
+        for (const line of lines) {
+          if (line.left < -0.5 || line.right > innerWidth+0.5 || line.top < -0.5 || line.bottom > innerHeight+0.5) {
+            failures.push(kind+' outside viewport');
+          }
+          for (let box = node.parentElement; box; box = box.parentElement) {
+            const style = getComputedStyle(box);
+            if (style.visibility !== 'visible' || style.opacity === '0') failures.push(kind+' invisible');
+            if (style.display === 'inline') continue;
+            const bounds = box.getBoundingClientRect();
+            const top = bounds.top + box.clientTop, left = bounds.left + box.clientLeft;
+            if ((style.overflowY !== 'visible' && (line.top < top-1 || line.bottom > top+box.clientHeight+1)) ||
+                (style.overflowX !== 'visible' && (line.left < left-1 || line.right > left+box.clientWidth+1))) {
+              failures.push(kind+' clipped by '+box.tagName);
+            }
+          }
+        }
+      }
+      return failures;
+    });
+    expect(clipped,label+' '+clipped.join(', ')).toEqual([]);
+  }
   await links.first().focus();
   for (let index = 0; index < destinations.length; index++) {
     await expect(links.nth(index)).toBeFocused();
@@ -135,7 +171,27 @@ async function checkSettingsNavigation(page) {
     await page.keyboard.press('Enter');
     await expect(page,label+' Enter destination').toHaveURL(root+'/'+label.toLowerCase());
     await expect(nav.locator('[aria-current=page]')).toContainText(label);
-    await expect(page.locator('.pane h2').first()).toHaveText(heading);
+    const title = page.locator('.pane h2').first();
+    await expect(title,label+' visible heading').toBeVisible();
+    await expect(title).toHaveText(heading);
+    await title.scrollIntoViewIfNeeded();
+    await expect(title,label+' visible heading').toBeInViewport();
+    expect(await title.evaluate(node => node.checkVisibility({opacityProperty:true})),label+' visible heading').toBe(true);
+    const controls = {
+      Interests: ['#interest-0 .quick select', '#interest-0 a'],
+      Sources: ['#source-1 .quick input[type=checkbox]', '#source-1 a'],
+      Digest: ['#threshold', '#threshold-help'],
+      Schedule: ['[name=automatic]', '#collect-every-amount', '#collect-at'],
+      Appearance: ['.specimens [value="Ziba"]', '.palette [value="System"]'],
+      Integrations: ['#linkwarden-url', '#linkwarden-auth'],
+    };
+    for (const selector of controls[label]) {
+      const field = page.locator('.pane '+selector);
+      await expect(field,label+' visible control '+selector).toBeVisible();
+      await field.scrollIntoViewIfNeeded();
+      await expect(field,label+' visible control '+selector).toBeInViewport();
+      expect(await field.evaluate(node => node.checkVisibility({opacityProperty:true})),label+' visible control '+selector).toBe(true);
+    }
     if (label === 'Digest') {
       await expect(page.getByLabel('Minimum score', { exact: true })).toHaveValue('60');
       await expect(page.getByLabel('Minimum score', { exact: true })).toHaveAttribute('aria-describedby', 'threshold-help');
@@ -227,14 +283,22 @@ async function checkNarrowReading(page, scripted) {
     await page.emulateMedia({reducedMotion:'reduce'});
     for (const path of ['/','/interest/Robotics']) {
       expect((await page.request.get(urls.populated+'/__reset')).ok()).toBeTruthy();
+      await page.setViewportSize({width:390,height:844});
       await page.goto(urls.populated+path);
-      await page.addStyleTag({content:'html {font-size:200% !important}'});
       const mark = async id => {
         const row = page.locator('#article-'+id);
         await row.getByRole('button',{name:'Mark read',exact:true}).click();
         await expect(row).toHaveCount(0);
         await expect(page.locator('.read-notice')).toHaveCount(1);
       };
+      await mark(43);
+      const next = page.locator('#article-44 h2 a');
+      await expectVisibleFocus(page,next);
+      await page.setViewportSize({width:320,height:568});
+      await expectVisibleFocus(page,next);
+      await page.getByRole('button',{name:'Undo',exact:true}).click();
+      await expect(page.locator('#article-43 h2 a')).toBeFocused();
+      await page.addStyleTag({content:'html {font-size:200% !important}'});
       await mark(43);
       await expectVisibleFocus(page,page.getByRole('button',{name:'Undo',exact:true}));
       await page.keyboard.press('Tab');
@@ -249,6 +313,7 @@ async function checkNarrowReading(page, scripted) {
       await mark(45);
       await expectVisibleFocus(page,page.getByRole('button',{name:'Undo',exact:true}));
       await page.setViewportSize({width:430,height:932});
+      await expectVisibleFocus(page,page.getByRole('button',{name:'Undo',exact:true}));
       await page.getByRole('button',{name:'Undo',exact:true}).click();
       await expect(page.locator('#article-45 h2 a')).toBeFocused();
       await page.setViewportSize({width:320,height:568});
@@ -302,6 +367,26 @@ test('read escaped content and persist read state with keyboard navigation', asy
     const second = page.locator('#article-43');
     await second.getByRole('button',{name:'Show full summary'}).click();
     await expect(second.getByRole('button',{name:'Collapse summary'})).toHaveCount(1);
+    if (page.viewportSize().width === 390) {
+      const more = second.locator('.extras summary');
+      await second.locator('.summary-fold').evaluate(node => Promise.all(node.getAnimations().map(a => a.finished)));
+      for (let i=0; i<3; i++) await page.keyboard.press('Tab');
+      await expectVisibleFocus(page,more);
+      const y = await more.evaluate(node => node.getBoundingClientRect().top);
+      await more.press('Enter');
+      await page.locator('#choices a[href*="/report?"]').click();
+      await page.getByRole('link',{name:'Cancel',exact:true}).click();
+      await expectVisibleFocus(page,more);
+      await expect.poll(async () => Math.abs((await more.boundingBox()).y-y)).toBeLessThan(2);
+      await expect(page.locator('.article-notice')).toHaveCount(0);
+      await more.press('Enter');
+      await page.locator('#choices a[href*="/linkwarden?"]').click();
+      await page.locator('#lw-description').fill('Short description');
+      await page.getByRole('button',{name:'Save article',exact:true}).click();
+      await expectVisibleFocus(page,more);
+      await expect(second.locator('.actions + [role=status]')).toHaveText('Saved to Linkwarden.');
+      await expect(second.locator('.summary-toggle')).toHaveAttribute('aria-expanded','true');
+    }
     await second.getByRole('button',{name:'Mark read'}).click();
     await expect(page.locator('.read-notice')).toHaveCount(1);
     await expect(page.locator('.remaining')).toContainText('1 of 101 read');
@@ -375,6 +460,28 @@ async function checkQuickEdits(page) {
     await expect(search).toHaveValue('synthetic');
     await expect(page.locator('[data-status=Enabled]')).toHaveAttribute('aria-pressed','true');
     await expect(page.locator('.filters select')).toHaveValue('rss');
+  }
+  for (const mode of ['matching','disabled','rename']) {
+    expect((await page.request.get(urls.populated+'/__reset')).ok()).toBeTruthy();
+    await page.reload();
+    if (mode === 'disabled') {
+      await toggle.click();
+      await expect(page.locator('.confirmation')).toBeVisible();
+    }
+    await page.locator('#source-1 a').click();
+    if (mode === 'rename') {
+      await page.locator('[name=name]').fill('Renamed');
+      await page.getByRole('button',{name:'Save source'}).click();
+    } else await page.getByRole('link',{name:'Cancel',exact:true}).click();
+    await expect(page.locator('#source-1')).toBeInViewport();
+    await expect(search).toHaveValue('synthetic');
+    await expect(page.locator('[data-status=Enabled]')).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('.filters select')).toHaveValue('rss');
+    await expect(page.locator('[data-results]')).toHaveText(mode === 'matching' ? '1 of 1' : 'No matching sources');
+    if (mode === 'rename') {
+      await search.fill('synthe');
+      await expect(page.locator('#source-1')).toBeHidden();
+    }
   }
   await page.goto(urls.populated+'/settings/interests');
   await page.addStyleTag({content:'html {font-size:200% !important}'});

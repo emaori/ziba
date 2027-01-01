@@ -102,15 +102,19 @@ type cardView struct {
 	ReturnTo          string
 	StayOnPage        bool
 	PublicationDate   string
+	Notice            string
 }
 
-func articleCard(article domain.Article, linkwardenEnabled bool, returnTo string, day ...time.Time) cardView {
-	card := cardView{Article: article, LinkwardenEnabled: linkwardenEnabled, ReturnTo: returnTo, PublicationDate: shortDate(article.PublishedAt)}
-	if len(day) > 0 {
-		card.PublicationDate = calendarDate(day[0])
+func articleCard(article domain.Article, page *readingPage) cardView {
+	card := cardView{Article: article, LinkwardenEnabled: page.LinkwardenEnabled, ReturnTo: page.ReturnTo, PublicationDate: shortDate(article.PublishedAt)}
+	if !page.Day.IsZero() {
+		card.PublicationDate = calendarDate(page.Day)
+	}
+	if page.NoticeID == article.ID {
+		card.Notice = page.Notice
 	}
 	// Only these two lists keep a story in place when its read state changes.
-	path, _, _ := strings.Cut(returnTo, "?")
+	path, _, _ := strings.Cut(card.ReturnTo, "?")
 	if path == "/archive" || path == "/day" {
 		card.StayOnPage = true
 		card.ReturnTo += fmt.Sprintf("#article-%d", article.ID)

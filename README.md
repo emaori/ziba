@@ -78,7 +78,9 @@ Settings opens a grouped index on phones and Interests beside the navigation
 on wider screens. Interests and Sources offer search and quick changes with
 Undo. If a switch changes a source so it no longer matches the current filters,
 its row stays visible until you undo, dismiss or change the filters. Counts
-include only matching sources. Use Digest for the next minimum score, Schedule for upcoming runs,
+include only matching sources. Saving or cancelling an edit preserves your
+filters and reveals the returned entry. Use Digest for the next minimum score,
+Schedule for upcoming runs,
 Appearance for reading style and theme, and Integrations for Linkwarden.
 The existing `/settings/linkwarden` address still works.
 
@@ -157,6 +159,11 @@ Explore ten summaries at a time. System health and AI usage retain lifetime
 totals and independent histories under Administration.
 
 ## Reports
+
+When a report or Linkwarden save takes you back to an article, a short
+confirmation appears beside its actions. A temporary cookie carries the
+article ID and action across that redirect. It expires after one minute or
+when the destination page reads it. It contains no article text or credentials.
 
 Choose **Report a problem** from the article menu or reader for text, summary, assigned interests
 or another issue. Add an explanation if useful. In **Reports**, filter by status,

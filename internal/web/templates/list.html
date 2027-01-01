@@ -4,7 +4,7 @@
     <span class="subtitle">{{.Total}} articles · newest first</span>
   </h1>
   {{if .Articles}}
-    {{range .Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
+    {{range .Articles}}{{template "card" (card . $)}}{{end}}
   {{else}}
     <p class="note">Nothing here yet.</p>
   {{end}}

@@ -7,7 +7,7 @@
     <progress aria-label="Articles read" value="{{.Digest.Read}}" max="{{if $total}}{{$total}}{{else}}1{{end}}"></progress></div>
   </section>
   <div data-queue>
-  {{range .Digest.Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
+  {{range .Digest.Articles}}{{template "card" (card . $)}}{{end}}
   {{if $total}}
     <section data-completed {{if .Digest.Articles}}hidden{{end}}><h2>You’re all caught up</h2><p>Browse <a href="/day">by day</a> or revisit the <a href="/archive">archive</a>.</p></section>
   {{else}}

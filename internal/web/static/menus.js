@@ -82,6 +82,7 @@
   phone.addEventListener('change', () => dismiss());
   document.querySelectorAll('details[data-menu]').forEach(parent => {
     const trigger = parent.querySelector('summary'), content = parent.lastElementChild;
+    if (!trigger || content === trigger) return;
     trigger.setAttribute('aria-haspopup','dialog');
     trigger.setAttribute('aria-expanded','false');
     trigger.onclick = e => {

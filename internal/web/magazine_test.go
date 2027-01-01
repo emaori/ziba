@@ -211,6 +211,30 @@ func TestStableArticleReturn(t *testing.T) {
 			if out.Code != http.StatusSeeOther || out.Header().Get("Location") != target {
 				t.Errorf("%s returned %d %q, want %s", path, out.Code, out.Header().Get("Location"), target)
 			}
+			if action == "report" || action == "linkwarden" {
+				cookies := out.Result().Cookies()
+				if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].MaxAge != 60 {
+					t.Fatal("missing short-lived confirmation")
+				}
+				fetch := func(path string, cookie *http.Cookie) *httptest.ResponseRecorder {
+					req := httptest.NewRequest(http.MethodGet, path, nil)
+					req.AddCookie(cookie)
+					rec := httptest.NewRecorder()
+					handler.ServeHTTP(rec, req)
+					return rec
+				}
+				altered := *cookies[0]
+				altered.Value += "0"
+				if strings.Contains(fetch(list+"&offset=1", cookies[0]).Body.String(), "article-notice") || strings.Contains(fetch(list, &altered).Body.String(), "article-notice") {
+					t.Fatal("wrong location or altered notice produced a confirmation")
+				}
+				rec := fetch(list, cookies[0])
+				want := map[string]string{"report": "Report submitted.", "linkwarden": "Saved to Linkwarden."}[action]
+				deleted := rec.Result().Cookies()
+				if !strings.Contains(rec.Body.String(), `role="status" aria-live="polite">`+want) || len(deleted) != 1 || deleted[0].MaxAge >= 0 {
+					t.Fatalf("missing one-use status for %s", action)
+				}
+			}
 		}
 	}
 	for _, raw := range []string{"https://example.invalid", "//example.invalid", "/%2fexample.invalid", "/%5cexample.invalid", "javascript:void(0)", `/archive\example.invalid`} {
@@ -258,5 +282,25 @@ func TestSetupMailboxConversionValidation(t *testing.T) {
 	updated := db.configuration.Sources[1]
 	if res.Code != http.StatusSeeOther || len(db.configuration.Sources) != 2 || updated.ID != original.ID || updated.Type != domain.SourceTypeNewsletter || updated.Newsletter == nil || updated.BrowserFetch || updated.Roundup {
 		t.Errorf("valid conversion failed, status=%d", res.Code)
+	}
+}
+
+func TestUnconfirmedArticleActionsHaveNoSuccessNotice(t *testing.T) {
+	db := requestConfigurationFixture()
+	db.configuration.Linkwarden.Enabled = true
+	server, err := newServer(db, db.configuration.Interests, "test-csrf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.linkwarden = &fakeLinkwardenClient{collections: []linkwarden.Collection{{ID: 1, Name: "Synthetic"}}, createErr: errors.New("uncertain write")}
+	for _, action := range []string{"report", "linkwarden"} {
+		out := postSetting(server.Handler(), "/article/42/"+action, url.Values{"return_to": {"/archive?offset=50#article-42"}, "collection": {"1"}, "name": {"Article"}})
+		if len(out.Result().Cookies()) != 0 || out.Header().Get("Location") != "" || strings.Contains(out.Body.String(), "article-notice") {
+			t.Fatalf("false confirmation for %s", action)
+		}
+		want := map[string]string{"report": "Choose a problem type.", "linkwarden": "could not confirm the save to Linkwarden"}[action]
+		if !strings.Contains(out.Body.String(), want) {
+			t.Fatalf("missing failure guidance for %s (%d)", action, out.Code)
+		}
 	}
 }

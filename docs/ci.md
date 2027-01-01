@@ -234,7 +234,11 @@ report outside Go test selection. Verify these outcomes.
    escaped reader content and persisted read state with keyboard navigation.
    Check digest and interest totals above 50, pages of 50/50/1 cards and reload
    after marking read. Check middle and last pages at 320px with normal and
-   doubled text, including the status row's Schedule link.
+   doubled text, including the status row's Schedule link. After a mark,
+   resize without intervening input and check the same focus target and its
+   bounds before another click can scroll it into view. Repeat after a deliberate
+   scroll. From an expanded story, check the More actions trigger and offset
+   after Cancel and a simulated save.
 3. Check empty digest, configuration and Statistics. Verify seven daily totals,
    six five-day groups, date selection, ten-article paging and the System
    health and AI usage display defaults and switches. Verify independent
@@ -247,13 +251,16 @@ report outside Go test selection. Verify these outcomes.
 On desktop and at 390 and 320px, check six distinct Settings labels and URLs
 (Interests, Sources, Digest, Schedule, Appearance and Integrations). Check both
 link and summary dimensions, each expected value and the text range of every
-line for clipping. Require a 44px minimum link height. Traverse all six with
+line against the viewport and all clipping ancestors after scrolling that
+link into view. Require a 44px minimum link height. Traverse all six with
 Tab and Shift+Tab. Enter must open each matching pane, update its current
-selection and show the expected heading. On phones, follow Settings back to
+selection and show the expected heading and usable controls. Check the
+filter choices and matching counts after a source edit or cancellation.
+On phones, follow Settings back to
 the same visible, focused index link with and without scripts. Check the
 Digest minimum and explanation and return to Sources for the capture.
 In isolated controls, duplicate a destination, substitute a label, clip a
-summary or block Enter. Each must fail its matching assertion and pass when
+summary inside a nested wrapper, hide a heading or form, or block Enter. Each must fail its matching assertion and pass when
 restored.
 
 Document client width must match the configured

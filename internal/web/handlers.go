@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"crypto/hmac"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -450,6 +451,42 @@ func knownInterest(interests []string, name string) bool {
 	return false
 }
 
+// Carry a confirmed write across its redirect without changing the saved
+// return URL. Bind the short-lived notice to the exact page and consume it
+// once. No submitted article text or connection settings enter the cookie.
+func articleSuccess(w http.ResponseWriter, r *http.Request, target string, id int64, action string) {
+	page, _, _ := strings.Cut(target, "#")
+	value := fmt.Sprintf("%d:%s", id, action)
+	signature := itemVersion([2]string{page, value})
+	http.SetCookie(w, &http.Cookie{Name: "article_success", Value: value + "." + signature, Path: "/", MaxAge: 60, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+	http.Redirect(w, r, target, http.StatusSeeOther)
+}
+
+func (layout *layoutData) readArticleNotice(w http.ResponseWriter, r *http.Request) {
+	c, err := r.Cookie("article_success")
+	if err != nil || r.Method != http.MethodGet {
+		return
+	}
+	value, signature, ok := strings.Cut(c.Value, ".")
+	if !ok || !hmac.Equal([]byte(signature), []byte(itemVersion([2]string{r.URL.RequestURI(), value}))) {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: c.Name, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+	rawID, action, _ := strings.Cut(value, ":")
+	id, err := strconv.ParseInt(rawID, 10, 64)
+	if err != nil || id <= 0 {
+		return
+	}
+	layout.NoticeID = id
+	switch action {
+	case "report":
+		layout.Notice = "Report submitted."
+	case "linkwarden", "linkwarden-bottom":
+		layout.Notice = "Saved to Linkwarden."
+		layout.NoticeBottom = action == "linkwarden-bottom"
+	}
+}
+
 // render writes the page. The tab bar is the same on every screen, so it is
 // filled in here rather than in each handler.
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, data templateData) {
@@ -459,6 +496,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		return
 	}
 	layout := data.layout()
+	layout.readArticleNotice(w, r)
 	layout.Interests = interests
 	layout.Style, layout.Theme = appearance(r)
 	layout.Threshold = threshold

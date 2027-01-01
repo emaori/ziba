@@ -28,6 +28,9 @@ type layoutData struct {
 	ScheduleDisabled    bool
 	LinkwardenEnabled   bool
 	ReturnTo            string
+	NoticeID            int64
+	Notice              string
+	NoticeBottom        bool
 }
 
 type templateData interface {
@@ -111,6 +114,7 @@ type settingsPage struct {
 func (p *settingsPage) layout() *layoutData { return &p.layoutData }
 
 type linkwardenPageData struct {
+	ReaderBottom bool
 	layoutData
 	Article                domain.Article
 	Error                  string

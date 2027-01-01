@@ -7,7 +7,7 @@
   <a href="/day?interest={{urlquery .Interest}}">Browse by day</a>
   <div data-queue data-offset="{{.Offset}}">
   {{if .Articles}}
-    {{range .Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
+    {{range .Articles}}{{template "card" (card . $)}}{{end}}
   {{else if .Total}}
     <p class="note">No more articles on this page. Return to the first page to see unread articles.</p>
   {{else}}

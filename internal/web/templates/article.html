@@ -1,13 +1,13 @@
 {{define "content"}}
 {{with .Article}}
-<article class="reader">
+<article class="reader" id="reader-{{.ID}}" tabindex="-1">
   <p class="meta">
     {{range .Categories}}<span class="tag">{{.}}</span>{{end}}
     <span class="source">{{.SourceName}}</span>
     <span class="date">{{shortDate .PublishedAt}}</span>
     {{if .Tone}}<span class="tone">{{.Tone}}</span>{{end}}
   </p>
-  <h1>{{.Title}}</h1>
+  <h1 tabindex="-1">{{.Title}}</h1>
   {{if .Archived}}<p class="read-marker">You marked this read on {{shortDate .ArchivedAt}}</p>{{end}}
   {{if .Author}}<p class="byline">{{.Author}}</p>{{end}}
 
@@ -19,8 +19,9 @@
     {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>{{end}}
     {{if and $.LinkwardenEnabled .HasOriginal}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
     <a class="button secondary" href="/article/{{.ID}}/report">Report a problem</a>
-    {{template "archiveButton" (card . $.LinkwardenEnabled $.ReturnTo)}}
+    {{template "archiveButton" (card . $)}}
   </div>
+  {{if and (eq $.NoticeID .ID) (not $.NoticeBottom)}}{{template "articleNotice" $.Notice}}{{end}}
 
   {{with analysisTextLimit .FullText}}
     <aside class="summary-box limited-summary" role="note" aria-label="AI text limit exceeded">
@@ -65,10 +66,11 @@
   {{end}}
   <div class="actions">
     {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>{{end}}
-    {{if and $.LinkwardenEnabled .HasOriginal}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
+    {{if and $.LinkwardenEnabled .HasOriginal}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?origin=bottom&amp;return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
     <a class="button secondary" href="/article/{{.ID}}/report">Report a problem</a>
-    {{template "archiveButton" (card . $.LinkwardenEnabled $.ReturnTo)}}
+    {{template "archiveButton" (card . $)}}
   </div>
+  {{if and (eq $.NoticeID .ID) $.NoticeBottom}}{{template "articleNotice" $.Notice}}{{end}}
 </article>
 {{end}}
 {{end}}

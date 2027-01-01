@@ -143,15 +143,6 @@
       }
       try { sessionStorage.setItem(key,JSON.stringify({status,search:search.value,value:select.value})); } catch {}
     }
-    function reveal(row) {
-      if (!matches(row,status,select.value)) {
-        status='All'; search.value='';
-        if (sources) select.value='';
-        select.dispatchEvent(new Event('change'));
-      }
-      apply();
-      row.scrollIntoView({block:'nearest'});
-    }
     function filterChanged() {
       if (exception) notice?.remove();
       exception = null;
@@ -261,9 +252,12 @@
         } finally {field.disabled=false; focusControl(focus); saving=false;}
       }
     }
+    // A saved, cancelled or newly added entry may be outside the active
+    // filter. Show just that entry until the next deliberate filter change.
+    const target = document.getElementById(location.hash.slice(1));
+    if (rows.includes(target) && !matches(target,status,select.value)) exception = target;
     apply();
-    const target=document.getElementById(location.hash.slice(1));
-    if (target && container.contains(target)) { reveal(target); target.focus(); }
+    if (rows.includes(target)) target.focus();
   }
 
   const form=document.querySelector('[data-dirty]');

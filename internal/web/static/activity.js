@@ -60,7 +60,7 @@
     if (page.querySelector('select[name=sort]').hidden) search.form.querySelector('button[type=submit]').hidden = true;
   }
 
-  // Restore focus after full GET navigations and after a return from a report.
+  // Restore focus after GET navigation. Article returns use reading.js.
   // Keep only element identifiers and geometry, never text or article bodies.
   const key = 'ziba-stats:' + section;
   const save = (suffix, value) => {
@@ -82,10 +82,8 @@
   page.addEventListener('click', event => {
     const link = event.target.closest('a');
     if (!link || link.origin !== location.origin || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const detail = link.closest('.compare-articles details');
-    const target = detail?.querySelector('summary') || link;
-    if (detail || link.matches('.compare-row,.stat-heading a,.phone-admin a')) {
-      save(detail ? ':article' : ':row', {id:detail?.id || link.id, y:target.getBoundingClientRect().top});
+    if (link.matches('.compare-row,.stat-heading a,.phone-admin a')) {
+      save(':row', {id:link.id, y:link.getBoundingClientRect().top});
     }
     if (link.matches('[data-day-group]') && section === 'reading') {
       save(':control', {name:'chart', y:link.getBoundingClientRect().top});
@@ -147,14 +145,10 @@
     const pager = {id:link.id, y:link.getBoundingClientRect().top};
     history.replaceState({...history.state, pager}, '');
   });
-  const article = articles.length && take(':article');
   const row = !page.querySelector('.compare-metrics') && take(':row');
   const control = take(':control');
-  const detail = article && document.getElementById(article.id);
-  if (detail) detail.open = true;
   window.addEventListener('pageshow', () => {
-    if (detail) moveTo(detail.querySelector('summary'), article.y);
-    else if (control) {
+    if (control) {
       const field = [...page.querySelectorAll('select,button[aria-pressed=true]')].find(el => el.name === control.name);
       const target = control.name === 'chart' ? page.querySelector('[data-day-group][aria-current]') : field;
       moveTo(target?.hidden ? target.nextElementSibling : target, control.y);
