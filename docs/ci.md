@@ -89,9 +89,11 @@ successfully without skips and each listed identity must pass exactly once.
 - `TestReadingActivity`
 - `TestReadingActivity/inactive`
 - `TestReadingActivity/mark_dates`
+- `TestReadingActivity/calendar_boundaries`
 - `TestReadingActivity/overlap_and_visibility`
 - `TestDraftAndDigestState`
 - `TestDraftAndDigestState/draft_identity`
+- `TestDraftAndDigestState/browser_source_conversion`
 - `TestDraftAndDigestState/paused_and_completed`
 - `TestDraftAndDigestState/snapshot_progress`
 - `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`
@@ -242,13 +244,19 @@ report outside Go test selection. Verify these outcomes.
 4. Confirm prompt errors for missing articles and unavailable storage,
    including Statistics (404/500).
 
-At 390 and 320px, every Settings link must fit its navigation and viewport,
-stand at least 44px tall and contain its entire label. Compare both scroll
-dimensions to the link's client dimensions. Verify Interests URL, selection and
-content, check the Digest minimum and explanation, traverse all six links
-(Interests, Sources, Digest, Schedule, Appearance and Integrations) with
-Tab/Shift+Tab, then press Enter on Sources
-and verify all three changed. Document client width must match the configured
+On desktop and at 390 and 320px, check six distinct Settings labels and URLs
+(Interests, Sources, Digest, Schedule, Appearance and Integrations). Check both
+link and summary dimensions, each expected value and the text range of every
+line for clipping. Require a 44px minimum link height. Traverse all six with
+Tab and Shift+Tab. Enter must open each matching pane, update its current
+selection and show the expected heading. On phones, follow Settings back to
+the same visible, focused index link with and without scripts. Check the
+Digest minimum and explanation and return to Sources for the capture.
+In isolated controls, duplicate a destination, substitute a label, clip a
+summary or block Enter. Each must fail its matching assertion and pass when
+restored.
+
+Document client width must match the configured
 viewport and contain the scroll width. Mobile `innerWidth` can grow around
 overflow. Check linked CSS rules and applied body/main styles.
 

@@ -56,62 +56,114 @@ async function checkSettingsNavigation(page) {
   await page.goto(root);
   await checkLayout(page);
   const nav = page.locator('.settings-nav');
-  await expect(nav.getByRole('link')).toHaveCount(6);
+  const links = nav.getByRole('link');
+  const destinations = [
+    ['Interests','2 topics','Interests 2'],
+    ['Sources','1 of 1 enabled','Sources 1'],
+    ['Digest','Minimum 60','Digest'],
+    ['Schedule','Automatic off','Collection schedule'],
+    ['Appearance','Ziba · System','Appearance'],
+    ['Integrations','Linkwarden off','Linkwarden'],
+  ];
+  await expect(links).toHaveCount(destinations.length);
   const geometry = await nav.evaluate(nav => {
-    const bounds = nav.getBoundingClientRect();
+    const box = el => ({
+      ...el.getBoundingClientRect().toJSON(),
+      clientWidth: el.clientWidth, scrollWidth: el.scrollWidth,
+      clientHeight: el.clientHeight, scrollHeight: el.scrollHeight,
+    });
+    const lines = node => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].map(rect => rect.toJSON());
+    };
     return {
-      clientWidth: nav.clientWidth, scrollWidth: nav.scrollWidth,
-      left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom,
-      links: [...nav.querySelectorAll('a')].map(link => ({
-        ...link.getBoundingClientRect().toJSON(), label: link.textContent.trim(),
-        clientWidth: link.clientWidth, scrollWidth: link.scrollWidth,
-        clientHeight: link.clientHeight, scrollHeight: link.scrollHeight,
-      })),
+      ...box(nav),
+      links: [...nav.querySelectorAll('a')].map(link => {
+        const small = link.querySelector('small');
+        const label = link.firstChild;
+        return {
+          ...box(link), label: label.textContent.trim(), href: link.getAttribute('href'),
+          labelLines: lines(label), labelBox: label.nodeType === Node.ELEMENT_NODE ? box(label) : box(link),
+          summary: { ...box(small), value: small.innerText.trim(), lines: lines(small) },
+        };
+      }),
     };
   });
+  const inside = (inner,outer,what) => {
+    expect(inner.left,what).toBeGreaterThanOrEqual(Math.max(0,outer.left)-0.5);
+    expect(inner.right,what).toBeLessThanOrEqual(Math.min(page.viewportSize().width,outer.right)+0.5);
+    expect(inner.top,what).toBeGreaterThanOrEqual(outer.top-0.5);
+    expect(inner.bottom,what).toBeLessThanOrEqual(outer.bottom+0.5);
+  };
   expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth);
-  for (const link of geometry.links) {
-    expect(link.left).toBeGreaterThanOrEqual(Math.max(0, geometry.left));
-    expect(link.right).toBeLessThanOrEqual(Math.min(page.viewportSize().width, geometry.right));
-    expect(link.top).toBeGreaterThanOrEqual(geometry.top);
-    expect(link.bottom).toBeLessThanOrEqual(geometry.bottom);
+  for (const [index,link] of geometry.links.entries()) {
+    const [label,value] = destinations[index];
+    expect(link.label,'Settings label at position ' + (index+1)).toBe(label);
+    expect(link.href,label+' destination').toBe('/settings/'+label.toLowerCase());
+    expect(link.summary.value,label+' summary value').toBe(value);
+    inside(link,geometry,label+' link bounds');
     expect(link.height).toBeGreaterThanOrEqual(44);
-    expect(link.scrollWidth, `${link.label}: horizontal label overflow`).toBeLessThanOrEqual(link.clientWidth);
-    expect(link.scrollHeight, `${link.label}: vertical label overflow`).toBeLessThanOrEqual(link.clientHeight);
+    inside(link.summary,link,label+' summary bounds');
+    for (const [name,box] of [['label',link],['summary',link.summary]]) {
+      expect(box.scrollWidth,label+' horizontal '+name+' overflow').toBeLessThanOrEqual(box.clientWidth);
+      expect(box.scrollHeight,label+' vertical '+name+' overflow').toBeLessThanOrEqual(box.clientHeight);
+    }
+    expect(link.labelLines.length,label+' visible label').toBeGreaterThan(0);
+    for (const line of link.labelLines) inside(line,link.labelBox,label+' label text bounds');
+    expect(link.summary.lines.length,label+' visible summary').toBeGreaterThan(0);
+    for (const line of link.summary.lines) inside(line,link.summary,label+' summary text bounds');
   }
-  const links = nav.getByRole('link');
-  const current = page.locator('.settings-nav [aria-current=page]');
-  await links.first().click();
-  await expect(page).toHaveURL(/\/settings\/interests$/);
-  await expect(current).toContainText('Interests');
-  await expect(page.getByRole('heading', { name: /^Interests/ })).toBeVisible();
-  await page.goto(root);
-  await links.nth(2).click();
-  await expect(page.getByLabel('Minimum score', { exact: true })).toHaveValue('60');
-  await expect(page.getByLabel('Minimum score', { exact: true })).toHaveAttribute('aria-describedby', 'threshold-help');
-  await expect(page.locator('#threshold-help')).toContainText('The digest uses total reading priority');
-  await expect(page.locator('#threshold-help')).toContainText('next digest');
-  await page.goto(root);
   await links.first().focus();
-  for (let index = 0; index < 6; index++) {
+  for (let index = 0; index < destinations.length; index++) {
     await expect(links.nth(index)).toBeFocused();
+    await expect(links.nth(index)).toBeInViewport({ratio:1});
     expect(await links.nth(index).evaluate(link => getComputedStyle(link).outlineStyle)).toBe('solid');
-    if (index < 5) await page.keyboard.press('Tab');
+    if (index < destinations.length-1) await page.keyboard.press('Tab');
   }
-  for (let index = 4; index >= 0; index--) {
+  for (let index = destinations.length-2; index >= 0; index--) {
     await page.keyboard.press('Shift+Tab');
     await expect(links.nth(index)).toBeFocused();
   }
+  await expect(page).toHaveURL(root);
+  await expect(nav.locator('[aria-current=page]')).toContainText('Interests');
+  for (const [index,[label,,heading]] of destinations.entries()) {
+    const link = links.nth(index);
+    await link.focus();
+    await expect(link).toBeFocused();
+    const id = await link.getAttribute('id');
+    await page.keyboard.press('Enter');
+    await expect(page,label+' Enter destination').toHaveURL(root+'/'+label.toLowerCase());
+    await expect(nav.locator('[aria-current=page]')).toContainText(label);
+    await expect(page.locator('.pane h2').first()).toHaveText(heading);
+    if (label === 'Digest') {
+      await expect(page.getByLabel('Minimum score', { exact: true })).toHaveValue('60');
+      await expect(page.getByLabel('Minimum score', { exact: true })).toHaveAttribute('aria-describedby', 'threshold-help');
+      await expect(page.locator('#threshold-help')).toContainText('The digest uses total reading priority');
+      await expect(page.locator('#threshold-help')).toContainText('next digest');
+    }
+    if (label === 'Sources') {
+      await expect(page.locator('.entries')).toContainText('Synthetic feed');
+      await expect(page.getByLabel('Minimum score', { exact: true })).toHaveCount(0);
+    }
+    const back = page.locator('.pane>.back');
+    if (page.viewportSize().width <= 390) {
+      await expect(back).toBeVisible();
+      await back.press('Enter');
+      await expect(page).toHaveURL(root+'#'+id);
+      await expect(link).toBeFocused();
+      await expect(link).toBeInViewport({ratio:1});
+    } else {
+      await page.goto(root);
+    }
+  }
+  // Keep the Sources capture and the original Tab-to-Sources journey.
+  await links.first().focus();
   await page.keyboard.press('Tab');
   await expect(links.nth(1)).toBeFocused();
-  await expect(page).toHaveURL(root);
-  await expect(current).toContainText('Interests');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/settings\/sources$/);
-  await expect(current).toContainText('Sources');
-  await expect(page.getByRole('heading', { name: /^Sources/ })).toBeVisible();
+  await expect(page).toHaveURL(root+'/sources');
   await expect(page.locator('.entries')).toContainText('Synthetic feed');
-  await expect(page.getByLabel('Minimum score', { exact: true })).toHaveCount(0);
 }
 
 test('complete the setup journey without collection', async ({ page }, info) => {
@@ -160,6 +212,80 @@ test('complete the setup journey without collection', async ({ page }, info) => 
   await expect(page.getByRole('heading', { name: 'Waiting for the first collection' })).toBeVisible();
 });
 
+async function expectVisibleFocus(page, target) {
+  await expect(target).toBeFocused();
+  await expect.poll(() => target.evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    const strip = document.querySelector('.issue-strip')?.getBoundingClientRect().bottom || 0;
+    return rect.top >= strip + 6 && rect.bottom <= innerHeight - 6;
+  }), 'focus ring within the usable viewport').toBe(true);
+}
+
+async function checkNarrowReading(page, scripted) {
+  await page.setViewportSize({width:320,height:568});
+  if (scripted) {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    for (const path of ['/','/interest/Robotics']) {
+      expect((await page.request.get(urls.populated+'/__reset')).ok()).toBeTruthy();
+      await page.goto(urls.populated+path);
+      await page.addStyleTag({content:'html {font-size:200% !important}'});
+      const mark = async id => {
+        const row = page.locator('#article-'+id);
+        await row.getByRole('button',{name:'Mark read',exact:true}).click();
+        await expect(row).toHaveCount(0);
+        await expect(page.locator('.read-notice')).toHaveCount(1);
+      };
+      await mark(43);
+      await expectVisibleFocus(page,page.getByRole('button',{name:'Undo',exact:true}));
+      await page.keyboard.press('Tab');
+      await expectVisibleFocus(page,page.getByRole('button',{name:'Dismiss',exact:true}));
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Enter');
+      await expectVisibleFocus(page,page.locator('#article-43 h2 a'));
+      await mark(43);
+      await mark(42);
+      await page.getByRole('button',{name:'Dismiss',exact:true}).click();
+      await expectVisibleFocus(page,page.locator('#article-44 h2 a'));
+      await mark(45);
+      await expectVisibleFocus(page,page.getByRole('button',{name:'Undo',exact:true}));
+      await page.setViewportSize({width:430,height:932});
+      await page.getByRole('button',{name:'Undo',exact:true}).click();
+      await expect(page.locator('#article-45 h2 a')).toBeFocused();
+      await page.setViewportSize({width:320,height:568});
+    }
+  }
+  for (const date of ['2026-01-01','2026-12-20']) {
+    await page.goto(urls.populated+'/day?date='+date);
+    expect(await page.locator('input[name=date]').evaluate(e => e.validity.valid)).toBe(true);
+    if (scripted) {
+      await page.locator('.daypick .view-choice').click();
+      await page.locator('#choices button').filter({hasText:'Robotics'}).click();
+    } else {
+      await page.locator('[name=interest]').selectOption({label:'Robotics'});
+      await page.getByRole('button',{name:'Show',exact:true}).click();
+    }
+    await expect(page).toHaveURL(url => url.searchParams.get('date') === date && url.searchParams.get('interest') === 'Robotics');
+  }
+  if (!scripted) {
+    for (const path of ['/archive?offset=10','/day?date=2026-12-20&interest=Robotics']) {
+      await page.goto(urls.populated+path);
+      const row = page.locator('#article-70');
+      for (const action of ['Mark read','Mark unread','Report a problem','Save to Linkwarden']) {
+        if (action.startsWith('Mark')) {
+          await row.getByRole('button',{name:action,exact:true}).click();
+        } else {
+          await row.locator('.extras summary').click();
+          await row.getByRole('link',{name:action,exact:true}).click();
+          await page.getByRole('link',{name:'Cancel',exact:true}).click();
+        }
+        await expect(page).toHaveURL(urls.populated+path+'#article-70');
+        await expect(row).toBeFocused();
+        await expect(row.locator('h2')).toBeInViewport();
+      }
+    }
+  }
+}
+
 test('read escaped content and persist read state with keyboard navigation', async ({ page }, info) => {
   await page.goto(urls.populated);
   await checkLayout(page);
@@ -200,6 +326,7 @@ test('read escaped content and persist read state with keyboard navigation', asy
   await page.goto(urls.populated);
   await expect(page.locator('.remaining')).toContainText('1 of 101 read');
   await expect(page.locator('.card')).toHaveCount(100);
+  if (page.viewportSize().width === 390) await checkNarrowReading(page, info.project.use.javaScriptEnabled !== false);
 });
 
 test('empty digest and configuration remain usable', async ({ page }, info) => {
@@ -221,8 +348,45 @@ test('empty digest and configuration remain usable', async ({ page }, info) => {
     await page.setViewportSize({ width: 320, height: 844 });
     await checkSettingsNavigation(page);
     await page.screenshot({ path: info.outputPath('sources-320.png'), fullPage: true });
+    if (info.project.use.javaScriptEnabled !== false) await checkQuickEdits(page);
   }
 });
+
+async function checkQuickEdits(page) {
+  await page.setViewportSize({width:320,height:568});
+  await page.goto(urls.populated+'/settings/sources');
+  const search = page.locator('.filters input');
+  await search.fill('synthetic');
+  await page.locator('[data-phone-filter]').click();
+  await page.locator('[data-choice=Enabled]').click();
+  await page.locator('[data-choice=rss]').click();
+  await page.locator('dialog button').filter({hasText:'Show 1'}).click();
+  const toggle = page.locator('.quick input[type=checkbox]');
+  for (const action of ['Undo','Dismiss']) {
+    await toggle.click();
+    await expectVisibleFocus(page,page.locator('.confirmation button').first());
+    await expect(page.locator('[data-results]')).toHaveText('No matching sources');
+    await expect(page.locator('.quick span')).toHaveText('Disabled');
+    await page.getByRole('button',{name:action,exact:true}).click();
+    if (action === 'Undo') {
+      await expect(toggle).toBeChecked();
+      await expect(page.locator('[data-results]')).toHaveText('1 of 1');
+    } else await expect(toggle).toBeHidden();
+    await expect(search).toHaveValue('synthetic');
+    await expect(page.locator('[data-status=Enabled]')).toHaveAttribute('aria-pressed','true');
+    await expect(page.locator('.filters select')).toHaveValue('rss');
+  }
+  await page.goto(urls.populated+'/settings/interests');
+  await page.addStyleTag({content:'html {font-size:200% !important}'});
+  const field = page.locator('#interest-0 .quick select');
+  await field.selectOption('4');
+  await expect(page.locator('.confirmation button')).toBeVisible();
+  await expectVisibleFocus(page,field);
+  await page.evaluate(() => scrollBy(0,500));
+  await page.locator('.confirmation button').click();
+  await expect(field).toHaveValue('1');
+  await expectVisibleFocus(page,field);
+}
 
 test('missing article and unavailable storage show errors promptly', async ({ page }) => {
   expect((await page.goto(`${urls.populated}/article/999999`)).status()).toBe(404);

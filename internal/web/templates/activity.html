@@ -139,7 +139,7 @@
     <thead><tr><th scope="col">Day</th><th scope="col">Published</th><th scope="col">High priority</th><th scope="col">Marked read</th></tr></thead>
     <tbody>{{range .Daily}}
       <tr data-reading-date="{{isoDate .Date}}">
-        <th scope="row">{{.Date.Format "2 Jan 2006"}}</th>
+        <th scope="row">{{calendarDate .Date}}</th>
         <td data-field="Published">{{.Published}}</td><td data-field="High priority">{{.High}}</td><td data-field="Marked read">{{.Read}}</td>
       </tr>
     {{end}}</tbody>
@@ -201,14 +201,14 @@
           <details id="activity-article-{{.ID}}">
             <summary>
               <span><small>{{if eq $.Section "interests"}}{{.SourceName}} · {{else if .Categories}}{{join .Categories ", "}} · {{end}}
-              {{if eq $.Metric "read"}}Marked read {{shortDate .ArchivedAt}}{{else}}{{shortDate .PublishedAt}}{{end}}</small>
+              {{if eq $.Metric "read"}}Marked read {{calendarDate .ArchivedAt}}{{else}}{{calendarDate .PublishedAt}}{{end}}</small>
               <span class="compare-title">{{.Title}}</span></span>
             </summary>
             {{if .LimitedOverview}}<p class="note">Limited overview · The available text was incomplete or unreliable.</p>{{end}}
             {{range paragraphs .Summary}}<p>{{.}}</p>{{else}}<p class="note">Summary unavailable.</p>{{end}}
             <p class="note">{{if .ReadingValue}}Reading priority {{.Score}} / 100{{else}}Unassessed{{end}} ·
               {{if eq $.Metric "read"}}
-                {{if .PublishedAt.IsZero}}Publication date unknown{{else}}Published {{shortDate .PublishedAt}}{{end}}
+                {{if .PublishedAt.IsZero}}Publication date unknown{{else}}Published {{calendarDate .PublishedAt}}{{end}}
               {{else if .Archived}}Marked read{{else}}Unread{{end}}</p>
             <div class="actions">
               {{if .HasOriginal}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">Open original ↗<span class="visually-hidden"> (opens in a new tab)</span></a>

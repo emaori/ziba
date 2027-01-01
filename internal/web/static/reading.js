@@ -122,17 +122,23 @@
   function headline(row) {
     return row?.querySelector('h2 a,h2:not(:has(a))');
   }
-  function jump(node,y) {
+  // Keep the focus outline clear of both the sticky strip and the viewport
+  // edge. Long notices can scroll away above their buttons.
+  function reveal(node,first=node,last=node) {
     node.focus({preventScroll:true});
-    scrollBy(0,node.getBoundingClientRect().top - Math.max(inset(),Math.min(y,innerHeight*.45)));
+    const top = first.getBoundingClientRect().top;
+    const bottom = last.getBoundingClientRect().bottom;
+    const lower = innerHeight-10;
+    if (top < inset() || bottom-top > lower-inset()) scrollBy(0,top-inset());
+    else if (bottom > lower) scrollBy(0,bottom-lower);
   }
   async function clear(row,form) {
-    const before = row.getBoundingClientRect();
-    const next = row.nextElementSibling;
-    const original = next?.getBoundingClientRect().top;
     row.inert = true;
     await motion(row,[{opacity:1},{opacity:0}],85);
+    // The previous notice may be this article's immediate sibling.
     previous?.remove();
+    const next = row.nextElementSibling;
+    const original = next?.getBoundingClientRect().top;
     const notice = document.createElement('div');
     notice.className = 'read-notice';
     const message = document.createElement('span');
@@ -147,17 +153,22 @@
     row.replaceWith(notice);
     updateCount(1);
     const nextHeadline = next?.matches('[data-article]') ? headline(next) : null;
-    const target = nextHeadline || undo;
-    jump(target,Math.max(inset()+notice.offsetHeight+12,before.top));
-    if (nextHeadline && notice.getBoundingClientRect().top < inset()) scrollBy(0,notice.getBoundingClientRect().top-inset());
-    if (nextHeadline) motion(next,[{transform:'translateY('+Math.min(innerHeight*.3,Math.max(0,original-next.getBoundingClientRect().top))+'px)'},{transform:'none'}],170);
+    const room = innerHeight-10-inset();
+    if (nextHeadline && nextHeadline.getBoundingClientRect().bottom-notice.getBoundingClientRect().top <= room) {
+      reveal(nextHeadline,notice,nextHeadline);
+      const shift = Math.min(innerHeight*.3,original-next.getBoundingClientRect().top,
+        innerHeight-10-nextHeadline.getBoundingClientRect().bottom);
+      if (shift > 0) motion(next,[{transform:'translateY('+shift+'px)'},{transform:'none'}],170);
+    } else {
+      reveal(undo,undo,dismiss);
+    }
     motion(notice,[{opacity:0},{opacity:1}],150);
     dismiss.onclick = () => {
       if (pending) return;
       notice.remove();
       previous = null;
       const fallback = nextHeadline || headline(queue.querySelector('[data-article]:last-of-type')) || document.querySelector('main');
-      if (fallback) { if (fallback.matches('main')) fallback.tabIndex = -1; fallback.focus(); }
+      if (fallback) { if (fallback.matches('main')) fallback.tabIndex = -1; reveal(fallback); }
     };
     undo.onclick = () => write(form,form.action.replace(/archive$/,'unarchive'),notice,() => {
       const y = notice.getBoundingClientRect().top;
@@ -166,8 +177,10 @@
       row.inert = false;
       updateCount(-1);
       row.querySelectorAll('.summary-copy').forEach(measure);
-      jump(headline(row),y);
-      const large = row.offsetHeight > innerHeight*.7;
+      const restored = headline(row);
+      scrollBy(0,restored.getBoundingClientRect().top-Math.max(inset(),Math.min(y,innerHeight*.45)));
+      reveal(restored);
+      const large = row.offsetHeight > innerHeight*.7 || restored.getBoundingClientRect().top < inset()+16;
       motion(row,[{opacity:0,transform:large?'none':'translateY(-16px)'},{opacity:1,transform:'none'}],large?160:220);
     });
   }
@@ -227,14 +240,18 @@
     if (saved) {
       sessionStorage.removeItem(key);
       saved.summaries.forEach(id => expanded.add(id));
-      requestAnimationFrame(() => {
+      // Apply the stored offset after the browser's native fragment jump.
+      window.addEventListener('pageshow',async () => {
+        await document.fonts.ready;
         measureAll();
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
         const row = document.getElementById(saved.id);
-        if (row && !location.hash) {
+        if (row && (!location.hash || location.hash === '#'+row.id)) {
           (headline(row) || row).focus({preventScroll:true});
           scrollBy(0,row.getBoundingClientRect().top-saved.y);
         }
-      });
+      },{once:true});
     }
   } catch {}
   window.addEventListener('pageshow',e => {

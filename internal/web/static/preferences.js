@@ -1,6 +1,30 @@
 (() => {
   const main = document.querySelector('main');
   if (!main) return;
+  // The fragment is a native fallback. Restore the exact index position
+  // where possible after the destination has been visited.
+  const index = main.querySelector('.preferences.index .settings-nav');
+  if (index) {
+    const key = 'ziba-settings-position';
+    index.addEventListener('click',event => {
+      const link = event.target.closest('a');
+      if (!link) return;
+      try { sessionStorage.setItem(key,JSON.stringify({id:link.id,y:link.getBoundingClientRect().top})); } catch {}
+    });
+    window.addEventListener('pageshow',() => {
+      const link = document.getElementById(location.hash.slice(1));
+      if (!link || !index.contains(link)) return;
+      link.focus({preventScroll:true});
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(key));
+        sessionStorage.removeItem(key);
+        if (saved?.id === link.id) {
+          const bounds = link.getBoundingClientRect();
+          scrollBy(0,bounds.top-Math.max(8,Math.min(saved.y,innerHeight-bounds.height-8)));
+        }
+      } catch {}
+    });
+  }
   let confirmation, saving = false;
   function cancelConfirmation() {
     if (!confirmation) return;
@@ -74,7 +98,7 @@
     const container = list.querySelector('.entries');
     const rows = [...container.children], search = filters.querySelector('input');
     const select = filters.querySelector('select');
-    let status = 'All', notice;
+    let status = 'All', notice, exception;
     const key = 'ziba-filters:' + list.dataset.list;
     try {
       const saved = JSON.parse(sessionStorage.getItem(key));
@@ -93,7 +117,7 @@
     function apply() {
       if (!sources) rows.sort((a,b) => (select.value === 'priority' && Number(a.dataset.priority)-Number(b.dataset.priority)) || a.dataset.name.localeCompare(b.dataset.name));
       for (const row of rows) {
-        row.hidden = !matches(row,status,select.value);
+        row.hidden = row !== exception && !matches(row,status,select.value);
         if (!sources) container.append(row);
       }
       const n = count(status,select.value);
@@ -102,7 +126,7 @@
         const name = button.dataset.status;
         button.textContent = name + ' ' + count(name,select.value);
         button.setAttribute('aria-pressed',String(name === status));
-        button.onclick = () => { status = name; apply(); };
+        button.onclick = () => { status = name; filterChanged(); };
       }
       if (sources) {
         const enabled = rows.filter(row => row.dataset.enabled === 'true').length;
@@ -128,8 +152,22 @@
       apply();
       row.scrollIntoView({block:'nearest'});
     }
-    search.oninput = apply;
-    select.addEventListener('change',apply);
+    function filterChanged() {
+      if (exception) notice?.remove();
+      exception = null;
+      apply();
+    }
+    function focusControl(control) {
+      control.focus({preventScroll:true});
+      requestAnimationFrame(() => {
+        if (document.activeElement !== control) return;
+        const {top,bottom} = control.getBoundingClientRect();
+        if (top < 10) scrollBy(0,top-10);
+        else if (bottom > innerHeight-10) scrollBy(0,bottom-innerHeight+10);
+      });
+    }
+    search.oninput = filterChanged;
+    select.addEventListener('change',filterChanged);
     filters.querySelector('[data-clear]').onclick = () => {
       search.value = ''; status = 'All'; select.selectedIndex = 0;
       select.dispatchEvent(new Event('change')); search.focus();
@@ -185,27 +223,42 @@
         if (saving) {set(saved);return;}
         saving=true;
         const data = new FormData(form), requested=value(), previous=saved;
-        const focusY=field.getBoundingClientRect().top;
+        let focus=field;
         field.disabled=true;
         const error=list.querySelector('.inline-error'); error.textContent='';
         try {
           const response=await fetch(form.action,{method:'POST',body:data,headers:{'X-Ziba-Async':'1'},redirect:'error'});
           if (response.status!==204 || !response.headers.get('X-Ziba-Version')) throw Error();
           form.elements.version.value=response.headers.get('X-Ziba-Version');
-          saved=requested; set(saved); notice?.remove(); reveal(row);
+          saved=requested; set(saved); notice?.remove();
+          // Keep this one row in place while Undo is available. Counts and
+          // persisted filter choices always reflect actual matches.
+          exception = matches(row,status,select.value) ? null : row;
+          apply();
           notice=document.createElement('div'); notice.className='confirmation'; notice.setAttribute('role','status');
           notice.textContent=undo?'Change undone.':'Saved. ';
           if (!undo) {
             const button=document.createElement('button'); button.textContent='Undo';
             button.onclick=() => {if (!saving) {set(previous); save(true);}};
             notice.append(button);
+            if (exception) {
+              focus=button;
+              const dismiss=document.createElement('button');
+              dismiss.textContent='Dismiss';
+              dismiss.onclick=() => {
+                if (saving) return;
+                filterChanged();
+                const remaining=rows.find(item => !item.hidden);
+                focusControl(remaining?.querySelector('.quick input[type=checkbox]') || search);
+              };
+              notice.append(dismiss);
+            }
           }
           row.append(notice);
-          scrollBy(0,field.getBoundingClientRect().top-focusY);
         } catch {
           set(saved); row.append(error);
           error.textContent='Could not save. Reload to check the current value or try again.';
-        } finally {field.disabled=false; field.focus({preventScroll:true}); saving=false;}
+        } finally {field.disabled=false; focusControl(focus); saving=false;}
       }
     }
     apply();

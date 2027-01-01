@@ -7,6 +7,7 @@ import (
 
 	"github.com/emaori/ziba/internal/config"
 	"github.com/emaori/ziba/internal/domain"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func TestReadingActivity(t *testing.T) {
@@ -70,6 +71,47 @@ func TestReadingActivity(t *testing.T) {
 			t.Fatal("unread event persisted")
 		}
 	})
+	t.Run("calendar_boundaries", func(t *testing.T) {
+		// A timestamp two minutes past local midnight still belongs to the
+		// previous UTC date. The detail must follow the DB's grouping day.
+		cfg := db.pool.Config()
+		cfg.ConnConfig.RuntimeParams["timezone"] = "Asia/Tokyo"
+		pool, err := pgxpool.NewWithConfig(ctx, cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer pool.Close()
+		local := &Store{pool: pool}
+		if _, err := pool.Exec(ctx, `UPDATE articles SET published_at=current_date-interval '2 minutes', archived_at=current_date+interval '2 minutes' WHERE id=$1`, old); err != nil {
+			t.Fatal(err)
+		}
+		a, err := local.ReadingActivity(ctx, 7, 60, topics)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := local.ActivityArticles(ctx, ActivityQuery{Period: 7, Minimum: 60, Interests: topics, Group: "sources", Metric: "read", ID: source})
+		if err != nil || len(page) != 1 || a.Days[6].Read != 1 || a.Days[5].Published != 1 || !page[0].PublishedAt.Equal(a.Days[5].Date) || !page[0].ArchivedAt.Equal(a.Days[6].Date) {
+			t.Fatalf("detail dates differ from aggregate days: %v %v", page, err)
+		}
+		// The larger ID is older on each day. Projecting dates must not
+		// accidentally drop time-of-day from either sort.
+		earlier := seedArticle(t, db, source, "https://example.invalid/earlier-mark", 92, topics, today)
+		if _, err := pool.Exec(ctx, `UPDATE articles SET published_at=current_date-interval '3 minutes',archived_at=current_date+interval '1 minute' WHERE id=$1`, earlier); err != nil {
+			t.Fatal(err)
+		}
+		for _, metric := range []string{"read", "published", "high"} {
+			rows, err := local.ActivityArticles(ctx, ActivityQuery{Period: 7, Minimum: 60, Interests: topics, Group: "sources", Metric: metric, ID: source})
+			if err != nil || len(rows) != 2 || rows[0].ID != old || rows[1].ID != earlier {
+				t.Fatalf("%s ordering lost timestamps: %v", metric, err)
+			}
+		}
+		if _, err := pool.Exec(ctx, `DELETE FROM articles WHERE id=$1`, earlier); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE articles SET published_at=NULL,archived_at=NULL WHERE id=$1`, old); err != nil {
+			t.Fatal(err)
+		}
+	})
 	for i := range 12 {
 		categories := []string{"AI", "Go", "AI"}
 		if i == 0 {
@@ -78,6 +120,7 @@ func TestReadingActivity(t *testing.T) {
 		seedArticle(t, db, source, fmt.Sprintf("https://example.invalid/%d", i), 59+i, categories, today)
 	}
 	seedArticle(t, db, source, "https://example.invalid/earlier", 90, topics, today.AddDate(0, 0, -7))
+
 	t.Run("overlap_and_visibility", func(t *testing.T) {
 		a := stats(t, 7)
 		if a.Published != 12 || a.High != 11 || len(a.Interests) != 2 || a.Interests[0].Published != 11 || a.Interests[1].High != 11 || len(a.Days) != 7 {
@@ -164,6 +207,39 @@ func TestDraftAndDigestState(t *testing.T) {
 			t.Fatal("draft source remained")
 		}
 	})
+
+	t.Run("browser_source_conversion", func(t *testing.T) {
+		sources := append(draftSources(), domain.Source{Name: "Second", Type: domain.SourceTypeRSS, URL: "https://example.invalid/second", Enabled: true})
+		sources[0].BrowserFetch = true
+		sources[0].Roundup = true
+		if err := db.SaveSetupSources(ctx, cfg, sources); err != nil {
+			t.Fatal(err)
+		}
+		before := load(t)
+		first, second := before.Sources[0], before.Sources[1]
+		edited, err := ValidateSourceInput(SourceInput{ID: first.ID, Name: first.Name, Type: "newsletter", URL: "imaps://mail.example.invalid", Username: "synthetic", Password: "synthetic", BrowserFetch: true, Roundup: true, Enabled: true}, &first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before.Sources[0] = edited
+		if err := db.SaveSetupSources(ctx, before.Interests, before.Sources); err != nil {
+			t.Fatal(err)
+		}
+		after := load(t)
+		if len(after.Sources) != 2 || after.Sources[0].ID != first.ID || !after.Sources[0].CreatedAt.Equal(first.CreatedAt) || after.Sources[1].ID != second.ID || after.Sources[0].BrowserFetch || after.Sources[0].Roundup || after.Sources[0].Type != domain.SourceTypeNewsletter || after.Sources[0].Newsletter == nil {
+			t.Fatal("conversion changed order or retained RSS options")
+		}
+		// Once there is history, replacing a draft must leave the original ID attached to the article.
+		article := seedArticle(t, db, second.ID, "https://example.invalid/previous", 80, []string{"AI"}, time.Now().AddDate(0, 0, -10))
+		after.Sources[1].URL = "https://example.invalid/replacement"
+		if err := db.SaveSetupSources(ctx, after.Interests, after.Sources); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := db.Article(ctx, article)
+		if err != nil || saved.SourceID != second.ID || len(load(t).Sources) != 3 {
+			t.Fatalf("history lost during replacement: %v", err)
+		}
+	})
 	t.Run("paused_and_completed", func(t *testing.T) {
 		schedule := config.CollectionSchedule{At: config.TimeOfDay{Hour: 7, Minute: 30}, PausedEvery: 90 * time.Minute}
 		if err := db.SaveSchedule(ctx, schedule); err != nil {
@@ -174,6 +250,27 @@ func TestDraftAndDigestState(t *testing.T) {
 		}
 		if err := db.FinishSetup(ctx, cfg, draftSources(), true); err != nil {
 			t.Fatal(err)
+		}
+		// The same change of address in configured Settings is a replacement,
+		// even when that feed has not collected anything yet.
+		configured := load(t)
+		replaced := false
+		for i, src := range configured.Sources {
+			if src.URL != draftSources()[0].URL {
+				continue
+			}
+			configured.Sources[i].URL = "https://example.invalid/configured-replacement"
+			if err := db.SaveConfiguration(ctx, configured.Interests, configured.Sources); err != nil {
+				t.Fatal(err)
+			}
+			updated := load(t)
+			replaced = true
+			if len(updated.Sources) != len(configured.Sources)+1 || updated.Sources[i].ID != src.ID || updated.Sources[i].URL != src.URL || updated.Sources[i].Enabled {
+				t.Fatal("configured source was edited in place")
+			}
+		}
+		if !replaced {
+			t.Fatal("configured replacement fixture missing")
 		}
 		if claimed, err := db.ClaimCollectionRequest(ctx); !claimed || err != nil {
 			t.Fatalf("first run %v, %v", claimed, err)

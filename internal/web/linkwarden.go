@@ -44,14 +44,14 @@ func (s *Server) handleLinkwardenArticle(w http.ResponseWriter, r *http.Request)
 	}
 	fallback := "/article/" + strconv.FormatInt(id, 10)
 	form := formFromArticle(article)
-	form.returnTo = localReturnTo(r.URL.Query().Get("return_to"), fallback)
+	form.returnTo = articleReturnTo(r.URL.Query().Get("return_to"), fallback, id)
 	if r.Method == http.MethodPost {
 		if !s.validCSRF(r) {
 			http.Error(w, "invalid CSRF token", http.StatusForbidden)
 			return
 		}
 		form = parseLinkwardenForm(r)
-		form.returnTo = localReturnTo(form.returnTo, fallback)
+		form.returnTo = articleReturnTo(form.returnTo, fallback, id)
 	}
 	s.linkwarden.Configure(cfg.Linkwarden)
 	collections, err := s.linkwarden.Collections(r.Context())
@@ -184,11 +184,21 @@ func splitTagValues(values []string) []string {
 }
 
 func localReturnTo(raw, fallback string) string {
+	return articleReturnTo(raw, fallback, 0)
+}
+
+// Retain a fragment only for this article on a stable reading list.
+// All other return destinations keep the usual same-site URL checks.
+func articleReturnTo(raw, fallback string, id int64) string {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") || strings.Contains(u.Path, "\\") {
 		return fallback
 	}
-	return u.RequestURI()
+	target := u.RequestURI()
+	if id > 0 && (u.Path == "/archive" || u.Path == "/day") && u.Fragment == "article-"+strconv.FormatInt(id, 10) {
+		target += "#" + u.Fragment
+	}
+	return target
 }
 
 func splitTagNames(raw string) []string {

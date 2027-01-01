@@ -1,15 +1,15 @@
 {{define "settingsNav"}}
 <nav class="settings-nav" aria-label="Settings">
   <h2>Content</h2>
-  <a {{if eq .SettingsSection "interests"}}aria-current="page"{{end}} href="/settings/interests">Interests <small>{{len .Settings.Interests.Topics}} topics</small></a>
-  <a {{if eq .SettingsSection "sources"}}aria-current="page"{{end}} href="/settings/sources">Sources <small data-enabled>{{.Enabled}} of {{len .Settings.Sources}} enabled</small></a>
-  <a {{if eq .SettingsSection "digest"}}aria-current="page"{{end}} href="/settings/digest">Digest <small>Minimum {{.Settings.Interests.Threshold}}</small></a>
+  <a id="settings-interests" {{if eq .SettingsSection "interests"}}aria-current="page"{{end}} href="/settings/interests">Interests <small>{{len .Settings.Interests.Topics}} topics</small></a>
+  <a id="settings-sources" {{if eq .SettingsSection "sources"}}aria-current="page"{{end}} href="/settings/sources">Sources <small data-enabled>{{.Enabled}} of {{len .Settings.Sources}} enabled</small></a>
+  <a id="settings-digest" {{if eq .SettingsSection "digest"}}aria-current="page"{{end}} href="/settings/digest">Digest <small>Minimum {{.Settings.Interests.Threshold}}</small></a>
   <h2>Collection</h2>
-  <a {{if eq .SettingsSection "schedule"}}aria-current="page"{{end}} href="/settings/schedule">Schedule <small>{{if .CollectionRunning}}Collecting…{{else if .ScheduleDisabled}}Automatic off{{else}}Every {{formatInterval .Settings.Schedule}} · {{.NextCollection.Format "15:04"}}{{end}}</small></a>
+  <a id="settings-schedule" {{if eq .SettingsSection "schedule"}}aria-current="page"{{end}} href="/settings/schedule">Schedule <small>{{if .CollectionRunning}}Collecting…{{else if .ScheduleDisabled}}Automatic off{{else}}Every {{formatInterval .Settings.Schedule}} · {{.NextCollection.Format "15:04"}}{{end}}</small></a>
   <h2>Preferences</h2>
-  <a {{if eq .SettingsSection "appearance"}}aria-current="page"{{end}} href="/settings/appearance">Appearance <small data-appearance>{{.Style}} · {{.Theme}}</small></a>
+  <a id="settings-appearance" {{if eq .SettingsSection "appearance"}}aria-current="page"{{end}} href="/settings/appearance">Appearance <small data-appearance>{{.Style}} · {{.Theme}}</small></a>
   <h2>Connections</h2>
-  <a {{if eq .SettingsSection "linkwarden"}}aria-current="page"{{end}} href="/settings/integrations">Integrations <small>Linkwarden {{if .Settings.Linkwarden.Enabled}}on{{else}}off{{end}}</small></a>
+  <a id="settings-linkwarden" {{if eq .SettingsSection "linkwarden"}}aria-current="page"{{end}} href="/settings/integrations">Integrations <small>Linkwarden {{if .Settings.Linkwarden.Enabled}}on{{else}}off{{end}}</small></a>
 </nav>
 {{end}}
 
@@ -18,7 +18,7 @@
   <h1>Settings</h1>
   <div class="panes">{{template "settingsNav" .}}
   <section class="pane">
-    <a class="back" href="/settings">← Settings</a>
+    <a class="back" href="/settings#settings-{{.SettingsSection}}">← Settings</a>
     {{if .Saved}}<p class="form-success" role="status">Changes saved.</p>{{end}}
     {{template "preference" .}}
   </section></div>
@@ -84,7 +84,7 @@
       <div><h3>{{.Name}}</h3><span>{{sourceDetail .}}</span></div>
       {{if $.SetupMode}}<span>{{if .Enabled}}Collecting{{else}}Not collecting{{end}}</span>
       {{else}}
-      <form class="quick" method="post" action="/settings/source/{{.ID}}/enabled">{{template "csrf" .}}<input type="hidden" name="version" value="{{version .}}">
+      <form class="quick" autocomplete="off" method="post" action="/settings/source/{{.ID}}/enabled">{{template "csrf" .}}<input type="hidden" name="version" value="{{version .}}">
         <label class="check"><input type="checkbox" role="switch" name="enabled" aria-label="Collect from {{.Name}}" {{if .Enabled}}checked{{end}}> <span>{{if .Enabled}}Enabled{{else}}Disabled{{end}}</span></label>
         <button>Save</button>
       </form>{{end}}
@@ -99,7 +99,7 @@
       <div><h3>{{.Topic}}</h3>{{if .Subtopics}}<span>{{join .Subtopics ", "}}</span>{{end}}</div>
       {{if $.SetupMode}}<span>Priority {{.Priority}}</span>
       {{else}}
-      <form class="quick" method="post" action="/settings/interest/{{$i}}/priority">{{template "csrf" .}}<input type="hidden" name="version" value="{{version .}}">
+      <form class="quick" autocomplete="off" method="post" action="/settings/interest/{{$i}}/priority">{{template "csrf" .}}<input type="hidden" name="version" value="{{version .}}">
         <label>Priority <select name="priority" aria-label="Priority for {{.Topic}}">{{range $levels}}<option {{if eq . $v.Priority}}selected{{end}}>{{.}}</option>{{end}}</select></label>
         <button>Save</button>
       </form>{{end}}

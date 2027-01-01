@@ -1,12 +1,12 @@
 {{define "content"}}
   <h1 class="page-title">
     {{if .Interest}}{{.Interest}}{{else}}All interests{{end}}
-    <span class="subtitle">{{shortDate .Day}} · {{len .Articles}} articles, including read</span>
+    <span class="subtitle">{{calendarDate .Day}} · {{len .Articles}} articles, including read</span>
   </h1>
 
   {{/* A real date picker rather than a strip of days. The browser supplies the
-       calendar; min and max keep it inside the span that actually holds
-       something. The interest travels with the form so changing the date
+       calendar; min and max include the requested date and the days
+       with articles. The interest travels with the form so changing the date
        does not silently drop the filter.
 
        The arrows step to the nearest day that has articles, not to yesterday:
@@ -18,7 +18,7 @@
       <span class="step off" aria-hidden="true">←</span>
     {{else}}
       <a class="step" href="{{dayLink .Nav.Prev .Interest}}"
-         title="{{shortDate .Nav.Prev}}" rel="prev">←</a>
+         title="{{calendarDate .Nav.Prev}}" rel="prev">←</a>
     {{end}}
 
     <label class="field">
@@ -35,19 +35,19 @@
       <span class="step off" aria-hidden="true">→</span>
     {{else}}
       <a class="step" href="{{dayLink .Nav.Next .Interest}}"
-         title="{{shortDate .Nav.Next}}" rel="next">→</a>
+         title="{{calendarDate .Nav.Next}}" rel="next">→</a>
     {{end}}
   </form>
 
   {{if .Articles}}
-    {{range .Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
+    {{range .Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo $.Day)}}{{end}}
     {{template "backToTop" .}}
   {{else}}
     <p class="note">
       Nothing published on this day.
       {{if not .Nav.Prev.IsZero}}
         The nearest earlier day with articles is
-        <a href="{{dayLink .Nav.Prev .Interest}}">{{shortDate .Nav.Prev}}</a>.
+        <a href="{{dayLink .Nav.Prev .Interest}}">{{calendarDate .Nav.Prev}}</a>.
       {{end}}
     </p>
   {{end}}

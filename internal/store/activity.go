@@ -121,8 +121,10 @@ func (s *Store) ActivityArticles(ctx context.Context, q ActivityQuery) ([]domain
 	}
 	// An undated article may still have a recent mark. Keep that missing
 	// publication date distinct from collection time in Statistics.
-	const fields = articleIdentity + "a.published_at" + articleDetails
-	rows, err := s.pool.Query(ctx, `SELECT `+fields+`, a.archived_at, '' AS body
+	// Project the same PostgreSQL calendar dates as the aggregates. Ordering
+	// still uses the original timestamps, including within a single day.
+	const fields = articleIdentity + "a.published_at::date" + articleDetails
+	rows, err := s.pool.Query(ctx, `SELECT `+fields+`, a.archived_at::date, '' AS body
  FROM articles a JOIN sources s ON s.id=a.source_id
  WHERE `+group+` AND `+date+` >= current_date - ($1::int - 1) AND `+date+` < current_date + 1
  AND ($4::boolean=false OR (a.score >= $5 AND a.categories && $3::text[]))

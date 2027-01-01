@@ -1,6 +1,7 @@
 {{define "archiveButton"}}
 <form class="inline" method="post" action="/article/{{.ID}}/{{if .Archived}}unarchive{{else}}archive{{end}}">
   <input type="hidden" name="csrf_token" value="{{csrfToken}}">
+  {{if .StayOnPage}}<input type="hidden" name="return_to" value="{{.ReturnTo}}">{{end}}
   {{if .Archived}}
     <button class="button secondary" type="submit"
             title="Put this back in the reading list"

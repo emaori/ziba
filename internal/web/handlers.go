@@ -145,6 +145,14 @@ func (s *Server) handleDay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Include a requested empty day in the picker bounds. Otherwise native
+	// validation prevents even a change of interest on this page.
+	if !nav.First.IsZero() && day.Format(time.DateOnly) < nav.First.Format(time.DateOnly) {
+		nav.First = day
+	}
+	if !nav.Last.IsZero() && day.Format(time.DateOnly) > nav.Last.Format(time.DateOnly) {
+		nav.Last = day
+	}
 	s.render(w, r, "day.html", &readingPage{
 		layoutData: layoutData{Title: "By day", Active: interest}, Interest: interest,
 		Articles: articles, Nav: nav, Day: day,
@@ -233,7 +241,7 @@ func (s *Server) handleArchive(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	http.Redirect(w, r, backTo(r), http.StatusSeeOther)
+	http.Redirect(w, r, articleReturnTo(r.PostForm.Get("return_to"), backTo(r), id), http.StatusSeeOther)
 }
 
 // asyncHeader marks a post made by app.js rather than by submitting a form.

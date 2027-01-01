@@ -308,6 +308,8 @@ func TestStatisticsCalendarDates(t *testing.T) {
 		if len(rows) != 1 || rows[0][0] != "19 Dec 2026" {
 			t.Errorf("analysis calendar date in %s=%v, want 19 Dec 2026", zone, rows)
 		}
+		checkActivityCalendarDates(t)
+		checkDayPickerCalendarDates(t)
 		// Instant formatting elsewhere must continue to follow the local timezone.
 		instantWant := map[string]string{"UTC": "20 Dec 2026", "Europe/Rome": "20 Dec 2026", "America/New_York": "19 Dec 2026"}[zone]
 		if got := shortDate(date(2026, 12, 20)); got != instantWant {

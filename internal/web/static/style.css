@@ -156,6 +156,7 @@ progress { accent-color:var(--accent); height:.48rem; width:7rem; max-width:100%
 .story-actions .button { color:var(--ink); }
 .story.read h2 { color:var(--ink-soft); }
 .extras { margin-left:auto; }
+.story:target { scroll-margin-block-start:10px; }
 .read-notice { padding:.65rem; background:var(--tint); border-left:3px solid var(--accent); }
 .read-notice span { flex:1 1 14rem; }
 .empty-digest,[data-queue] [data-completed] { margin:2rem 0; }

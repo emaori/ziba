@@ -67,7 +67,7 @@ func (s *Server) handleActivity(w http.ResponseWriter, r *http.Request) {
 		if _, ok := activitySections[p.Section]; !ok {
 			p.Section = "overview"
 			// Old bookmarks can point at *both* independent histories.
-			if q.Has("collected_page") || q.Has("analyzed_page") || q.Has("sources") {
+			if hasHistorySelection(q) {
 				p.Section = "history"
 			}
 		}
@@ -460,6 +460,10 @@ func (p *activityPage) prepareReports(q url.Values) {
 	}
 }
 
+func hasHistorySelection(q url.Values) bool {
+	return q.Has("collected_page") || q.Has("analyzed_page") || q.Has("sources")
+}
+
 func (p *activityPage) historyLink(raw string) string {
 	if raw == "" {
 		return ""
@@ -472,7 +476,9 @@ func (p *activityPage) historyLink(raw string) string {
 	for k, v := range p.Fields("collected_page", "analyzed_page", "sources") {
 		q.Set(k, v[0])
 	}
-	if len(q) == 0 {
+	// Keep the combined view when the last page or disclosure parameter
+	// disappears. Period and report preferences alone open the Overview.
+	if p.Section == "history" && !hasHistorySelection(q) {
 		q.Set("collected_page", "1")
 	}
 	u.RawQuery = q.Encode()

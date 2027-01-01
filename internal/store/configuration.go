@@ -282,11 +282,11 @@ func (s *Store) saveConfiguration(ctx context.Context, interests config.Interest
 		// Only an unused draft may change its natural key in place. Once a
 		// source has history the old record stays attached to its articles.
 		if !configured && src.ID > 0 {
-			if _, err := tx.Exec(ctx, `UPDATE sources SET type=$2,url=$3 WHERE id=$1
+			if _, err := tx.Exec(ctx, `UPDATE sources SET type=$2,url=$3,browser_fetch=$4,roundup=$5 WHERE id=$1
  AND NOT EXISTS (SELECT FROM articles WHERE source_id=$1)
  AND NOT EXISTS (SELECT FROM raw_items WHERE source_id=$1)
  AND NOT EXISTS (SELECT FROM newsletter_messages WHERE source_id=$1)
- AND NOT EXISTS (SELECT FROM reports WHERE source_id=$1)`, src.ID, src.Type, src.URL); err != nil {
+ AND NOT EXISTS (SELECT FROM reports WHERE source_id=$1)`, src.ID, src.Type, src.URL, src.BrowserFetch, src.Roundup); err != nil {
 				return fmt.Errorf("update draft address: %w", err)
 			}
 		}

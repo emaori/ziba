@@ -1,9 +1,9 @@
 {{define "card"}}
-<article class="card story{{if .Archived}} read{{end}}" id="article-{{.ID}}" data-article="{{.ID}}">
+<article class="card story{{if .Archived}} read{{end}}" id="article-{{.ID}}" data-article="{{.ID}}" tabindex="-1">
   <div class="story-info">
     <div class="interests">{{range .Categories}}<span>{{.}}</span>{{end}}</div>
     <span class="source">{{.SourceName}}</span>
-    {{if ne .ReturnTo "/"}}<span>{{shortDate .PublishedAt}}</span>{{end}}
+    {{if ne .ReturnTo "/"}}<span>{{.PublicationDate}}</span>{{end}}
   </div>
   <h2 tabindex="-1">{{if .HasOriginal}}<a href="{{.URL}}" rel="noreferrer noopener" target="_blank">{{.Title}}<span class="visually-hidden"> (opens in a new tab)</span></a>{{else if .HasReadableText}}<a href="#newsletter-{{.ID}}" data-newsletter>{{.Title}}</a>{{else}}{{.Title}}{{end}}</h2>
   {{with paragraphs .Summary}}

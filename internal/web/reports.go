@@ -176,12 +176,12 @@ func (s *Server) handleArticleReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fallback := fmt.Sprintf("/article/%d", id)
-	page := &reportsPage{layoutData: layoutData{ReturnTo: localReturnTo(r.URL.Query().Get("return_to"), fallback), Title: "Report an article problem"}, Article: article}
+	page := &reportsPage{layoutData: layoutData{ReturnTo: articleReturnTo(r.URL.Query().Get("return_to"), fallback, id), Title: "Report an article problem"}, Article: article}
 	if r.Method == http.MethodPost {
 		if !s.reportPost(w, r) {
 			return
 		}
-		page.ReturnTo = localReturnTo(r.PostForm.Get("return_to"), fallback)
+		page.ReturnTo = articleReturnTo(r.PostForm.Get("return_to"), fallback, id)
 		page.ProblemType = r.Form.Get("problem_type")
 		page.Explanation = strings.TrimSpace(r.Form.Get("explanation"))
 		switch {

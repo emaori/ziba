@@ -1,6 +1,8 @@
 package web
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -26,16 +28,22 @@ func preferredInterval(s config.CollectionSchedule) time.Duration {
 	return config.DefaultCollectEvery
 }
 
-// The form describes a specific saved item. Compare with the fresh value
-// after taking the write lock. Never send mailbox credentials to the client.
+// A private process key keeps write-only credentials in the revision without
+// exposing a password verifier. Forms open across a restart must be reloaded.
+var revisionKey = []byte(rand.Text())
+
 func itemVersion(value any) string {
 	switch v := value.(type) {
-	case domain.Source:
-		value = sourceInput(v)
 	case *domain.Source:
 		if v != nil {
-			value = sourceInput(*v)
+			return itemVersion(*v)
 		}
+	case domain.Source:
+		in := sourceInput(v)
+		if v.Newsletter != nil {
+			in.Username, in.Password = v.Newsletter.Username, v.Newsletter.Password
+		}
+		value = in
 	case config.Interest:
 		value = struct {
 			Key int64
@@ -43,10 +51,12 @@ func itemVersion(value any) string {
 		}{v.ID, v}
 	}
 	data, _ := json.Marshal(value)
-	return fmt.Sprintf("%x", sha256.Sum256(data))
+	mac := hmac.New(sha256.New, revisionKey)
+	mac.Write(data)
+	return fmt.Sprintf("%x", mac.Sum(nil))
 }
 func unchanged(w http.ResponseWriter, r *http.Request, item any) bool {
-	if r.PostForm.Get("version") == itemVersion(item) {
+	if hmac.Equal([]byte(r.PostForm.Get("version")), []byte(itemVersion(item))) {
 		return true
 	}
 	http.Error(w, "This entry changed. Reload the list and try again.", http.StatusConflict)

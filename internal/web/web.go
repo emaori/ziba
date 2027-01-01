@@ -56,6 +56,7 @@ var templateFuncs = template.FuncMap{
 	"reportLabel":       reportLabel,
 	"dateTime":          func(t time.Time) string { return t.Local().Format("2 Jan 2006 15:04:05 MST") },
 	"shortDate":         shortDate,
+	"calendarDate":      calendarDate,
 	"join":              strings.Join,
 	"add":               func(a, b int) int { return a + b },
 	"card":              articleCard,
@@ -99,10 +100,22 @@ type cardView struct {
 	domain.Article
 	LinkwardenEnabled bool
 	ReturnTo          string
+	StayOnPage        bool
+	PublicationDate   string
 }
 
-func articleCard(article domain.Article, linkwardenEnabled bool, returnTo string) cardView {
-	return cardView{Article: article, LinkwardenEnabled: linkwardenEnabled, ReturnTo: returnTo}
+func articleCard(article domain.Article, linkwardenEnabled bool, returnTo string, day ...time.Time) cardView {
+	card := cardView{Article: article, LinkwardenEnabled: linkwardenEnabled, ReturnTo: returnTo, PublicationDate: shortDate(article.PublishedAt)}
+	if len(day) > 0 {
+		card.PublicationDate = calendarDate(day[0])
+	}
+	// Only these two lists keep a story in place when its read state changes.
+	path, _, _ := strings.Cut(returnTo, "?")
+	if path == "/archive" || path == "/day" {
+		card.StayOnPage = true
+		card.ReturnTo += fmt.Sprintf("#article-%d", article.ID)
+	}
+	return card
 }
 
 func age(t time.Time) string {
@@ -150,11 +163,14 @@ func paragraphs(text string) []string {
 	return out
 }
 
-func shortDate(t time.Time) string {
+func shortDate(t time.Time) string { return calendarDate(t.Local()) }
+
+// Calendar days already have a date. Converting them to local time can shift it.
+func calendarDate(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.Local().Format("2 Jan 2006")
+	return t.Format("2 Jan 2006")
 }
 
 // Server holds everything the handlers need.

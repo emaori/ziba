@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/emaori/ziba/internal/domain"
+	"github.com/emaori/ziba/internal/linkwarden"
 )
 
 func postSetting(h http.Handler, path string, fields url.Values) *httptest.ResponseRecorder {
@@ -140,5 +142,121 @@ func TestReaderSafetyAndErrorAppearance(t *testing.T) {
 		if out.Code != tc.status || !strings.Contains(body, tc.want) || !strings.Contains(body, `data-style="Pixel M0"`) || strings.Contains(body, "imap://") || strings.Contains(body, "NEVER DISCLOSE") {
 			t.Fatalf("unsafe or incomplete %s response: %d", tc.path, out.Code)
 		}
+	}
+}
+
+func TestMailboxRevisionRejectsStaleWrites(t *testing.T) {
+	for _, path := range []string{"/setup/source/1/remove", "/setup/source/1", "/settings/source/1", "/settings/source/1/enabled"} {
+		for _, field := range []string{"username", "password"} {
+			t.Run(strings.TrimPrefix(path, "/")+"/"+field, func(t *testing.T) {
+				db := requestConfigurationFixture()
+				db.configuration.Configured = strings.HasPrefix(path, "/settings")
+				h := configurationHandler(t, db)
+				source := db.configuration.Sources[0]
+				previous := itemVersion(source)
+				if field == "password" {
+					source.Newsletter.Password = "new-mail-password"
+				} else {
+					source.Newsletter.Username = "new-mail-user"
+				}
+				current := itemVersion(&source)
+				res := postSetting(h, path, url.Values{"version": {previous}})
+				if res.Code != http.StatusConflict || len(db.configuration.Sources) != 1 || current != itemVersion(db.configuration.Sources[0]) || current == previous {
+					t.Fatalf("stale write returned %d, rows=%d, revision changed=%t", res.Code, len(db.configuration.Sources), current != previous)
+				}
+				for _, location := range []string{"/settings/source/1", "/setup/source/1/remove"} {
+					if strings.HasPrefix(location, "/settings") != db.configuration.Configured {
+						continue
+					}
+					_, body := get(t, h, location)
+					if strings.Contains(body, source.Newsletter.Username) || strings.Contains(body, source.Newsletter.Password) || !strings.Contains(body, current) {
+						t.Fatal("expected only an opaque revision in the form")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestStableArticleReturn(t *testing.T) {
+	db := requestConfigurationFixture()
+	db.configuration.Linkwarden.Enabled = true
+	server, err := newServer(db, db.configuration.Interests, testCSRFToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.linkwarden = &fakeLinkwardenClient{collections: []linkwarden.Collection{{ID: 1, Name: "Synthetic"}}}
+	handler := server.Handler()
+	for _, list := range []string{"/archive?offset=50", "/day?date=2026-12-20&interest=Computer+Science"} {
+		target := list + "#article-42"
+		_, body := get(t, handler, list)
+		for _, want := range []string{`id="article-42" data-article="42" tabindex="-1"`, `name="return_to" value="` + target + `"`, "/report?return_to=" + url.QueryEscape(target), "/linkwarden?return_to=" + url.QueryEscape(target)} {
+			if !strings.Contains(html.UnescapeString(body), want) {
+				t.Errorf("%s missing %s", list, want)
+			}
+		}
+		for _, action := range []string{"archive", "unarchive", "report", "linkwarden"} {
+			path := "/article/42/" + action
+			if action == "report" || action == "linkwarden" {
+				code, body := get(t, handler, path+"?return_to="+url.QueryEscape(target))
+				if code != http.StatusOK || !strings.Contains(html.UnescapeString(body), `href="`+target+`"`) {
+					t.Errorf("%s cancel missing %s", action, target)
+				}
+			}
+			form := url.Values{"csrf_token": {testCSRFToken}, "return_to": {target}, "name": {"Synthetic"}, "collection": {"1"}, "problem_type": {"summary"}}
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			out := httptest.NewRecorder()
+			handler.ServeHTTP(out, req)
+			if out.Code != http.StatusSeeOther || out.Header().Get("Location") != target {
+				t.Errorf("%s returned %d %q, want %s", path, out.Code, out.Header().Get("Location"), target)
+			}
+		}
+	}
+	for _, raw := range []string{"https://example.invalid", "//example.invalid", "/%2fexample.invalid", "/%5cexample.invalid", "javascript:void(0)", `/archive\example.invalid`} {
+		if got := articleReturnTo(raw, "/", 42); got != "/" {
+			t.Errorf("unsafe return %q accepted as %q", raw, got)
+		}
+	}
+	for _, raw := range []string{"/day#article-41", "/day#other", "/interest/AI#article-42"} {
+		if got := articleReturnTo(raw, "/", 42); strings.Contains(got, "#") {
+			t.Errorf("unrelated fragment accepted: %s", got)
+		}
+	}
+}
+
+func checkDayPickerCalendarDates(t *testing.T) {
+	t.Helper()
+	h := newTestServer(t, &fakeStore{articles: []domain.Article{sampleArticle()}})
+	for _, tc := range []struct{ day, limit, label string }{{"2026-12-20", "max", "20 Dec 2026"}, {"2026-01-01", "min", "1 Jan 2026"}} {
+		_, body := get(t, h, "/day?date="+tc.day+"&interest=Robotics")
+		for _, want := range []string{tc.limit + `="` + tc.day + `"`, `value="` + tc.day + `"`, tc.label + " · 1 articles", "<span>" + tc.label + "</span>"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("date %s missing %q", tc.day, want)
+			}
+		}
+	}
+}
+
+func TestSetupMailboxConversionValidation(t *testing.T) {
+	db := requestConfigurationFixture()
+	db.configuration.Configured = false
+	original := domain.Source{ID: 2, Name: "Feed", URL: "https://example.invalid/feed", Enabled: true, Type: domain.SourceTypeRSS, Roundup: true, BrowserFetch: true}
+	db.configuration.Sources = append(db.configuration.Sources, original)
+	h := configurationHandler(t, db)
+	fields := url.Values{"version": {itemVersion(original)}, "name": {original.Name}, "type": {"newsletter"}, "url": {"imaps://mail.example.invalid"}, "browser_fetch": {"on"}, "roundup": {"on"}}
+	for _, want := range []string{"newsletter username and password are required", "this source address already exists"} {
+		res := postSetting(h, "/setup/source/2", fields)
+		if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), want) || db.configuration.Sources[1] != original {
+			t.Fatalf("invalid conversion returned %d, want preserved draft and %q", res.Code, want)
+		}
+		fields.Set("username", "synthetic")
+		fields.Set("password", "synthetic")
+	}
+	fields.Set("url", "imaps://second.example.invalid")
+	res := postSetting(h, "/setup/source/2", fields)
+	updated := db.configuration.Sources[1]
+	if res.Code != http.StatusSeeOther || len(db.configuration.Sources) != 2 || updated.ID != original.ID || updated.Type != domain.SourceTypeNewsletter || updated.Newsletter == nil || updated.BrowserFetch || updated.Roundup {
+		t.Errorf("valid conversion failed, status=%d", res.Code)
 	}
 }

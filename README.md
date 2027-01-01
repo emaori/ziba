@@ -76,7 +76,9 @@ can return to zero. Add at least one entry on each step to finish.
 
 Settings opens a grouped index on phones and Interests beside the navigation
 on wider screens. Interests and Sources offer search and quick changes with
-Undo. Use Digest for the next minimum score, Schedule for upcoming runs,
+Undo. If a switch changes a source so it no longer matches the current filters,
+its row stays visible until you undo, dismiss or change the filters. Counts
+include only matching sources. Use Digest for the next minimum score, Schedule for upcoming runs,
 Appearance for reading style and theme, and Integrations for Linkwarden.
 The existing `/settings/linkwarden` address still works.
 
@@ -88,8 +90,9 @@ run picks up edits without a restart.
 Web pages use one configuration read per GET or HEAD request, shared by
 setup checks, filters and navigation. Static assets bypass it. Later requests
 reload settings, POST handlers read fresh values and collection status stays
-live. Only a POST with a valid CSRF token can remove a setup draft. Linkwarden
-errors show local guidance, omit remote diagnostics and leave secret inputs blank.
+live. Only a POST with a valid CSRF token can remove a setup draft. Changes to a saved mailbox, including a credential change, invalidate
+older forms for that source. Reload an open form after restarting Ziba.
+Linkwarden errors show local guidance, omit remote diagnostics and leave secret inputs blank.
 
 ### Things worth knowing
 

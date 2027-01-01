@@ -160,6 +160,75 @@ func TestActivityLegacyBookmarks(t *testing.T) {
 	}
 }
 
+func TestActivityCombinedHistoryReturnsToFirstPage(t *testing.T) {
+	h, _ := activityTestServer(t)
+	for _, tc := range []struct{ name, query, nav, fragment string }{
+		{"collection", "collected_page=2&analyzed_page=1", "Collection day history", "collection-days"},
+		{"analysis", "collected_page=1&analyzed_page=2", "Analysis day history", "analysis-days"},
+		{"collapse", "sources=2026-12-20", "", "sources-2026-12-20"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := activityHTML(t, h, "/stats?period=30&usage_measure=output&"+tc.query, `data-stat-section="history"`)
+			var link string
+			if tc.nav != "" {
+				link = statisticsNavigationLinks(t, body, tc.nav)["Newer"]
+			} else {
+				_, anchor, ok := strings.Cut(body, `id="sources-2026-12-20" href="`)
+				if !ok {
+					t.Fatal("missing source toggle")
+				}
+				href, _, _ := strings.Cut(anchor, `"`)
+				link = html.UnescapeString(href)
+			}
+			dest, err := url.Parse(link)
+			if err != nil || dest.Path != "/stats" || dest.Fragment != tc.fragment ||
+				dest.Query().Get("period") != "30" || dest.Query().Get("usage_measure") != "output" {
+				t.Fatalf("lost history destination or state: %q", link)
+			}
+			// Only the path and query arrive at the server, with or without scripts.
+			result := activityHTML(t, h, dest.RequestURI(), `data-stat-section="history"`, "Days 1–5 of 11", "Days 1–5 of 6", `id="`+tc.fragment+`"`)
+			if strings.Contains(result, `class="day-source"`) {
+				t.Fatal("unexpected source expansion on return")
+			}
+		})
+	}
+}
+
+// The store returns PostgreSQL dates as UTC midnight, even when the server
+// displays ordinary timestamps in a different time zone.
+type activityCalendarFixture struct{ *fakeStore }
+
+func (f *activityCalendarFixture) ReadingActivity(_ context.Context, period, _ int, _ []string) (store.Activity, error) {
+	source := store.ReadingCount{ID: 19, Name: "Calendar", Published: 1, High: 1, Read: 1}
+	activity := store.Activity{ReadingCount: source, Active: 1, Sources: []store.ReadingCount{source}}
+	for i := range period {
+		day := date(2027, 1, 1).AddDate(0, 0, i+1-period)
+		activity.Days = append(activity.Days, store.ReadingCount{Date: day})
+	}
+	activity.Days[period-2].Published = 1
+	activity.Days[period-2].High = 1
+	activity.Days[period-1].Read = 1
+	return activity, nil
+}
+
+func (f *activityCalendarFixture) ActivityArticles(context.Context, store.ActivityQuery) ([]domain.Article, error) {
+	article := sampleArticle()
+	article.PublishedAt = date(2026, 12, 31)
+	article.ArchivedAt = date(2027, 1, 1)
+	return []domain.Article{article}, nil
+}
+
+func checkActivityCalendarDates(t *testing.T) {
+	t.Helper()
+	h := newTestServer(t, &activityCalendarFixture{&fakeStore{}})
+	activityHTML(t, h, "/stats?section=reading", "1 January 2027, 1 marked read, 0 high priority", "31 December 2026, 0 marked read, 1 high priority",
+		`<th scope="row">1 Jan 2027</th>`, `<th scope="row">31 Dec 2026</th>`)
+	activityHTML(t, h, "/stats?section=sources&id=19&metric=read", "Marked read 1 Jan 2027", "Published 31 Dec 2026")
+	for _, metric := range []string{"published", "high"} {
+		activityHTML(t, h, "/stats?section=sources&id=19&metric="+metric, "31 Dec 2026</small>")
+	}
+}
+
 func TestActivityReadingCalendar(t *testing.T) {
 	h, f := activityTestServer(t)
 	body := activityHTML(t, h, "/stats?section=reading", "14 Dec 2026", "20 Dec 2026", "4 marked read", "12 high priority")

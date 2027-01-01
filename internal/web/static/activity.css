@@ -74,13 +74,16 @@
 .activity-chart a { position: absolute; inset: 0; z-index: 1; }
 .activity-chart li:has(a:hover), .activity-chart li:has([aria-current]) { background: var(--tint); }
 .activity-chart li:has([aria-current]) { border-color: var(--accent); }
+.activity-chart b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .day-values { display: none; }
+.activity-chart.large-counts { flex-wrap: wrap; }
+.activity-chart.large-counts li { min-width: min-content; }
 .large-counts .day-bars b { display: none; }
-.large-counts .day-values { display: grid; padding-top: .3rem; }
+.large-counts .day-values { display: grid; grid-template-columns: max-content; justify-content: center; padding: .3rem .25rem 0; }
 .day-bars { display: flex; justify-content: center; align-items: end; gap: .25rem; height: 7rem; }
 .day-bars span { width: min(38%,1.65rem); background: var(--accent); position: relative; }
 .day-bars span + span { background: var(--comparison); }
-.day-bars b { position: absolute; bottom: calc(100% + .12rem); left: 50%; transform: translateX(-50%); font-weight: 500; }
+.day-bars b { position: absolute; width: max-content; bottom: calc(100% + .12rem); left: 50%; transform: translateX(-50%); font-weight: 500; }
 .activity-chart small { display: block; padding-block: .35rem .65rem; font-size: .82rem; }
 .reading-pager { display: flex; gap: .45rem; flex-wrap: wrap; justify-content: space-between; align-items: center; }
 .reading-pager button:disabled { color: var(--ink-soft); opacity: 1; font-weight: 400; }

@@ -27,9 +27,11 @@ const required = [
     'TestReadingActivity',
     'TestReadingActivity/inactive',
     'TestReadingActivity/mark_dates',
+    'TestReadingActivity/calendar_boundaries',
     'TestReadingActivity/overlap_and_visibility',
     'TestDraftAndDigestState',
     'TestDraftAndDigestState/draft_identity',
+    'TestDraftAndDigestState/browser_source_conversion',
     'TestDraftAndDigestState/paused_and_completed',
     'TestDraftAndDigestState/snapshot_progress',
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
@@ -463,8 +465,8 @@ test('namespace identity, ownership and ACL evidence cannot be replaced by a gre
 
 test('reading activity and setup SQL cases retain both parent and child evidence', () => {
   const groups = {
-    TestReadingActivity: ['inactive', 'mark_dates', 'overlap_and_visibility'],
-    TestDraftAndDigestState: ['draft_identity', 'paused_and_completed', 'snapshot_progress'],
+    TestReadingActivity: ['inactive', 'mark_dates', 'calendar_boundaries', 'overlap_and_visibility'],
+    TestDraftAndDigestState: ['draft_identity', 'browser_source_conversion', 'paused_and_completed', 'snapshot_progress'],
   };
   const names = ['TestInterestThresholdPersistence', 'TestFinishSetupQueuesFirstCollectionOnce'];
   for (const [parent, children] of Object.entries(groups)) {

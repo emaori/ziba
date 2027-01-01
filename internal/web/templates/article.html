@@ -19,7 +19,7 @@
     {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>{{end}}
     {{if and $.LinkwardenEnabled .HasOriginal}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
     <a class="button secondary" href="/article/{{.ID}}/report">Report a problem</a>
-    {{template "archiveButton" .}}
+    {{template "archiveButton" (card . $.LinkwardenEnabled $.ReturnTo)}}
   </div>
 
   {{with analysisTextLimit .FullText}}
@@ -67,7 +67,7 @@
     {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>{{end}}
     {{if and $.LinkwardenEnabled .HasOriginal}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
     <a class="button secondary" href="/article/{{.ID}}/report">Report a problem</a>
-    {{template "archiveButton" .}}
+    {{template "archiveButton" (card . $.LinkwardenEnabled $.ReturnTo)}}
   </div>
 </article>
 {{end}}
