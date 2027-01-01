@@ -75,13 +75,17 @@ can return to zero. Add at least one entry on each step to finish.
    Clear **Collect when I finish setup** to skip the immediate run.
 
 Settings opens a grouped index on phones and Interests beside the navigation
-on wider screens. Interests and Sources offer search and quick changes with
-Undo. If a switch changes a source so it no longer matches the current filters,
+on wider screens. Interests and Sources match each search word in any order
+and offer quick changes with Undo. Source search includes the name, type,
+server origin and mailbox folder. Private feed paths and query strings stay
+out of the index. If a switch changes a source so it no longer matches the current filters,
 its row stays visible until you undo, dismiss or change the filters. Counts
 include only matching sources. Saving or cancelling an edit preserves your
 filters and reveals the returned entry. Use Digest for the next minimum score,
-Schedule for upcoming runs,
-Appearance for reading style and theme, and Integrations for Linkwarden.
+Schedule for upcoming runs, Appearance for reading style and theme, and
+Integrations for Linkwarden. **Collection failed · View report** under a
+source opens its latest unresolved collection report, even when the source
+is disabled. Closing or recovering a report removes it from consideration.
 The existing `/settings/linkwarden` address still works.
 
 Each manual or scheduled run copies saved sources when it builds its runner.
@@ -134,8 +138,9 @@ even when a page holds only 50 articles.
 Choose Ziba, Studio, Classic or Pixel M0 from the masthead or Appearance.
 System, Light and Dark are independent choices stored in this browser.
 The headline and **Open original** open a publisher in a new tab. Newsletter
-essays without a public link expand inline. Older `/article/{id}` links still
-open the stored reader. **Mark read** removes a story from the digest or
+essays without a public link expand inline with **Show newsletter**. Use
+**Hide newsletter** above or below the text to close it. Older
+`/article/{id}` links still open the stored reader. **Mark read** removes a story from the digest or
 interest queue and offers inline Undo. Archive and By day keep the story
 in place and offer **Mark unread**.
 
@@ -155,15 +160,19 @@ current minimum total score. Marked read uses the date you marked each
 article, including older stories. Marking it unread removes that count.
 An article can appear under multiple interests while counting once overall.
 Source details include all publications, even those outside current interests.
-Explore ten summaries at a time. System health and AI usage retain lifetime
-totals and independent histories under Administration.
+Explore ten summaries at a time. Open the original or use the stored reader
+when no public link is available. Report and save actions remain in the
+reader and browsing lists. System health and AI usage retain lifetime totals
+and independent histories under Administration.
 
 ## Reports
 
-When a report or Linkwarden save takes you back to an article, a short
-confirmation appears beside its actions. A temporary cookie carries the
-article ID and action across that redirect. It expires after one minute or
-when the destination page reads it. It contains no article text or credentials.
+When a report or Linkwarden save takes you back to an article, a brief
+confirmation appears at the bottom of the screen. Without JavaScript, the
+confirmation appears beside the article actions. Settings saves use the
+same feedback. A signed temporary cookie carries the action and, when needed,
+an item reference across the redirect. It expires after one minute or when
+the destination page reads it. It contains no article text or credentials.
 
 Choose **Report a problem** from the article menu or reader for text, summary, assigned interests
 or another issue. Add an explanation if useful. In **Reports**, filter by status,

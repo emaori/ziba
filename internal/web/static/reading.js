@@ -3,10 +3,140 @@
   const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   const strip = document.querySelector('.issue-strip');
   const queue = document.querySelector('[data-queue]');
-  const inset = () => (strip?.offsetHeight || 0) + 10;
-  const motion = (el,frames,duration) => {
-    if (!reduced.matches && el.animate) return el.animate(frames, {duration,easing:'cubic-bezier(.22,.65,.3,1)'}).finished.catch(() => {});
+  // Consume the same one-shot receipt as the inline fallback, outside layout.
+  let toastTimer;
+  window.zibaToast = message => {
+    clearTimeout(toastTimer);
+    document.querySelector('#toast')?.remove();
+    const toast = document.createElement('div');
+    toast.id = 'toast';
+    toast.setAttribute('role','status');
+    document.body.append(toast);
+    requestAnimationFrame(() => {
+      if (!toast.isConnected) return;
+      toast.textContent = message;
+      toastTimer = setTimeout(() => toast.remove(),2600);
+    });
   };
+  const receipt = document.querySelector('.article-notice,[data-saved]');
+  if (receipt) {
+    receipt.remove();
+    window.addEventListener('pageshow',() => window.zibaToast(receipt.textContent),{once:true});
+  }
+  const inset = () => (strip?.offsetHeight || 0) + 10;
+  // All effects are optional. Rendering, reading position and Undo stay synchronous.
+
+  function allowMotion() {
+    return !reduced.matches && !!Element.prototype.animate;
+  }
+
+  function playMotion(element, frames, duration, delay = 0) {
+    return element.animate(frames, {
+      duration, delay, fill: "backwards", easing: "cubic-bezier(.22,.65,.3,1)",
+    });
+  }
+
+  // Measure the visible copy before switching views, including partial travel
+  // if the user reverses direction. Keep the action under the text in sync.
+  function captureSummary(fold) {
+    const panel = fold.querySelector(".summary-window");
+    const excerpt = fold.querySelector(".summary-excerpt");
+    const text = (panel.offsetHeight ? panel : excerpt).getBoundingClientRect();
+    const top = text.top - fold.getBoundingClientRect().top;
+    const effects = fold.getAnimations({ subtree: true });
+    for (const effect of effects) effect.cancel();
+    return { height: text.height, top, reversing: effects.length > 0 };
+  }
+
+  function animateSummary(fold, open, before) {
+    const panel = fold.querySelector(".summary-window");
+    const excerpt = fold.querySelector(".summary-excerpt");
+    const toggle = fold.querySelector(".summary-toggle");
+    const bar = fold.querySelector(".summary-collapse");
+    const duration = open ? 240 : 180;
+    const text = (open ? panel : excerpt).getBoundingClientRect();
+    const top = text.top - fold.getBoundingClientRect().top;
+    // Stop interpolating beyond the viewport. The full copy is already laid out.
+    const clip = height => ({
+      height: Math.min(height, innerHeight) + "px", overflow: "clip", visibility: "visible",
+    });
+    if (open) {
+      // Reveal the toolbar only in the space already cleared by the text.
+      playMotion(bar, [
+        { clipPath: "inset(0 0 100% 0)", opacity: 0 },
+        { clipPath: "inset(0 0 0% 0)", opacity: 1 },
+      ], duration);
+    } else {
+      // Keep showing the original paragraphs until the preview fits again.
+      const hidden = { height: "0px", overflow: "clip" };
+      playMotion(excerpt, [hidden, hidden], duration);
+    }
+    playMotion(panel, [
+      { ...clip(before.height), marginTop: before.top - top + "px" },
+      { ...clip(text.height), marginTop: "0px" },
+    ], duration);
+    if (open) {
+      // The control moves to the top, freeing its old space below the preview.
+      playMotion(fold, [{ paddingBottom: toggle.offsetHeight + "px" }, { paddingBottom: getComputedStyle(fold).paddingBottom }], duration);
+    } else {
+      // Grow the button below the moving text without overlapping its last line.
+      const buttonFrame = { minHeight: "0px", overflow: "clip" };
+      playMotion(toggle, [
+        { ...buttonFrame, height: "0px", opacity: 0 },
+        { ...buttonFrame, height: toggle.offsetHeight + "px", opacity: 1 },
+      ], duration);
+    }
+  }
+
+  function storyPositions() {
+    const positions = new Map();
+    for (const story of queue.querySelectorAll("[data-article]")) {
+      positions.set(story.dataset.article, story.getBoundingClientRect());
+    }
+    return positions;
+  }
+
+  // Reverse the list movement from the old Undo row. When restoring a long
+  // summary or jumping back from another viewport, keep the restored text still.
+  function animateUndo(row, positions, notice) {
+    if (!row) return;
+    const rect = row.getBoundingClientRect();
+    const top = Math.max(0, notice.top - rect.top);
+    const bottom = Math.max(0, rect.bottom - notice.bottom);
+    if (Math.max(top, bottom) > Math.min(innerHeight * .55, 360) || top + bottom >= rect.height) {
+      playMotion(row, [{ opacity: 0 }, { opacity: 1 }], 160);
+      return;
+    }
+    playMotion(row, [
+      { opacity: 0, clipPath: `inset(${top}px 0 ${bottom}px 0)` },
+      { opacity: 1, clipPath: "inset(0px 0 0px 0)" },
+    ], 220);
+    moveStories(positions, 220, 0);
+  }
+
+  function moveStories(positions, duration, delay) {
+    for (const story of queue.querySelectorAll("[data-article], .caught-up")) {
+      const current = story.getBoundingClientRect();
+      if (current.bottom < 0 || current.top > innerHeight) continue;
+      const previous = positions.get(story.dataset.article);
+      if (!previous && story.hasAttribute("data-article")) continue;
+      const delta = previous ? previous.top - current.top : 0;
+      if (previous && Math.abs(delta) < 1) continue;
+      // A long expanded story or a return to the start can span several screens.
+      const short = previous && Math.abs(delta) < Math.min(innerHeight * .55, 360);
+      let distance = short ? delta : Math.sign(delta) * 20;
+      // Keep an incoming focus ring below the sticky strip during movement.
+      if (story.contains(document.activeElement)) {
+        const focus = document.activeElement.getBoundingClientRect();
+        distance = Math.min(innerHeight - focus.bottom - 6, Math.max(inset() - focus.top, distance));
+      }
+      playMotion(story, [
+        { transform: "translateY(" + distance + "px)", opacity: short ? 1 : 0 },
+        { transform: "none", opacity: 1 },
+      ], duration, delay);
+    }
+  }
+
   if (strip) new ResizeObserver(() => document.documentElement.style.setProperty('--strip-height',strip.offsetHeight + 'px')).observe(strip);
 
   // The full copy stays measurable but inert while a clipped preview is visible.
@@ -33,10 +163,17 @@
     if (pinned && fold.firstElementChild !== toggle) fold.prepend(toggle);
     if (!pinned && fold.lastElementChild !== toggle) fold.append(toggle);
     toggle.setAttribute('aria-expanded',String(open));
-    toggle.textContent = open ? 'Collapse summary ↑' : 'Show full summary ↓';
+    toggle.classList.toggle('summary-collapse',pinned);
+    const label = open ? 'Collapse summary' : 'Show full summary';
+    toggle.querySelector('span').textContent = label;
+    toggle.setAttribute('aria-label',label+' for '+fold.closest('.story').querySelector('h2').textContent);
   }
+  const measured = new WeakMap();
   function measure(copy) {
     if (!copy.clientWidth) return;
+    const key = [copy.clientWidth,copy.offsetHeight,narrow.matches,document.documentElement.dataset.style,getComputedStyle(copy).lineHeight].join(':');
+    if (measured.get(copy)===key) return;
+    measured.set(copy,key);
     const fold = copy.closest('.summary-fold'), excerpt = fold.querySelector('.summary-excerpt');
     const toggle = fold.querySelector('.summary-toggle');
     let limit = narrow.matches ? 5 : 10;
@@ -44,13 +181,19 @@
     const lines = paragraphs.map(p => Math.round(p.offsetHeight / parseFloat(getComputedStyle(p).lineHeight)));
     toggle.hidden = lines.reduce((sum,n) => sum+n,0) <= limit;
     excerpt.replaceChildren();
+    if (toggle.hidden && !fold.dataset.measured) {
+      fold.dataset.measured = 'true';
+      return;
+    }
+    fold.dataset.measured = 'true';
     if (!toggle.hidden) {
       excerpt.classList.add('measuring');
       excerpt.hidden = false;
       for (const [i,p] of paragraphs.entries()) {
+        if (limit <= 0 || limit === 1 && lines[i] > 1) break;
         const part = p.cloneNode(true);
         excerpt.append(part);
-        if (lines[i] >= limit) { fitParagraph(part,limit); break; }
+        if (lines[i] > limit) { fitParagraph(part,limit); break; }
         limit -= lines[i];
       }
       excerpt.classList.remove('measuring');
@@ -69,16 +212,17 @@
     const fold = toggle.closest('.summary-fold');
     const id = toggle.getAttribute('aria-controls');
     const open = !expanded.has(id);
-    const height = fold.offsetHeight;
-    if (open) { expanded.add(id); fold.dataset.y = toggle.getBoundingClientRect().top; }
+    const before = allowMotion() && captureSummary(fold);
+    if (open) { expanded.add(id); if (!before?.reversing) fold.dataset.y = toggle.getBoundingClientRect().top; }
     else expanded.delete(id);
     display(fold,open);
-    const y = open ? inset() : Math.max(inset(),Math.min(innerHeight-55,Number(fold.dataset.y)||innerHeight/2));
     toggle.focus({preventScroll:true});
     const top = (open ? fold : toggle).getBoundingClientRect().top;
-    if (!open || top < inset() || top > innerHeight/2) scrollBy(0,top-y);
+    const limit = innerHeight-toggle.offsetHeight-12;
+    const y = open ? inset() : Math.max(inset(),Math.min(Number(fold.dataset.y)||limit,limit));
+    if (!open || top < inset() || top > inset() + (innerHeight-inset())/2) scrollBy(0,top-y);
     history.replaceState({...history.state,summaries:[...expanded]},'');
-    motion(fold,[{height:height+'px',overflow:'clip'},{height:fold.offsetHeight+'px',overflow:'clip'}],open?240:180);
+    if (before) animateSummary(fold,open,before);
   });
   function displayNewsletter(body,open) {
     const row = body.closest('article');
@@ -87,20 +231,35 @@
     for (const trigger of [row.querySelector('[data-newsletter]'),action]) {
       trigger.setAttribute('aria-expanded',String(open));
     }
-    action.textContent = open ? 'Hide newsletter' : 'Read newsletter';
+    action.querySelector('span').textContent = open ? 'Hide newsletter' : 'Show newsletter';
   }
   document.querySelectorAll('[data-newsletter]').forEach(link => {
     const body = document.getElementById(link.hash.slice(1));
     if (!body) return;
     const action = link.closest('article').querySelector('.inline-newsletter');
+    const close = body.querySelector('.close-newsletter');
+    close.hidden = false;
+    const heading = document.createElement('button');
+    heading.type = 'button';
+    heading.dataset.newsletter = '';
+    heading.textContent = link.textContent;
+    link.replaceWith(heading);
+    link = heading;
     body.querySelector('summary').hidden = true;
     action.hidden = false;
     link.setAttribute('aria-controls',body.id);
     displayNewsletter(body,body.open);
-    link.onclick = action.onclick = e => {
+    link.onclick = action.onclick = close.onclick = e => {
       e.preventDefault();
       displayNewsletter(body,!body.open);
-      if (e.currentTarget === action && body.open) body.scrollIntoView({block:'start'});
+      if (body.open) {
+        const top = action.getBoundingClientRect().top;
+        const offset = (strip?.offsetHeight || 0) + 8;
+        if (top > innerHeight / 2 || top < offset) {
+          scrollBy(0,top-offset);
+          action.focus({preventScroll:true});
+        }
+      } else if (e.currentTarget === close) reveal(action);
     };
   });
 
@@ -114,20 +273,29 @@
       strip.querySelector('progress').value = Number(read.textContent);
     }
     const unread = document.querySelector('[data-unread]');
-    if (unread) unread.textContent = Number(unread.textContent)-delta;
+    if (unread) {
+      unread.dataset.unread = Number(unread.dataset.unread)-delta;
+      unread.textContent = unread.dataset.unread+' unread · By reading priority';
+    }
     const rows = queue.querySelectorAll('[data-article]').length;
     queue.querySelector('[data-completed]').hidden = rows !== 0;
+    const range = document.querySelector('[data-range]');
+    if (range) {
+      const offset = Number(queue.dataset.offset);
+      range.hidden = rows === 0;
+      range.textContent = (offset+1)+'–'+(offset+rows)+' of '+unread.dataset.unread;
+    }
     const more = document.querySelector('[data-more]');
     if (more) {
       const url = new URL(more.href);
       url.searchParams.set('offset',Number(queue.dataset.offset)+rows);
       more.href = url.href;
     }
-    const top = document.querySelector('.back-to-top');
+    const top = document.querySelector('.back-to-top-link');
     if (top) top.hidden = !rows;
   }
   function headline(row) {
-    return row?.querySelector('h2 a,h2:not(:has(a))');
+    return row?.querySelector('h2 a,h2 button,h2:not(:has(a,button))');
   }
   // Keep the focus outline clear of both the sticky strip and the viewport
   // edge. Long notices can scroll away above their buttons.
@@ -177,13 +345,11 @@
       if (['PageUp','PageDown','Home','End','ArrowUp','ArrowDown',' '].includes(e.key)) release();
     },options);
   }
-  async function clear(row,form) {
-    row.inert = true;
-    await motion(row,[{opacity:1},{opacity:0}],85);
+  function clear(row,form) {
+    const positions = allowMotion() && storyPositions();
     // The previous notice may be this article's immediate sibling.
     previous?.remove();
     const next = row.nextElementSibling;
-    const original = next?.getBoundingClientRect().top;
     const notice = document.createElement('div');
     notice.className = 'read-notice';
     const message = document.createElement('span');
@@ -192,7 +358,11 @@
     title.querySelector('.visually-hidden')?.remove();
     message.textContent = 'Marked read · ' + title.textContent;
     const undo = document.createElement('button'), dismiss = document.createElement('button');
-    undo.textContent = 'Undo'; dismiss.textContent = 'Dismiss';
+    undo.textContent = 'Undo';
+    undo.dataset.undo = '';
+    dismiss.dataset.dismiss = '';
+    dismiss.setAttribute('aria-label','Dismiss');
+    dismiss.append(window.zibaIcon('close'));
     notice.append(message,undo,dismiss);
     previous = notice;
     row.replaceWith(notice);
@@ -201,14 +371,30 @@
     const room = innerHeight-10-inset();
     if (nextHeadline && nextHeadline.getBoundingClientRect().bottom-notice.getBoundingClientRect().top <= room) {
       reveal(nextHeadline,notice,nextHeadline);
-      const shift = Math.min(innerHeight*.3,original-next.getBoundingClientRect().top,
-        innerHeight-10-nextHeadline.getBoundingClientRect().bottom);
-      if (shift > 0) motion(next,[{transform:'translateY('+shift+'px)'},{transform:'none'}],170);
     } else {
       reveal(undo,undo,dismiss);
     }
     followReadFocus(document.activeElement,notice);
-    motion(notice,[{opacity:0},{opacity:1}],150);
+    let finishExit;
+    if (positions) {
+      // The detached story remains inert until its short exit ends.
+      const rect = positions.get(row.dataset.article);
+      row.inert = true;
+      Object.assign(row.style, {position:'fixed',left:rect.left+'px',top:rect.top+'px',
+        width:rect.width+'px',pointerEvents:'none',zIndex:'3',opacity:'0'});
+      queue.after(row);
+      const exit = playMotion(row,[{opacity:1},{opacity:0}],85);
+      playMotion(notice,[{opacity:0},{opacity:1}],150,85);
+      moveStories(positions,170,85);
+      // Undo is live immediately, including during the exit animation.
+      finishExit = () => {
+        if (!row.inert) return;
+        row.remove();
+        row.removeAttribute('style');
+        row.inert = false;
+      };
+      exit.finished.then(finishExit,finishExit);
+    }
     dismiss.onclick = () => {
       if (pending) return;
       notice.remove();
@@ -217,17 +403,18 @@
       if (fallback) { if (fallback.matches('main')) fallback.tabIndex = -1; reveal(fallback); }
     };
     undo.onclick = () => write(form,form.action.replace(/archive$/,'unarchive'),notice,() => {
-      const y = notice.getBoundingClientRect().top;
+      const before = allowMotion() && storyPositions();
+      const bounds = notice.getBoundingClientRect();
+      const y = bounds.top;
+      finishExit?.();
       notice.replaceWith(row);
       previous = null;
-      row.inert = false;
       updateCount(-1);
       row.querySelectorAll('.summary-copy').forEach(measure);
       const restored = headline(row);
-      scrollBy(0,restored.getBoundingClientRect().top-Math.max(inset(),Math.min(y,innerHeight*.45)));
+      scrollBy(0,row.getBoundingClientRect().top-y);
       reveal(restored);
-      const large = row.offsetHeight > innerHeight*.7 || restored.getBoundingClientRect().top < inset()+16;
-      motion(row,[{opacity:0,transform:large?'none':'translateY(-16px)'},{opacity:1,transform:'none'}],large?160:220);
+      if (before) animateUndo(row,before,bounds);
     });
   }
   async function write(form,url,host,success) {
@@ -259,12 +446,25 @@
       for (const other of document.querySelectorAll('form.inline')) {
         if (other.action !== action) continue;
         const button = other.querySelector('button');
-        [button.textContent,button.dataset.altLabel] = [button.dataset.altLabel,button.textContent];
-        [button.title,button.dataset.altTitle] = [button.dataset.altTitle,button.title];
+        const label = button.textContent.trim();
+        button.textContent = button.dataset.altLabel;
+        if (button.classList.contains('mark-link')) button.prepend(window.zibaIcon(read ? 'restore' : 'check'),' ');
+        button.dataset.altLabel = label;
         other.action = action.replace(/(un)?archive$/,read?'unarchive':'archive');
       }
-      row?.classList.toggle('read',read);
-      document.querySelector('.read-marker')?.remove();
+      if (row) {
+        row.classList.toggle('read',read);
+        row.classList.toggle('already-read',read);
+        form.querySelector('button').focus({preventScroll:true});
+        window.zibaToast(read ? 'Marked read' : 'Marked unread');
+        return;
+      }
+      const marker = document.querySelector('.read-marker');
+      if (marker?.contains(document.activeElement)) {
+        const action = document.querySelector('.finish button');
+        if (action) reveal(action);
+      }
+      marker?.remove();
     });
   });
 
@@ -281,7 +481,7 @@
       && !element.closest('[inert]');
   }
   function returnControl(row,saved) {
-    if (row.matches('.entries article')) return row;
+    if (row.matches('.entries li, .entries tr')) return row;
     const origin = saved.more ? row.querySelector('.extras summary') :
       [...row.querySelectorAll('a')].filter(a => a.pathname === saved.path)[saved.index];
     if (usable(origin)) return origin;
@@ -296,7 +496,7 @@
     const link = e.target.closest('a');
     if (!link || link.origin !== location.origin || e.ctrlKey || e.metaKey || e.shiftKey) return;
     if (link.closest('#choices')) window.zibaChoices?.dismiss();
-    const row = link.closest('[data-article],.entries article,.compare-articles details,.reader[id]');
+    const row = link.closest('[data-article],.entries li, .entries tr,.compare-articles details,.reader[id]');
     if (!row || link.hasAttribute('data-newsletter')) return;
     const more = Boolean(link.closest('.extras'));
     const index = [...row.querySelectorAll('a')].filter(a => a.pathname === link.pathname).indexOf(link);
@@ -320,26 +520,30 @@
       }
       const row = document.getElementById(saved.id);
       if (row?.matches('.compare-articles details')) row.open = true;
+      // A late font or document load must not reclaim a user's new position.
+      const controller = new AbortController();
+      const {signal} = controller;
+      for (const type of ['pointerdown','wheel','touchstart','keydown','pagehide']) {
+        window.addEventListener(type,() => controller.abort(),{signal,passive:true});
+      }
       // Apply the stored offset after the browser's native fragment jump.
       window.addEventListener('pageshow',async () => {
         await document.fonts.ready;
         measureAll();
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
+        if (signal.aborted) return;
+        controller.abort();
         if (!row || (location.hash && location.hash !== '#'+row.id)) return;
-        if (document.activeElement !== document.body && !row.contains(document.activeElement)) return;
+        if (!document.activeElement.matches('body,main') && !row.contains(document.activeElement)) return;
         scrollBy(0,row.getBoundingClientRect().top-saved.y);
         const control = returnControl(row,saved);
-        control.focus({preventScroll:true});
+        window.zibaRestoreFocus(control);
         const bounds = control.getBoundingClientRect();
         const stripBottom = strip?.getBoundingClientRect().bottom || 0;
-        if (!row.matches('.entries article') && (bounds.top < stripBottom+6 || bounds.bottom > innerHeight-6)) {
+        if (!row.matches('.entries li, .entries tr') && (bounds.top < stripBottom+6 || bounds.bottom > innerHeight-6)) {
           keepVisible(control);
         }
-        // Announce the server-confirmed result after focus settles, without
-        // removing the visible text or moving the controls.
-        const notice = row.querySelector('.article-notice');
-        if (notice) notice.replaceChildren(notice.textContent);
       },{once:true});
     }
   } catch {}

@@ -3,15 +3,11 @@
   <input type="hidden" name="csrf_token" value="{{csrfToken}}">
   {{if .StayOnPage}}<input type="hidden" name="return_to" value="{{.ReturnTo}}">{{end}}
   {{if .Archived}}
-    <button class="button secondary" type="submit"
-            title="Put this back in the reading list"
-            data-alt-label="Mark read"
-            data-alt-title="Take this out of the reading list">Mark unread</button>
+    <button class="{{if eq pageName "article"}}choice primary{{else}}mark-link{{end}}" type="submit"
+            data-alt-label="Mark read">{{if ne pageName "article"}}{{template "icon" "restore"}} {{end}}Mark unread</button>
   {{else}}
-    <button class="button secondary" type="submit"
-            title="Take this out of the reading list"
-            data-alt-label="Mark unread"
-            data-alt-title="Put this back in the reading list">Mark read</button>
+    <button class="{{if eq pageName "article"}}choice primary{{else}}mark-link{{end}}" type="submit"
+            data-alt-label="Mark unread">{{if ne pageName "article"}}{{template "icon" "check"}} {{end}}Mark read</button>
   {{end}}
 </form>
 {{end}}

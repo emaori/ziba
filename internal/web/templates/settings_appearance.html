@@ -1,12 +1,26 @@
 {{define "content"}}{{template "preferences" .}}{{end}}
 {{define "preference"}}
-<h2>Appearance</h2><p>Choose how Ziba looks in this browser.</p>
-<form action="/appearance" method="post" class="settings-form">{{template "csrf" .}}
-  <fieldset class="specimens"><legend>Reading style</legend>
-    {{range styles}}<button class="type-specimen" name="style" value="{{.}}" data-specimen="{{.}}" aria-pressed="{{eq $.Style .}}"><span>{{.}}</span><strong>Today’s digest</strong><span>Stories worth your time.</span></button>{{end}}
+<section class="settings-page individual">
+  <h1>Appearance</h1>
+  <p class="note">Changes apply immediately in this browser.</p>
+  <form id="apply-appearance" method="post" action="/appearance">
+  {{template "csrf" .}}
+  <fieldset class="preference-options specimens"><legend>Reading style</legend>
+    <div class="style-choices">{{range styles}}<label>
+      <span class="type-specimen" aria-hidden="true" data-specimen="{{if eq . "Pixel M0"}}Pixel{{else}}{{.}}{{end}}">
+        <span>Astronomy</span><strong>The quiet side of the Moon</strong>
+        <span>Why astronomers are looking beyond Earth for a clearer signal.</span>
+      </span>
+      <span class="style-name"><input type="radio" name="style" value="{{.}}" {{if eq $.Style .}}checked{{end}}>{{.}}</span>
+    </label>{{end}}</div>
   </fieldset>
-  <fieldset class="palette"><legend>Theme</legend>
-    {{range themes}}<button name="theme" value="{{.}}" aria-pressed="{{eq $.Theme .}}">{{themeIcon .}} {{.}}</button>{{end}}
+  <fieldset class="preference-options"><legend>Theme</legend>
+    <div class="theme-choices">{{range themes}}<label>
+      <input type="radio" class="visually-hidden" name="theme" value="{{.}}" {{if eq $.Theme .}}checked{{end}}>{{template "icon" (lower .)}}{{.}}
+    </label>{{end}}</div>
+    <p class="help">System follows your device’s light or dark setting.</p>
   </fieldset>
-</form>
+  <button class="button" type="submit">Apply appearance</button>
+  </form>
+</section>
 {{end}}

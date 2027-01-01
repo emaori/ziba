@@ -1,43 +1,49 @@
 {{define "card"}}
-<article class="card story{{if .Archived}} read{{end}}" id="article-{{.ID}}" data-article="{{.ID}}" tabindex="-1">
+<article class="card story{{if .Featured}} featured{{end}}{{if .Archived}} read already-read{{end}}" id="article-{{.ID}}" data-article="{{.ID}}" tabindex="-1">
   <div class="story-info">
-    <div class="interests">{{range .Categories}}<span>{{.}}</span>{{end}}</div>
-    <span class="source">{{.SourceName}}</span>
-    {{if ne .ReturnTo "/"}}<span>{{.PublicationDate}}</span>{{end}}
+    <span class="interests">{{range .Categories}}<span>{{.}}</span>{{end}}</span>
+    <span>{{.SourceName}}</span>
+    {{if and (ne pageName "digest") (ne pageName "day") .PublicationDate}}<time datetime="{{isoDate .PublishedAt}}">{{template "storyDate" .PublicationDate}}</time>{{end}}
   </div>
-  <h2 tabindex="-1">{{if .HasOriginal}}<a href="{{.URL}}" rel="noreferrer noopener" target="_blank">{{.Title}}<span class="visually-hidden"> (opens in a new tab)</span></a>{{else if .HasReadableText}}<a href="#newsletter-{{.ID}}" data-newsletter>{{.Title}}</a>{{else}}{{.Title}}{{end}}</h2>
+  <h2 tabindex="-1">{{if .HasOriginal}}<a href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="{{.Title}} (opens original in a new tab)">{{.Title}}</a>{{else if .HasReadableText}}<a href="#newsletter-{{.ID}}" data-newsletter>{{.Title}}</a>{{else}}{{.Title}}{{end}}</h2>
   {{with paragraphs .Summary}}
     <div class="journal-summary">
-      {{if $.LimitedOverview}}<b role="note" title="This overview uses partial article text or available page details.">Limited overview</b><span class="note"> · Based on partial text or available page details.</span>{{end}}
+      {{if $.LimitedOverview}}<b role="note" title="This overview uses partial article text or available page details.">Limited overview</b>{{end}}
       <div class="summary-fold">
         <div class="summary-excerpt" hidden></div>
-        <div id="summary-{{$.ID}}" class="summary-window"><div class="summary-copy">{{range .}}<p>{{.}}</p>{{end}}</div></div>
-        <button class="summary-toggle" hidden aria-expanded="false" aria-controls="summary-{{$.ID}}">Show full summary</button>
+        <div id="summary-{{$.ID}}" class="summary-window" tabindex="-1"><div class="summary-copy">{{range .}}<p>{{.}}</p>{{end}}</div></div>
+        <button type="button" class="summary-toggle" hidden aria-expanded="false" aria-controls="summary-{{$.ID}}"><span>Show full summary</span> {{template "icon" "down"}}</button>
       </div>
     </div>
   {{end}}
-  {{if and (not .HasOriginal) .HasReadableText}}
-    <details id="newsletter-{{.ID}}" class="newsletter"><summary>Read newsletter</summary>
-      {{with analysisTextLimit .FullText}}<p role="note">AI text limit exceeded. {{thousands .Total}} characters stored. Only the first {{thousands .Limit}} were analyzed.</p>{{end}}
-      {{range paragraphs .FullText}}<p>{{.}}</p>{{end}}
-    </details>
-  {{else if not .HasOriginal}}<p class="note">Readable text is unavailable for this article.</p>
-  {{else if or (eq .ContentQuality "mismatched") (eq .ContentQuality "unavailable")}}<p class="note">Reliable article text could not be retrieved. Try the original.</p>{{end}}
-  <div class="actions story-actions">
-    {{if and (not .HasOriginal) .HasReadableText}}<button type="button" class="inline-newsletter" aria-expanded="false" aria-controls="newsletter-{{.ID}}" hidden>Read newsletter</button>{{end}}
-    {{if .HasOriginal}}<a class="read-link" href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>{{end}}
+  {{if and .HasOriginal (or (eq .ContentQuality "mismatched") (eq .ContentQuality "unavailable"))}}<p class="note">Reliable article text could not be retrieved. Try the original.</p>{{end}}
+  <div class="story-actions">
+    {{if .HasOriginal}}<a class="source-action" href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original — {{.Title}} (new tab)">Open original {{template "icon" "external"}}</a>
+    {{else if .HasReadableText}}<button type="button" class="source-action inline-newsletter" aria-expanded="false" aria-controls="newsletter-{{.ID}}" hidden><span>Show newsletter</span> {{template "icon" "down"}}</button>
+    {{else}}<span class="source-missing">Text unavailable</span>{{end}}
     {{template "archiveButton" .}}
-    <details class="extras" data-menu="Article actions">
-      <summary class="menu-trigger" aria-label="More actions for {{.Title}}">•••</summary>
-      <div>
-        <p>Reading priority · {{if .ReadingValue}}{{.Score}} / 100{{else}}Unassessed{{end}}</p>
-        {{if and .LinkwardenEnabled .HasOriginal}}<a href="/article/{{.ID}}/linkwarden?return_to={{urlquery .ReturnTo}}">Save to Linkwarden</a>{{end}}
-        <a href="/article/{{.ID}}/report?return_to={{urlquery .ReturnTo}}">Report a problem</a>
-      </div>
-    </details>
+    <div class="story-options">
+      <details class="digest-tools extras" data-menu="{{.Title}}">
+        <summary class="menu-trigger" aria-label="More actions for {{.Title}}">{{template "icon" "more"}}</summary>
+        <div>
+          <p class="score-detail">Reading priority <strong>{{if .ReadingValue}}{{.Score}}/100{{else}}Unassessed{{end}}</strong></p>
+          {{if and .LinkwardenEnabled .HasOriginal}}<a href="/article/{{.ID}}/linkwarden?return_to={{urlquery .ReturnTo}}">{{template "icon" "bookmark"}}Save to Linkwarden</a>{{end}}
+          <a href="/article/{{.ID}}/report?return_to={{urlquery .ReturnTo}}">{{template "icon" "flag"}}Report a problem</a>
+        </div>
+      </details>
+    </div>
   </div>
   {{template "articleNotice" .Notice}}
+  {{if and (not .HasOriginal) .HasReadableText}}
+    <details id="newsletter-{{.ID}}" class="newsletter letter body"><summary>Show newsletter</summary>
+      {{with analysisTextLimit .FullText}}<p role="note">AI text limit exceeded. {{thousands .Total}} characters stored. Only the first {{thousands .Limit}} were analyzed.</p>{{end}}
+      {{range paragraphs .FullText}}<p>{{.}}</p>{{end}}
+      <button type="button" class="source-action close-newsletter" aria-controls="newsletter-{{.ID}}" hidden>Hide newsletter {{template "icon" "up"}}</button>
+    </details>
+  {{end}}
 </article>
 {{end}}
 
 {{define "articleNotice"}}{{if .}}<p class="note article-notice" role="status" aria-live="polite">{{.}}</p>{{end}}{{end}}
+
+{{define "storyDate"}}{{with dateParts .}}{{index . 0}}<span class="year">{{index . 1}}</span>{{end}}{{end}}

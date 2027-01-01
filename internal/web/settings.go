@@ -261,7 +261,15 @@ func (s *Server) handleSettingsLinkwarden(w http.ResponseWriter, r *http.Request
 		s.render(w, r, "settings_linkwarden.html", &settingsPage{layoutData: layoutData{Title: "Settings"}, Settings: stored, SettingsSection: "linkwarden", LinkwardenForm: in, Error: err.Error()})
 		return
 	}
-	http.Redirect(w, r, "/settings/linkwarden?saved=1", http.StatusSeeOther)
+	action := "disconnect"
+	if in.Enabled {
+		action = "connect"
+	}
+	target := "/settings/linkwarden"
+	if r.Form.Get("return_section") == "integrations" {
+		target = "/settings/integrations"
+	}
+	savedRedirect(w, r, target, "settings_success", action)
 }
 
 func (s *Server) handleSettingsSchedule(w http.ResponseWriter, r *http.Request) {
@@ -290,7 +298,11 @@ func (s *Server) handleSettingsSchedule(w http.ResponseWriter, r *http.Request) 
 		s.render(w, r, "settings_schedule.html", &settingsPage{layoutData: layoutData{Title: "Settings"}, Settings: cfg, SettingsSection: "schedule", Automatic: r.Form.Get("automatic") == "on", ScheduleAmount: amount, ScheduleUnit: r.Form.Get("collect_every_unit"), ScheduleAt: r.Form.Get("collect_at"), Error: err.Error()})
 		return
 	}
-	http.Redirect(w, r, "/settings/schedule?saved=1", http.StatusSeeOther)
+	action := "schedule"
+	if schedule.Every == 0 {
+		action = "pause"
+	}
+	savedRedirect(w, r, "/settings/schedule", "settings_success", action)
 }
 
 func (s *Server) handleInterestForm(w http.ResponseWriter, r *http.Request) {
@@ -365,7 +377,7 @@ func (s *Server) handleInterestForm(w http.ResponseWriter, r *http.Request) {
 					target = fmt.Sprintf("%s#interest-%d", data.CancelURL, len(updated.Topics)-1)
 				}
 			}
-			http.Redirect(w, r, target, http.StatusSeeOther)
+			savedEntry(w, r, target, id < 0)
 			return
 		}
 		data.Error = err.Error()
@@ -433,7 +445,7 @@ func (s *Server) handleInterestPreset(w http.ResponseWriter, r *http.Request) {
 	if r.PostForm.Has("return_item") {
 		target += fmt.Sprintf("#interest-%d", len(cfg.Interests.Topics)-1)
 	}
-	http.Redirect(w, r, suggestionTarget(r, target), http.StatusSeeOther)
+	savedEntry(w, r, suggestionTarget(r, target), true)
 }
 
 func (s *Server) handleSetupInterestRemove(w http.ResponseWriter, r *http.Request) {
@@ -449,7 +461,7 @@ func (s *Server) handleSetupInterestRemove(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if r.Method != http.MethodPost {
-		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove interest", SetupMode: true}, Version: itemVersion(cfg.Interests.Topics[id]), RemoveName: cfg.Interests.Topics[id].Topic, RemoveKind: "interest", RemoveAction: r.URL.Path, CancelURL: "/setup/interests"})
+		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove interest", SetupMode: true}, Settings: cfg, SettingsSection: "interests", Version: itemVersion(cfg.Interests.Topics[id]), RemoveName: cfg.Interests.Topics[id].Topic, RemoveKind: "interest", RemoveAction: r.URL.Path, CancelURL: "/setup/interests"})
 		return
 	}
 	if !s.validCSRF(r) {
@@ -496,7 +508,7 @@ func (s *Server) handleSetupSourceRemove(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if r.Method != http.MethodPost {
-		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove source", SetupMode: true}, Version: itemVersion(selected), RemoveName: name, RemoveKind: "source", RemoveAction: r.URL.Path, CancelURL: "/setup/sources"})
+		s.render(w, r, "remove_setup.html", &settingsPage{layoutData: layoutData{Title: "Remove source", SetupMode: true}, Settings: cfg, SettingsSection: "sources", Version: itemVersion(selected), RemoveName: name, RemoveKind: "source", RemoveAction: r.URL.Path, CancelURL: "/setup/sources"})
 		return
 	}
 	if !s.validCSRF(r) {
@@ -538,7 +550,7 @@ func (s *Server) handleThreshold(w http.ResponseWriter, r *http.Request) {
 		s.render(w, r, "settings_digest.html", &settingsPage{layoutData: layoutData{Title: "Digest"}, Settings: stored, SettingsSection: "digest", ThresholdInput: r.Form.Get("threshold"), Error: "Enter a minimum score from 0 to 100. If the problem persists, try again."})
 		return
 	}
-	http.Redirect(w, r, "/settings/digest?saved=1", http.StatusSeeOther)
+	savedRedirect(w, r, "/settings/digest", "settings_success", "threshold")
 }
 
 func (s *Server) handleSource(w http.ResponseWriter, r *http.Request) {
@@ -622,7 +634,7 @@ func (s *Server) handleSource(w http.ResponseWriter, r *http.Request) {
 			if r.PostForm.Has("return_item") {
 				cancel = sourceReturnURL(r, cs, src, cancel)
 			}
-			http.Redirect(w, r, cancel, http.StatusSeeOther)
+			savedEntry(w, r, cancel, existing == nil)
 			return
 		}
 		data.Error = saveErr.Error()
@@ -683,7 +695,7 @@ func (s *Server) handleSourcePreset(w http.ResponseWriter, r *http.Request) {
 	if r.PostForm.Has("return_item") {
 		redirect = sourceReturnURL(r, cs, src, redirect)
 	}
-	http.Redirect(w, r, suggestionTarget(r, redirect), http.StatusSeeOther)
+	savedEntry(w, r, suggestionTarget(r, redirect), true)
 }
 
 func sourceReturnURL(r *http.Request, cs configurationStore, src domain.Source, target string) string {

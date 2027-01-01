@@ -33,6 +33,13 @@ var assets embed.FS
 
 // templateFuncs are the helpers available inside every template.
 var templateFuncs = template.FuncMap{
+	"lower": strings.ToLower,
+	"icons": func() []string {
+		return []string{"tick", "down", "up", "close", "check", "restore", "search", "filter", "chevron"}
+	},
+	"collectionTime": func(next time.Time) string {
+		return strings.TrimPrefix(strings.TrimPrefix(nextCollectionLabel(next), "Next collection "), "today ")
+	},
 	"version":  itemVersion,
 	"statuses": func() []string { return []string{"All", "Enabled", "Disabled"} },
 	"removal": func(kind string, id any, name string, v any) suggestion {
@@ -44,18 +51,25 @@ var templateFuncs = template.FuncMap{
 	"themeIcon": func(theme string) string {
 		return map[string]string{"System": "◐", "Light": "☀", "Dark": "☾"}[theme]
 	},
-	"sourceDetail": sourceDetail,
-	"priorities":   priorities,
-	"styles":       func() []string { return []string{"Ziba", "Studio", "Classic", "Pixel M0"} },
-	"themes":       func() []string { return []string{"System", "Light", "Dark"} },
+	"sourceDetail":       sourceDetail,
+	"sourceSearchOrigin": sourceSearchOrigin,
+	"priorities":         priorities,
+	"styles":             func() []string { return []string{"Ziba", "Studio", "Classic", "Pixel M0"} },
+	"themes":             func() []string { return []string{"System", "Light", "Dark"} },
 	"formatInterval": func(s config.CollectionSchedule) string {
 		n, u := scheduleParts(preferredInterval(s))
 		return fmt.Sprintf("%d %s", n, u)
 	},
-	"paragraphs":        paragraphs,
-	"reportLabel":       reportLabel,
-	"dateTime":          func(t time.Time) string { return t.Local().Format("2 Jan 2006 15:04:05 MST") },
-	"shortDate":         shortDate,
+	"paragraphs":  paragraphs,
+	"reportLabel": reportLabel,
+	"dateTime":    func(t time.Time) string { return t.Local().Format("2 Jan 2006 15:04:05 MST") },
+	"shortDate":   shortDate,
+	"dateParts": func(date string) [2]string {
+		if i := strings.LastIndexByte(date, ' '); i >= 0 {
+			return [2]string{date[:i], date[i:]}
+		}
+		return [2]string{date, ""}
+	},
 	"calendarDate":      calendarDate,
 	"join":              strings.Join,
 	"add":               func(a, b int) int { return a + b },
@@ -97,6 +111,7 @@ func analysisTextLimit(text string) *textLimitNotice {
 }
 
 type cardView struct {
+	Featured bool
 	domain.Article
 	LinkwardenEnabled bool
 	ReturnTo          string
@@ -105,8 +120,11 @@ type cardView struct {
 	Notice            string
 }
 
-func articleCard(article domain.Article, page *readingPage) cardView {
+func articleCard(article domain.Article, page *readingPage, position ...int) cardView {
 	card := cardView{Article: article, LinkwardenEnabled: page.LinkwardenEnabled, ReturnTo: page.ReturnTo, PublicationDate: shortDate(article.PublishedAt)}
+	if len(position) > 0 {
+		card.Featured = position[0] < 2
+	}
 	if !page.Day.IsZero() {
 		card.PublicationDate = calendarDate(page.Day)
 	}
@@ -174,7 +192,7 @@ func calendarDate(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.Format("2 Jan 2006")
+	return strings.Replace(t.Format("2 Jan 2006"), " Sep ", " Sept ", 1)
 }
 
 // Server holds everything the handlers need.
@@ -237,6 +255,7 @@ func newServer(store Store, interests config.Interests, csrfToken string) (*Serv
 		for name, fn := range templateFuncs {
 			funcs[name] = fn
 		}
+		funcs["pageName"] = func() string { return strings.TrimSuffix(name, ".html") }
 		funcs["csrfToken"] = func() string { return csrfToken }
 
 		set, err := template.New(name).Funcs(funcs).
@@ -368,14 +387,8 @@ func noCache(next http.Handler) http.Handler {
 	})
 }
 
-// thousands groups a number with thin spaces, so seven figures can be read
-// without counting digits. A space rather than a comma or a full stop: the
-// reader is Italian and English, and those two disagree about which of them
-// means the decimal point.
-// thousandsSeparator is a thin space (U+2009). Named rather than written
-// inline because it is invisible in source: a test asserting on it with a
-// literal would be a string nobody can read or retype correctly.
-const thousandsSeparator = "\u2009"
+// Use a single English grouping convention in tables and chart labels.
+const thousandsSeparator = ","
 
 func thousands(n int64) string {
 	digits := strconv.FormatInt(n, 10)

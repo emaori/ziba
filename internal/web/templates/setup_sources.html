@@ -1,9 +1,1 @@
-{{define "content"}}<section class="settings-page setup-page" id="sources">
-{{template "setupSteps" .}}
-<header class="setup-heading">{{template "sources-art" .}}<p class="step">Step 2 of 3</p><h1 class="page-title">Where should Ziba look?</h1><p class="note">Sources are RSS feeds or newsletter mailboxes.</p></header>
-{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
-{{template "suggestions" .}}
-{{template "management" .}}
-{{if and .Settings.Sources (not .Enabled)}}<p role="status">All sources are disabled. <a href="#sources">Edit a source</a> to enable collection.</p>{{end}}
-<form method="post" action="/setup/sources">{{template "csrf" .}}<div class="wizard-actions"><a href="/setup/interests">Back: interests</a><button class="button" {{if not .Settings.Sources}}disabled{{end}}>Next: schedule</button></div></form>
-</section>{{end}}
+{{define "content"}}{{template "setupChoices" .}}{{end}}

@@ -1,39 +1,46 @@
 {{define "content"}}
-<section class="statistics {{.Section}}" data-stat-section="{{.Section}}">
-  <div class="panes">
-    <nav class="settings-nav" aria-label="Statistics">
-      <h2>Statistics</h2>
-      <a href="{{.SectionLink "overview"}}" {{if eq .Section "overview"}}aria-current="page"{{end}}>Overview<small>Last {{.Period}} days</small></a>
-      <a href="{{.SectionLink "reading"}}" {{if eq .Section "reading"}}aria-current="page"{{end}}>Reading<small>{{.Activity.Read}} marked read</small></a>
-      <a href="{{.SectionLink "sources"}}" {{if eq .Section "sources"}}aria-current="page"{{end}}>Sources<small>{{.Activity.High}} high priority</small></a>
-      <a href="{{.SectionLink "interests"}}" {{if eq .Section "interests"}}aria-current="page"{{end}}>Interests<small>{{.ActiveInterests}} active</small></a>
-      <h2>Administration</h2>
-      <a href="{{.SectionLink "health"}}" {{if eq .Section "health"}}aria-current="page"{{end}}>System health<small>{{.Failed}} failed</small></a>
-      <a href="{{.SectionLink "usage"}}" {{if eq .Section "usage"}}aria-current="page"{{end}}>AI usage<small>{{thousands .Tokens.Total}} tokens</small></a>
-    </nav>
-    <section class="pane">
-      {{if .Detail}}
-        <a class="back detail-back" href="{{.SectionLink .Section}}#compare-{{.Detail.ID}}">← {{if eq .Section "sources"}}Sources{{else}}Interests{{end}}</a>
-      {{else if ne .Section "overview"}}
-        <a class="back" href="{{.SectionLink "overview"}}{{if ne .Section "history"}}#view-{{.Section}}{{end}}">← Statistics</a>
-      {{end}}
+<div class="settings-shell stat-shell">
+  <nav class="settings-side summary-side" aria-label="Statistics">
+    <div class="side-title">Statistics</div>
+    <div class="side-group">
+      <a href="{{.SectionLink "overview"}}" {{if eq .Section "overview"}}aria-current="page"{{end}}><strong>Overview</strong><span>Last {{.Period}} days</span></a>
+      <a href="{{.SectionLink "reading"}}" {{if eq .Section "reading"}}aria-current="page"{{end}}><strong>Reading</strong><span>{{.Number .Activity.Read}} marked read</span></a>
+      <a href="{{.SectionLink "sources"}}" {{if eq .Section "sources"}}aria-current="page"{{end}}><strong>Sources</strong><span>{{.Number .Activity.High}} high priority</span></a>
+      <a href="{{.SectionLink "interests"}}" {{if eq .Section "interests"}}aria-current="page"{{end}}><strong>Interests</strong><span>{{.ActiveInterests}} active</span></a>
+    </div>
+    <div class="side-group">
+      <a href="{{.SectionLink "health"}}" {{if eq .Section "health"}}aria-current="page"{{end}}><strong>System health</strong><span>{{.Failed}} failed</span></a>
+      <a href="{{.SectionLink "usage"}}" {{if eq .Section "usage"}}aria-current="page"{{end}}><strong>AI usage</strong><span>{{thousands .Tokens.Total}} tokens</span></a>
+    </div>
+  </nav>
+  <div class="settings-panel">
+    {{if .Detail}}
+      <a class="settings-up" data-comparison-back href="{{.SectionLink .Section}}#compare-{{.Detail.ID}}">{{template "icon" "back"}} {{if eq .Section "sources"}}Sources{{else}}Interests{{end}}</a>
+    {{else if ne .Section "overview"}}
+      <a class="settings-up stat-narrow" data-stat-back href="{{.SectionLink "overview"}}{{if ne .Section "history"}}#view-{{.Section}}{{end}}">{{template "icon" "back"}} Statistics</a>
+    {{end}}
+    <section class="settings-page stat-page" data-stat-section="{{.Section}}">
       <div class="stat-title">
         <h1>{{if eq .Section "overview"}}<span class="stat-wide">Overview</span><span class="stat-narrow">Statistics</span>{{else}}{{.Heading}}{{end}}</h1>
         {{if .Display}}
-          <form action="/stats" class="stat-switch" aria-label="Statistics display">
+          <form action="/stats" class="report-switch" role="group" aria-label="Statistics display">
             {{template "stat-fields" (.Fields "display")}}
-            <button type="submit" name="display" value="charts" aria-pressed="{{eq .Display "charts"}}">Charts</button>
-            <button type="submit" name="display" value="tables" aria-pressed="{{eq .Display "tables"}}">Tables</button>
+            <button type="submit" name="display" data-display="charts" value="charts" aria-pressed="{{eq .Display "charts"}}">Charts</button>
+            <button type="submit" name="display" data-display="tables" value="tables" aria-pressed="{{eq .Display "tables"}}">Tables</button>
           </form>
         {{else if ne .Section "history"}}
-          <form action="/stats" class="stat-select">
-            {{template "stat-fields" (.Fields "period" "days" "page" "reading_days")}}
-            <select name="period" aria-label="Statistics period" data-view data-submit>
-              <option value="7" {{if eq .Period 7}}selected{{end}}>Last 7 days</option>
-              <option value="30" {{if eq .Period 30}}selected{{end}}>Last 30 days</option>
-            </select>
-            <button type="submit">Show</button>
-          </form>
+          <div class="stat-select">
+            <label class="list-select">
+              <select form="stat-period" name="period" aria-label="Statistics period" data-stat-period data-view data-submit>
+                <option value="7" {{if eq .Period 7}}selected{{end}}>Last 7 days</option>
+                <option value="30" {{if eq .Period 30}}selected{{end}}>Last 30 days</option>
+              </select>{{template "icon" "down"}}
+            </label>
+            <form id="stat-period" action="/stats">
+              {{template "stat-fields" (.Fields "period" "days" "page" "reading_days")}}
+              <button class="button secondary" type="submit" data-apply>Show</button>
+            </form>
+          </div>
         {{end}}
       </div>
       {{if eq .Section "overview"}}{{template "activity-overview" .}}
@@ -42,12 +49,13 @@
       {{else if eq .Section "sources" "interests"}}{{template "activity-comparison" .}}
       {{else if eq .Display "charts"}}{{template "activity-report" .}}
       {{else}}
+        <template id="report-next">{{template "icon" "next"}}</template>
         {{if ne .Section "usage"}}{{template "health-tables" .}}{{end}}
         {{if ne .Section "health"}}{{template "usage-tables" .}}{{end}}
       {{end}}
     </section>
   </div>
-</section>
+</div>
 {{end}}
 
 {{define "stat-fields"}}
@@ -55,8 +63,33 @@
 {{end}}
 
 {{define "activity-overview"}}
-  {{/* The server never receives a URL fragment. Keep a single destination for
-       each older bookmark outside the responsive sidebar and phone menu. */}}
+  <div class="stat-heading"><h2>Reading activity</h2><a class="text-action" id="view-reading" href="{{.SectionLink "reading"}}">View days {{template "icon" "chevron"}}</a></div>
+  {{if or .Activity.Published .Activity.Read}}
+    {{template "activity-chart" .}}
+    <p class="help">High priority means an article matches your interests and scores at least {{.Threshold}}. Marked read uses the date you marked it.</p>
+  {{else}}<p class="stat-empty">No articles were published or marked read in this period.</p>{{end}}
+  <div class="stat-heading"><h2>Top sources</h2><a class="text-action" id="view-sources" href="{{.SectionLink "sources"}}">All sources {{template "icon" "chevron"}}</a></div>
+  {{if .TopSources}}
+    <p class="help">High priority out of articles published</p>
+    <ul class="source-ranks">
+      {{range .TopSources}}<li>
+        <span>{{.Name}}</span>
+        <span class="rank-track" aria-hidden="true" style="--share:{{$.Percentage .Published $.SourcePeak}}%;--qualified:{{$.Percentage .High .Published}}%"></span>
+        <span>{{$.Number .High}} <small>of {{$.Number .Published}}</small></span>
+      </li>{{end}}
+    </ul>
+  {{else}}<p class="help">No articles published in this period.</p>{{end}}
+  <div class="stat-heading"><h2>Most read interests</h2><a class="text-action" id="view-interests" href="{{.SectionLink "interests"}}">All interests {{template "icon" "chevron"}}</a></div>
+  {{if .TopInterests}}
+    <ul class="interest-ranks">
+      {{range .TopInterests}}<li><span>{{.Name}}</span><strong>{{$.Number .Read}}</strong></li>{{end}}
+    </ul>
+  {{else}}<p class="help">No articles matching your interests were marked read in this period.</p>{{end}}
+  <nav class="phone-operations" aria-labelledby="admin-title">
+    <h2 id="admin-title">Administration</h2>
+    <a id="view-health" href="{{.SectionLink "health"}}">System health {{template "icon" "chevron"}}</a>
+    <a id="view-usage" href="{{.SectionLink "usage"}}">AI usage {{template "icon" "chevron"}}</a>
+  </nav>
   <nav class="stat-jumps history-bookmarks" aria-label="Administration shortcuts">
     <a id="queues" href="{{.TableLink "health"}}#queues">System health · Processing queues</a>
     <a id="sources" href="{{.TableLink "health"}}#sources">System health · By source</a>
@@ -64,254 +97,265 @@
     <a id="tokens" href="{{.TableLink "usage"}}#tokens">AI usage · Tokens</a>
     <a id="analysis-days" href="{{.TableLink "usage"}}#analysis-days">AI usage · Analysis history</a>
   </nav>
-  <div class="stat-heading"><h2>Reading activity</h2><a id="view-reading" href="{{.SectionLink "reading"}}">View days ›</a></div>
-  {{if or .Activity.Published .Activity.Read}}
-    {{template "activity-chart" .}}
-    <p class="help">High priority means an article matches your interests and scores at least {{.Threshold}}. Marked read uses the date you marked it.</p>
-  {{else}}<p class="note">No articles were published or marked read in this period.</p>{{end}}
-  <div class="stat-heading"><h2>Top sources</h2><a id="view-sources" href="{{.SectionLink "sources"}}">All sources ›</a></div>
-  {{if .TopSources}}
-    <p class="help">High priority out of articles published</p>
-    <ul class="top-ranks">
-      {{range .TopSources}}<li>
-        <span>{{.Name}}</span>
-        <span aria-hidden="true"><span class="stat-track" style="width:{{$.Percentage .Published $.SourcePeak}}%"><i style="width:{{$.Percentage .High .Published}}%"></i></span></span>
-        <strong>{{.High}} <small>of {{.Published}}</small></strong>
-      </li>{{end}}
-    </ul>
-  {{else}}<p class="help">No articles published in this period.</p>{{end}}
-  <div class="stat-heading"><h2>Most read interests</h2><a id="view-interests" href="{{.SectionLink "interests"}}">All interests ›</a></div>
-  <ul class="top-ranks">
-    {{range .TopInterests}}<li><span>{{.Name}}</span><strong>{{.Read}}</strong></li>
-    {{else}}<li>No articles matching your interests were marked read in this period.</li>{{end}}
-  </ul>
-  <nav class="stat-narrow phone-admin" aria-label="Administration">
-    <h2>Administration</h2>
-    <a id="view-health" href="{{.SectionLink "health"}}">System health ›</a>
-    <a id="view-usage" href="{{.SectionLink "usage"}}">AI usage ›</a>
-  </nav>
 {{end}}
 
 {{define "activity-chart"}}
-  <div class="stat-pair">
-    <div><span class="stat-key">Marked read</span><strong>{{.Activity.Read}}</strong><small>On {{.Activity.Active}} of {{.Period}} days</small></div>
-    <div><span class="stat-key high-key">High priority</span><strong>{{.Activity.High}} <small>of {{.Activity.Published}}</small></strong><small>Published in this period{{if .Activity.Published}} · {{.Activity.Share}}{{end}}</small></div>
+  <div class="stat-totals">
+    <div><span class="stat-key">Marked read</span><strong>{{.Number .Activity.Read}}</strong><small>On {{.Activity.Active}} of {{.Period}} days</small></div>
+    <div><span class="stat-key high-key">High priority</span><strong>{{.Number .Activity.High}} <small>of {{.Number .Activity.Published}}</small></strong><small>Published in this period</small></div>
   </div>
-  <ol class="activity-chart{{if ge .Peak 100}} large-counts{{end}}" aria-label="{{if eq .Period 7}}Daily totals{{else}}Five-day totals{{end}}">
+  <ol class="activity-chart" aria-label="{{if eq .Period 7}}Daily totals{{else}}Five-day totals{{end}}">
     {{range .Groups}}
       <li>
-        {{if eq $.Period 30}}
-          <a data-day-group="{{.Start}}" href="{{$.Link "section" "reading" "days" .Start}}#activity-dates" {{if eq $.Selected .Start}}aria-current="true"{{end}}
-             aria-label="Show {{.FullRange}}, {{.Read}} marked read, {{.High}} high priority"></a>
-        {{else}}
+        {{if eq $.Period 7}}
           <span class="visually-hidden">{{.FullRange}}, {{.Read}} marked read, {{.High}} high priority</span>
+        {{else if eq $.Section "reading"}}
+          <button type="submit" form="day-steps" name="days" value="{{.Start}}" data-day-group="{{.Start}}" aria-controls="reading-days" aria-pressed="{{eq $.Selected .Start}}" aria-label="Show {{.FullRange}}, {{.Read}} marked read, {{.High}} high priority"></button>
+        {{else}}
+          <a href="{{$.Link "section" "reading" "days" .Start}}" aria-label="View {{.FullRange}}, {{.Read}} marked read, {{.High}} high priority"></a>
         {{end}}
-        <div class="day-bars" aria-hidden="true">
-          <span style="height:{{$.Percentage .Read $.Peak}}%"><b>{{.Read}}</b></span>
-          <span style="height:{{$.Percentage .High $.Peak}}%"><b>{{.High}}</b></span>
+        <div aria-hidden="true">
+          <span style="--height:{{$.Percentage .Read $.Peak}}%"><b>{{if .Read}}{{.Read}}{{end}}</b></span>
+          <span style="--height:{{$.Percentage .High $.Peak}}%"><b>{{if .High}}{{.High}}{{end}}</b></span>
         </div>
-        <div class="day-values" aria-hidden="true"><b>{{.Read}}</b><b>{{.High}}</b></div>
         <small aria-hidden="true">{{.Label}}</small>
       </li>
     {{end}}
   </ol>
-  <p class="help">Each pair shows marked read first, then high priority.{{if eq .Period 30}} Select a five-day group to see daily counts.{{end}}</p>
+  {{if eq .Period 30}}<p class="help chart-help">Select a five-day group to see daily counts.</p>{{end}}
+{{end}}
+
+{{define "reading-explanation"}}
+  <p class="note">Each article counts on the day you mark it read. Mark it unread to remove it from the count.</p>
+  <p class="help">Published and high priority use publication dates. High priority requires a matching interest and a score of at least {{.Threshold}}.</p>
 {{end}}
 
 {{define "reading-days"}}
-  {{if not (or .Activity.Published .Activity.Read)}}<p class="note">No activity in this period.</p>{{end}}
-  {{template "activity-chart" .}}
-  {{if eq .Period 30}}
+  {{$active:=or .Activity.Published .Activity.Read}}
+  {{$paged:=and $active (eq .Period 30)}}
+  {{if $active}}{{template "activity-chart" .}}{{end}}
+  {{if $paged}}
+    <form id="day-steps" action="/stats#activity-dates" hidden>{{template "stat-fields" (.Fields "days")}}</form>
     <nav class="reading-pager" aria-label="Daily breakdown" id="activity-dates" tabindex="-1">
-      {{if .Older}}<a href="{{.Link "days" .Older}}#activity-dates">‹ Older</a>{{else}}<button disabled>‹ Older</button>{{end}}
-      <form class="stat-select" action="/stats#activity-dates">
-        {{template "stat-fields" (.Fields "days")}}
-        <select name="days" aria-label="Dates in table" aria-controls="reading-days" data-view data-submit>
-          {{range .DateChoices}}<option value="{{.Start}}" {{if eq .Start $.Selected}}selected{{end}}>{{.Range}}</option>{{end}}
-          <option value="all" {{if eq .Selected "all"}}selected{{end}}>All 30 days</option>
-        </select>
-        <button type="submit">Show</button>
-      </form>
-      {{if .Newer}}<a href="{{.Link "days" .Newer}}#activity-dates">Newer ›</a>{{else}}<button disabled>Newer ›</button>{{end}}
+      <button type="submit" data-day-step="1" form="day-steps" name="days" value="{{.Older}}" aria-disabled="{{not .Older}}" {{if not .Older}}disabled{{end}}>{{template "icon" "back"}} Older</button>
+      <div class="stat-select">
+        <label class="list-select">
+          <select form="stat-days" name="days" aria-label="Dates in table" aria-controls="reading-days" data-day-range data-view>
+            {{range .DateChoices}}<option value="{{.Start}}" {{if eq .Start $.Selected}}selected{{end}} data-end="{{.End}}" data-range="{{.FullRange}}">{{.Range}}</option>{{end}}
+            <option value="all" {{if eq .Selected "all"}}selected{{end}}>All 30 days</option>
+          </select>{{template "icon" "down"}}
+        </label>
+        <form id="stat-days" action="/stats#activity-dates">
+          {{template "stat-fields" (.Fields "days")}}
+          <button class="button secondary" type="submit" data-apply>Show</button>
+        </form>
+      </div>
+      <button type="submit" data-day-step="-1" form="day-steps" name="days" value="{{.Newer}}" aria-disabled="{{not .Newer}}" {{if not .Newer}}disabled{{end}}>Newer {{template "icon" "next"}}</button>
+      <span class="visually-hidden" role="status"></span>
     </nav>
-  {{end}}
-  <table class="reading-table" id="reading-days" aria-label="Reading activity by day">
-    <thead><tr><th scope="col">Day</th><th scope="col">Published</th><th scope="col">High priority</th><th scope="col">Marked read</th></tr></thead>
-    <tbody>{{range .Daily}}
-      <tr data-reading-date="{{isoDate .Date}}">
-        <th scope="row">{{calendarDate .Date}}</th>
-        <td data-field="Published">{{.Published}}</td><td data-field="High priority">{{.High}}</td><td data-field="Marked read">{{.Read}}</td>
-      </tr>
-    {{end}}</tbody>
-  </table>
-  <details class="stat-notes">
-    <summary>How these counts work</summary>
-    <p>Each article counts on the date you mark it read, even if it was published earlier. Mark it unread to remove it from the count.</p>
-    <p>Published and high priority use publication dates. High priority requires a matching interest and a priority of at least {{.Threshold}}.</p>
-  </details>
+  {{else}}{{template "reading-explanation" .}}{{end}}
+  {{if $active}}
+    <table class="reading-table" id="reading-days" aria-label="Activity by day">
+      <thead><tr><th scope="col">Day</th><th scope="col">Published</th><th scope="col">High priority</th><th scope="col">Marked read</th></tr></thead>
+      <tbody>{{range .Daily}}
+        <tr data-reading-date="{{isoDate .Date}}"{{if not ($.Visible .Date)}} hidden{{end}}>
+          <th scope="row">{{calendarDate .Date}}</th>
+          <td data-field="Published">{{$.Number .Published}}</td><td data-field="High priority">{{$.Number .High}}</td><td data-field="Marked read">{{$.Number .Read}}</td>
+        </tr>
+      {{end}}</tbody>
+    </table>
+  {{else}}<p class="stat-empty">No activity in this period.</p>{{end}}
+  {{if $paged}}<details class="stats-notes"><summary>How these counts work</summary>{{template "reading-explanation" .}}</details>{{end}}
 {{end}}
 
 {{define "activity-comparison"}}
-  <form class="filters comparison-filter" action="/stats">
-    {{template "stat-fields" (.Fields "q" "sort")}}
-    <input type="search" aria-label="Search {{.Section}}" placeholder="Search {{.Section}}" name="q" value="{{.Search}}" maxlength="120">
-    <select name="sort" aria-label="Sort {{.Section}}" data-view data-submit>
-      {{range .Orders}}<option value="{{.Key}}" {{if eq $.Sort .Key}}selected{{end}}>{{.Label}}</option>{{end}}
-    </select>
-    <button type="submit">Apply</button>
-  </form>
   {{if .Rows}}
-    <p class="visually-hidden" role="status" data-compare-count>{{.MatchCount}} of {{len .Rows}} {{.Section}}</p>
-    <ul class="compare-list" aria-label="{{.Heading}} with activity">
-      {{range .Rows}}
-        <li {{if not ($.Matches .Name)}}hidden{{end}}>
-          <a class="compare-row" id="compare-{{.ID}}" href="{{$.DetailLink .}}">
-            <strong>{{.Name}}</strong>
-            <span class="compare-share"><small>High priority / published</small>
-              <span>{{.High}} of {{.Published}}</span>
-              <span class="stat-track" aria-hidden="true"><i style="width:{{$.Percentage .High .Published}}%"></i></span>
-              <span>{{.Share}}</span>
-            </span>
-            <span><small>Marked read</small>{{.Read}}</span>
-          </a>
-        </li>
-      {{end}}
-    </ul>
-    <p class="compare-empty" {{if .MatchCount}}hidden{{end}}>No matching {{.Section}}. <a href="{{.Link "q" ""}}">Clear search</a></p>
-  {{else}}<p class="note">No activity in this period.</p>{{end}}
-  <p class="help">High priority is the share of published articles matching your interests with a priority of at least {{.Threshold}}. Marked read includes older articles marked during this period.{{if eq .Section "interests"}} An article can count toward several interests.{{end}}</p>
+    <div class="comparison-list" data-compare="{{.Section}}">
+      <form id="activity-filter" action="/stats" hidden>{{template "stat-fields" (.Fields "q" "sort")}}</form>
+      <div class="manage-tools">
+        <label class="entry-search">{{template "icon" "search"}}
+          <input type="search" form="activity-filter" aria-label="Search {{.Section}}" placeholder="Search {{.Section}}" name="q" value="{{.Search}}" maxlength="120" autocomplete="off">
+        </label>
+        <label class="list-select">
+          <select name="sort" form="activity-filter" aria-label="Sort {{.Section}}" data-rank data-view>
+            {{range .Orders}}<option value="{{.Key}}" {{if eq $.Sort .Key}}selected{{end}}>{{.Label}}</option>{{end}}
+          </select>{{template "icon" "down"}}
+        </label>
+        <button class="button secondary" type="submit" form="activity-filter" data-apply>Apply</button>
+      </div>
+      <div class="compare-line compare-key" aria-hidden="true" {{if not .MatchCount}}hidden{{end}}>
+        <span>{{if eq .Section "sources"}}Source{{else}}Interest{{end}}</span><span>High priority / published</span><span>Marked read</span>
+      </div>
+      <p class="visually-hidden" role="status" data-compare-count>{{.MatchCount}} of {{len .Rows}} {{.Section}}</p>
+      <ul aria-label="{{.Heading}} with activity" style="--count-size:{{.CountSize}}ch">
+        {{range .Rows}}
+          <li data-key="{{.ID}}" data-high="{{.High}}" data-total="{{.Published}}" data-read="{{.Read}}" {{if not ($.Matches .Name)}}hidden{{end}}>
+            <a class="compare-line" id="compare-{{.ID}}" href="{{$.DetailLink .}}">
+              <strong>{{.Name}}</strong>
+              <span class="compare-share">
+                <small>High priority</small>
+                <span>{{$.Number .High}} <span class="out-of">of {{$.Number .Published}}</span></span>
+                <span class="share-track" aria-hidden="true" style="--pct:{{$.Percentage .High .Published}}%"></span>
+                <span class="percent">{{$.PriorityShare .}}</span>
+              </span>
+              <span class="compare-read"><small>Marked read</small>{{$.Number .Read}}</span>
+              {{template "icon" "chevron"}}
+            </a>
+          </li>
+        {{end}}
+      </ul>
+      <form class="compare-empty" action="/stats" {{if .MatchCount}}hidden{{end}}>
+        {{template "stat-fields" (.Fields "q")}}
+        No matching {{.Section}}. <button type="submit" class="text-action" data-compare-clear>Clear search</button>
+      </form>
+      <p class="help">High priority is the share of published articles that matched your interests and scored at least {{.Threshold}}. Marked read includes older articles you marked during this period.{{if eq .Section "interests"}} An article can match several interests.{{end}}</p>
+    </div>
+  {{else}}<p class="stat-empty">No activity in this period.</p>{{end}}
 {{end}}
 
 {{define "activity-articles"}}
-  <form class="compare-metrics" action="/stats" aria-label="Show articles by">
+  <form class="compare-metrics" action="/stats" role="group" aria-label="Show articles by">
     {{template "stat-fields" (.Fields "metric" "page")}}
-    <button type="submit" name="metric" value="published" aria-pressed="{{eq .Metric "published"}}">Published<strong>{{.Detail.Published}}</strong></button>
-    <button type="submit" name="metric" value="high" aria-pressed="{{eq .Metric "high"}}">High priority<strong>{{.Detail.High}}</strong></button>
-    <button type="submit" name="metric" value="read" aria-pressed="{{eq .Metric "read"}}">Marked read<strong>{{.Detail.Read}}</strong></button>
+    <button type="submit" name="metric" data-compare-metric="total" value="published" aria-pressed="{{eq .Metric "published"}}"><span>Published</span><strong>{{.Number .Detail.Published}}</strong></button>
+    <button type="submit" name="metric" data-compare-metric="high" value="high" aria-pressed="{{eq .Metric "high"}}"><span>High priority</span><strong>{{.Number .Detail.High}}</strong></button>
+    <button type="submit" name="metric" data-compare-metric="read" value="read" aria-pressed="{{eq .Metric "read"}}"><span>Marked read</span><strong>{{.Number .Detail.Read}}</strong></button>
   </form>
   <p class="help" role="status">
     {{if eq .Metric "read"}}Marked read in this period, including older articles. Most recently marked first.
-    {{else if eq .Metric "high"}}Published in this period with a matching interest and a priority of at least {{.Threshold}}. Highest priority first.
-    {{else}}Published in this period, newest first. Includes articles matching no current interest.{{end}}
+    {{else if eq .Metric "high"}}Published in this period with a matching interest and a priority of {{.Threshold}} or higher. Highest priority first.
+    {{else}}Published in this period, newest first.{{end}}
   </p>
   {{if .Articles}}
-    <ul class="compare-articles" id="comparison-articles" tabindex="-1">
+    {{if .Previous}}<a class="text-action" id="previous-articles" href="{{.Previous}}#comparison-articles">{{template "icon" "back"}} Previous 10</a>{{end}}
+    <ul class="compare-articles" id="comparison-articles" tabindex="-1" aria-label="{{if eq .Metric "read"}}Marked read{{else if eq .Metric "high"}}High priority{{else}}Published{{end}} articles">
       {{range .Articles}}
         <li>
           <details id="activity-article-{{.ID}}"{{if eq $.NoticeID .ID}} open{{end}}>
             <summary>
-              <span><small>{{if eq $.Section "interests"}}{{.SourceName}} · {{else if .Categories}}{{join .Categories ", "}} · {{end}}
-              {{if eq $.Metric "read"}}Marked read {{calendarDate .ArchivedAt}}{{else}}{{calendarDate .PublishedAt}}{{end}}</small>
-              <span class="compare-title">{{.Title}}</span></span>
+              <span><span class="compare-meta">{{if eq $.Section "interests"}}{{if .SourceName}}{{.SourceName}} · {{end}}{{else if .Categories}}{{join .Categories ", "}} · {{end}}{{if eq $.Metric "read"}}Marked read {{calendarDate .ArchivedAt}}{{else}}{{calendarDate .PublishedAt}}{{end}}</span>
+              <span class="compare-title">{{.Title}}</span></span>{{template "icon" "down"}}
             </summary>
-            {{if .LimitedOverview}}<p class="note">Limited overview · The available text was incomplete or unreliable.</p>{{end}}
-            {{range paragraphs .Summary}}<p>{{.}}</p>{{else}}<p class="note">Summary unavailable.</p>{{end}}
-            <p class="note">{{if .ReadingValue}}Reading priority {{.Score}} / 100{{else}}Unassessed{{end}} ·
-              {{if eq $.Metric "read"}}
-                {{if .PublishedAt.IsZero}}Publication date unknown{{else}}Published {{calendarDate .PublishedAt}}{{end}}
-              {{else if .Archived}}Marked read{{else}}Unread{{end}}</p>
-            <div class="actions">
-              {{if .HasOriginal}}<a href="{{.URL}}" target="_blank" rel="noopener noreferrer">Open original ↗<span class="visually-hidden"> (opens in a new tab)</span></a>
-              {{else}}<a href="/article/{{.ID}}">View article in Ziba</a>{{end}}
-              <a href="/article/{{.ID}}/report?return_to={{urlquery $.ReturnTo}}">Report a problem</a>
-              {{if and .HasOriginal $.LinkwardenEnabled}}<a href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
+            <div class="compare-copy">
+              {{if .LimitedOverview}}<p class="note">Limited overview · The available text was incomplete or unreliable.</p>{{end}}
+              <p>{{if .Summary}}{{.Summary}}{{else}}Summary unavailable.{{end}}</p>
+              <div class="compare-foot">
+                <span>{{if .ReadingValue}}Priority {{.Score}}{{else}}Unscored{{end}} ·
+                {{if eq $.Metric "read"}}
+                  {{if .PublishedAt.IsZero}}Publication date unknown{{else}}Published {{calendarDate .PublishedAt}}{{end}}
+                {{else if .Archived}}Marked read{{else}}Unread{{end}}</span>
+                {{if .HasOriginal}}<a class="text-action" href="{{.URL}}" target="_blank" rel="noopener noreferrer">Open original {{template "icon" "external"}}<span class="visually-hidden"> (opens in a new tab)</span></a>
+                {{else}}<a class="text-action" href="/article/{{.ID}}">View article in Ziba {{template "icon" "next"}}</a>{{end}}
+              </div>
+              {{if eq $.NoticeID .ID}}{{template "articleNotice" $.Notice}}{{end}}
             </div>
-            {{if eq $.NoticeID .ID}}{{template "articleNotice" $.Notice}}{{end}}
           </details>
         </li>
       {{end}}
     </ul>
-    <nav class="pager" aria-label="Article pages">
-      <span>Articles {{.First}}–{{.Last}} of {{.Total}}</span>
-      {{if .Previous}}<a id="previous-articles" href="{{.Previous}}#comparison-articles">← Previous 10</a>{{end}}
-      {{if .Next}}<a id="next-articles" href="{{.Next}}#comparison-articles">Next {{.NextSize}} →</a>{{end}}
-    </nav>
-    {{template "backToTop" .}}
-  {{else}}<p class="note">No articles in this selection.</p>{{end}}
+    {{if .Next}}<a class="text-action compare-more" id="next-articles" data-compare-more href="{{.Next}}#comparison-articles">Show {{.NextSize}} more · {{.Number .Remaining}} remaining</a>{{end}}
+    <span class="visually-hidden" role="status" data-article-count>Articles {{.First}}–{{.Last}} of {{.Total}}</span>
+  {{else}}<p class="stat-empty">No articles in this selection.</p>{{end}}
 {{end}}
 
 {{define "activity-report"}}
   {{$usage:=eq .Section "usage"}}
   {{$dated:=eq .Group "days"}}
-  {{if $usage}}
-    <section id="tokens" tabindex="-1" aria-label="Library token usage">
-      <div class="stat-pair">
-        <div>Total tokens<strong>{{thousands .Tokens.Total}}</strong></div>
-        <div>Per article<strong>{{thousands .Tokens.PerArticle}}</strong></div>
-      </div>
-      {{if .Tokens.Total}}<span class="stat-track token-split" aria-hidden="true"><i style="width:{{.InputWidth}}%"></i></span>{{end}}
-      <div class="token-legend">
-        <span class="stat-key high-key">Input {{thousands .Tokens.Input}} <small>{{.TokenShare .Tokens.Input}}</small></span>
-        <span class="stat-key">Output {{thousands .Tokens.Output}} <small>{{.TokenShare .Tokens.Output}}</small></span>
-      </div>
-      <p class="help">Lifetime usage across {{.Tokens.Articles}} analyzed articles.</p>
-    </section>
-  {{else}}
-    <section id="queues" tabindex="-1" aria-label="Processing queues">
-      <div class="stat-pair">
-        <div>Pending jobs<strong>{{.Pending}}</strong></div>
-        <div {{if .Failed}}class="has-failures"{{end}}>Failed jobs<strong>{{.Failed}}</strong></div>
-      </div>
-      <ul class="queue-stages">
-        {{range .Backlogs}}
-          <li><strong>{{.Stage}}</strong><span>{{.Pending}} pending · oldest {{age .Oldest}}</span><span {{if .Failed}}class="has-failures"{{end}}>{{.Failed}} failed</span></li>
-        {{else}}<li>No processing queues yet.</li>{{end}}
-      </ul>
-      <details class="stat-notes" id="library-summary">
-        <summary>Library · {{.Library.Total}} articles</summary>
-        {{template "library-figures" .}}
-      </details>
-    </section>
-  {{end}}
-  <div class="report-tools" {{if $dated}}id="{{if $usage}}analysis-days{{else}}collection-days{{end}}" tabindex="-1"{{end}}>
-    <form class="stat-switch" action="/stats" aria-label="Group {{if $usage}}usage{{else}}collection{{end}} figures">
-      {{template "stat-fields" (.Fields "group")}}
-      <button type="submit" name="group" value="all" aria-pressed="{{not $dated}}">{{if $usage}}By interest{{else}}By source{{end}}</button>
-      <button type="submit" name="group" value="days" aria-pressed="{{$dated}}">By day</button>
-    </form>
-    <form class="stat-select" action="/stats">
-      {{template "stat-fields" (.Fields "measure")}}
-      <select aria-label="Compare by" name="measure" data-view data-submit>
-        {{range .Measures}}<option value="{{.Key}}" {{if eq $.Measure .Key}}selected{{end}}>{{.Label}}</option>{{end}}
-      </select>
-      <button type="submit">Show</button>
-    </form>
-  </div>
-  {{if $dated}}
+  <div class="visual-report">
     {{if $usage}}
-      <p class="help">Latest 30 active analysis dates, independently of collection dates.</p>
-      {{template "statistics-pagination" .AnalysisDays}}
+      <section id="tokens" tabindex="-1" aria-label="Library token usage">
+        <div class="report-pair">
+          <div>Total tokens<strong>{{thousands .Tokens.Total}}</strong></div>
+          <div>Per article<strong>{{thousands (.PerArticle .Tokens)}}</strong></div>
+        </div>
+        <div class="token-split" aria-hidden="true">{{if .Tokens.Total}}<i style="width:{{.InputWidth}}%"></i>{{end}}</div>
+        <div class="split-legend">
+          <div><span class="stat-key high-key">Input</span> {{thousands .Tokens.Input}} <small>{{.TokenShare .Tokens.Input}}</small></div>
+          <div><span class="stat-key">Output</span> {{thousands .Tokens.Output}} <small>{{.TokenShare .Tokens.Output}}</small></div>
+        </div>
+        <p class="help">Usage across {{.Number .Tokens.Articles}} analyzed articles.</p>
+      </section>
     {{else}}
-      <p class="help">Latest 30 active collection dates. Publication dates can differ.</p>
-      {{template "statistics-pagination" .CollectionDays}}
+      <section class="queue-overview" aria-label="Processing queues">
+        <div class="report-pair" id="queues" tabindex="-1">
+          <div>Pending jobs<strong>{{.Number .Pending}}</strong></div>
+          <div {{if .Failed}}class="has-failures"{{end}}>Failed jobs<strong>{{.Number .Failed}}</strong></div>
+        </div>
+        {{if .Backlogs}}
+          <ul class="queue-stages">
+            {{range .Backlogs}}
+              <li><strong>{{.Stage}}</strong>
+                <span>{{if .Pending}}{{$.Number .Pending}} pending · oldest {{age .Oldest}}{{else}}Nothing pending{{end}}</span>
+                {{if .Failed}}<b class="has-failures">{{$.Number .Failed}} failed</b>{{else}}<span class="queue-clear">{{if .Pending}}0 failed{{else}}Clear{{end}}</span>{{end}}
+              </li>
+            {{end}}
+          </ul>
+        {{else}}<p class="note">No processing queues yet.</p>{{end}}
+        <details class="library-summary" id="library-summary">
+          <summary>Library · {{.Number .Library.Total}} articles {{template "icon" "down"}}</summary>
+          {{template "library-figures" .}}
+        </details>
+      </section>
     {{end}}
-  {{else if $usage}}<p class="help">An article can count toward several interests.</p>
-  {{else}}<p class="help">Lifetime collection totals by source.</p>{{end}}
-  {{if .Chart}}
-    <p class="help">{{.MeasureLabel}} · Bars compare each value with the largest shown.</p>
-    {{template "report-chart" .Chart}}
-  {{else if $usage}}<p class="note">Nothing analyzed by a model yet.</p>
-  {{else}}<p class="note">Nothing collected yet.</p>{{end}}
-  {{if $usage}}{{template "usage-explanation" .}}{{else}}{{template "collection-explanation" .}}{{end}}
+    <div class="report-tools" id="{{if $dated}}{{if $usage}}analysis-days{{else}}collection-days{{end}}{{else if $usage}}by-interest{{else}}sources{{end}}" tabindex="-1">
+      <form class="report-groups" role="group" action="/stats" aria-label="Group {{if $usage}}usage{{else}}collection{{end}} figures">
+        {{template "stat-fields" (.Fields "group")}}
+        <button type="submit" name="group" data-report-group="all" value="all" aria-pressed="{{not $dated}}">{{if $usage}}By interest{{else}}By source{{end}}</button>
+        <button type="submit" name="group" data-report-group="days" value="days" aria-pressed="{{$dated}}">By day</button>
+      </form>
+      <div class="stat-select">
+        <label class="list-select">
+          <select form="stat-measure" aria-label="Compare by" name="measure" data-report-metric data-view data-submit>
+            {{range .Measures}}<option value="{{.Key}}" {{if eq $.Measure .Key}}selected{{end}}>{{.Label}}</option>{{end}}
+          </select>{{template "icon" "down"}}
+        </label>
+        <form id="stat-measure" action="/stats">
+          {{template "stat-fields" (.Fields "measure")}}
+          <button class="button secondary" type="submit" data-apply>Show</button>
+        </form>
+      </div>
+    </div>
+    {{if $dated}}
+      {{if $usage}}
+        <p class="help">Dates show when articles were analyzed. Latest 30 active dates.</p>
+        {{template "statistics-pagination" .AnalysisDays}}
+      {{else}}
+        <p class="help">Dates show when articles were collected. Publication dates can differ. Latest 30 active dates.</p>
+        {{template "statistics-pagination" .CollectionDays}}
+      {{end}}
+    {{else if $usage}}<p class="help">An article can count toward several interests.</p>
+    {{else}}<p class="help">All-time totals for each source.</p>{{end}}
+    {{if .Chart}}
+      {{template "report-chart" .Chart}}
+    {{else if $usage}}<p class="stat-empty">Nothing analyzed by a model yet.</p>
+    {{else}}<p class="stat-empty">Nothing collected yet.</p>{{end}}
+    <details class="stats-notes"><summary>How these counts work</summary>
+      <p class="note">Bars compare the selected measure with the largest value shown.
+        {{if $usage}}Total tokens include input and output. Each interest includes the full usage for every matching article.
+        {{else}}Collected includes retained links, newsletter messages and roundup issues. Stored counts new articles. Skipped and duplicate links don’t add articles to the library. {{.Number .Library.Analyzed}} articles analyzed.{{end}}</p>
+    </details>
+  </div>
 {{end}}
 
 {{define "report-chart"}}
-  <ul class="chart-ranks">
+  {{$first:=index . 0}}
+  <ul class="chart-ranks" data-measure="{{$first.Key}}" aria-label="{{$first.Metric}} by {{$first.Group}}">
     {{range .}}
-      <li>
+      <li {{if .Date}}class="day-total statistics-date"{{else if .Nested}}class="day-source"{{end}}>
         {{if .Toggle}}
-          <a class="rank-action" id="sources-{{.Date}}" href="{{.Toggle}}" aria-expanded="{{.Expanded}}" aria-label="{{if .Expanded}}Hide{{else}}Show{{end}} sources for {{.FullDate}}, {{.Metric}} {{thousands .Amount}}">
+          <a class="rank-action" id="sources-{{.Date}}" href="{{.Toggle}}" aria-expanded="{{.Expanded}}" aria-controls="chart-{{.ID}}" aria-label="{{if .Expanded}}Hide{{else}}Show{{end}} sources for {{.FullDate}}, {{.Metric}} {{thousands .Amount}}">
             {{template "report-bar" .}}
           </a>
-          {{if .Expanded}}
-            {{template "report-detail" .}}
-            <strong>Sources · {{len .Sources}}</strong>
-            {{template "report-chart" .Sources}}
-          {{end}}
+          <div class="rank-detail" id="chart-{{.ID}}" {{if not .Expanded}}hidden{{end}}>
+            {{if .Expanded}}
+              {{template "report-detail" .}}
+              <strong class="daily-sources">Sources · {{len .Sources}}</strong>
+              {{template "report-chart" .Sources}}
+            {{end}}
+          </div>
         {{else}}
-          <details data-figure id="{{.ID}}">
-            <summary class="rank-action">{{template "report-bar" .}}</summary>
-            {{template "report-detail" .}}
+          <details data-figure>
+            <summary class="rank-action" aria-label="{{.Label}}, {{.Metric}} {{thousands .Amount}}, details">{{template "report-bar" .}}</summary>
+            <div class="rank-detail" id="chart-{{.ID}}">{{template "report-detail" .}}</div>
           </details>
         {{end}}
       </li>
@@ -320,17 +364,17 @@
 {{end}}
 
 {{define "report-bar"}}
-  <span>{{.Label}}</span>
-  <span class="stat-track" aria-hidden="true"><i style="width:{{.Width}}%"></i></span>
-  <strong><span class="visually-hidden">{{.Metric}} </span>{{thousands .Amount}}</strong>
+  <span class="rank-name">{{.Label}}</span>
+  <span class="rank-meter" aria-hidden="true"><span style="width:{{.Width}}%">{{if eq .Key "Total"}}<i style="width:{{.InputWidth}}%"></i>{{end}}</span></span>
+  <strong>{{thousands .Amount}}</strong>{{template "icon" "down"}}
 {{end}}
 
 {{define "report-detail"}}
-  <dl class="rank-detail">
+  <dl>
     {{range .Values}}<div><dt>{{.Label}}</dt><dd>{{thousands .Amount}}</dd></div>{{end}}
   </dl>
   {{if .Target}}
-    {{if .Date}}<a href="{{.Target}}" aria-label="Articles published on {{.FullDate}}">Published articles →</a>
-    {{else}}<a href="{{.Target}}" aria-label="View articles for {{.Label}}">View articles →</a>{{end}}
+    {{if .Date}}<a class="text-action" href="{{.Target}}" aria-label="Articles published on {{.FullDate}}">Published articles {{template "icon" "next"}}</a>
+    {{else}}<a class="text-action" href="{{.Target}}" aria-label="View articles for {{.Label}}">View articles {{template "icon" "next"}}</a>{{end}}
   {{end}}
 {{end}}

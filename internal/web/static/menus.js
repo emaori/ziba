@@ -12,7 +12,10 @@
     if (!active) return;
     const {trigger, content, parent} = active;
     active = null;
-    panel.close();
+    if (panel.open) panel.close();
+    else if (panel.popover) panel.hidePopover();
+    document.body.append(panel);
+    if (parent) parent.open = false;
     if (parent) parent.append(content);
     options.replaceChildren();
     trigger.setAttribute('aria-expanded', 'false');
@@ -20,11 +23,18 @@
   }
   function position() {
     if (!active || phone.matches) return;
-    const anchor = active.trigger.getBoundingClientRect();
-    const x = Math.max(8, Math.min(innerWidth - panel.offsetWidth - 8, anchor.right - panel.offsetWidth));
-    const below = anchor.bottom + 5;
-    const y = below + panel.offsetHeight < innerHeight ? below : Math.max(8, Math.min(anchor.top - panel.offsetHeight - 5, innerHeight - panel.offsetHeight - 8));
-    panel.style.inset = y + 'px auto auto ' + x + 'px';
+    const trigger = active.trigger.getBoundingClientRect();
+    if (panel.classList.contains('directory-dialog')) panel.style.width = bar.clientWidth + 'px';
+    const strip = document.querySelector('.issue-strip');
+    const inset = (strip?.getBoundingClientRect().top <= 0 ? strip.offsetHeight : 0) + 8;
+    if (trigger.bottom <= inset || trigger.top >= innerHeight) return dismiss(false);
+    const below = innerHeight - trigger.bottom - 14;
+    const above = trigger.top - inset - 6;
+    const flip = below < panel.scrollHeight + 2 && above > below;
+    panel.style.maxHeight = Math.max(0, flip ? above : below) + 'px';
+    panel.style.left = Math.max(8, trigger.right - panel.offsetWidth) + 'px';
+    panel.style.top = (flip ? trigger.top - 6 - panel.offsetHeight : trigger.bottom + 6) + 'px';
+    panel.classList.toggle('opens-up', flip);
   }
   function items() {
     return [...options.querySelectorAll('a,button:not(:disabled)')].filter(el => el.getClientRects().length);
@@ -35,17 +45,61 @@
     prefix = '';
     trigger.setAttribute('aria-expanded', 'true');
     panel.querySelector('strong').textContent = heading;
+    panel.setAttribute('aria-label',trigger.closest('.extras') ? trigger.getAttribute('aria-label') : heading);
+    close.setAttribute('aria-label',trigger.hasAttribute('data-phone-filter')?'Cancel filters':'Close menu');
     panel.classList.toggle('directory-dialog', content.querySelector('.directory-links') !== null);
-    panel.style.removeProperty('inset');
+    panel.removeAttribute('style');
     options.replaceChildren(content);
-    if (phone.matches) panel.showModal();
-    else panel.show();
+    if (parent) parent.open = true;
+    (parent || trigger.closest('.view-picker,.phone-source,.digest-tools') || document.querySelector('#app')).append(panel);
+    if (phone.matches) {
+      panel.removeAttribute('popover');
+      panel.showModal();
+    } else if (panel.showPopover) {
+      panel.popover = 'manual';
+      panel.showPopover();
+    } else panel.show();
     position();
+    if (!active) return;
     const current = items().find(el => el.matches('[aria-current],[aria-pressed=true],[aria-checked=true]'));
-    const target = current || items()[0] || close;
-    target.focus({preventScroll:true});
-    target.scrollIntoView({block:'nearest'});
+    const first = options.querySelector('input[type=search]') || items()[0];
+    const target = trigger.matches('.view-choice') ? current || first : phone.matches ? close : first;
+    target?.focus({preventScroll:true});
+    if (target && trigger.matches('.view-choice')) panel.scrollTop = target.offsetTop - (panel.clientHeight-target.offsetHeight)/2;
   }
+  // A fling on the handle must not swallow the next tap in Chromium.
+  panel.querySelector('.sheet-heading').addEventListener('touchmove', event => {
+    if (event.cancelable && event.touches.length === 1 && !event.target.closest('button')) event.preventDefault();
+  }, {passive:false});
+  // Limit dragging to the heading. Long lists still scroll and links stay tappable.
+  document.addEventListener("pointerdown", event => {
+    const heading = event.target.closest(".sheet-heading");
+    if (!heading || event.target.closest("button") || !event.isPrimary || event.button !== 0) return;
+    const panel = heading.closest("dialog");
+    const start = event.clientY;
+    const pointer = event.pointerId;
+    heading.setPointerCapture(pointer);
+    function drag(e) {
+      if (e.pointerId === pointer) panel.style.translate = "0 " + Math.max(0, e.clientY - start) + "px";
+    }
+    function release(e) {
+      if (e.pointerId !== pointer) return;
+      heading.removeEventListener("pointermove", drag);
+      heading.removeEventListener("pointerup", release);
+      heading.removeEventListener("lostpointercapture", release);
+      const shouldDismiss = e.type === "pointerup" && e.clientY - start > Math.min(72, panel.offsetHeight * .25);
+      const from = panel.style.translate;
+      panel.style.removeProperty("translate");
+      if (!from || !panel.open) return;
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const effect = panel.animate([{ translate: from }, { translate: shouldDismiss ? "0 100%" : "0 0" }], {duration:145,easing:"cubic-bezier(.22,.65,.3,1)"});
+        if (shouldDismiss) effect.onfinish = () => { if (panel.open) dismiss(); };
+      } else if (shouldDismiss) dismiss();
+    }
+    heading.addEventListener("pointermove", drag);
+    heading.addEventListener("pointerup", release);
+    heading.addEventListener("lostpointercapture", release);
+  });
   panel.addEventListener('cancel', e => { e.preventDefault(); dismiss(); });
   close.onclick = () => dismiss();
   document.addEventListener('pointerdown', e => {
@@ -57,21 +111,27 @@
     if (active && !panel.contains(e.target) && e.target !== active.trigger) dismiss(false);
   });
   document.addEventListener('keydown', e => {
+    const arrow = e.key === 'ArrowDown' || e.key === 'ArrowUp';
+    if (!active && arrow && e.target.matches('.digest-tools > .menu-trigger')) {
+      e.preventDefault();
+      e.target.click();
+    }
     if (!active) return;
     if (e.key === 'Escape') { e.preventDefault(); dismiss(); return; }
-    if (e.target.matches('input,textarea,select') || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.target.matches('input,textarea,select') && !(arrow && e.target.type === 'search')) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     const rows = items(), index = rows.indexOf(e.target);
     if (!rows.length) return;
     let next;
     if (e.key === 'Home') next = 0;
     else if (e.key === 'End') next = rows.length - 1;
     else if (e.key === 'ArrowDown') next = (index+1)%rows.length;
-    else if (e.key === 'ArrowUp') next = (index+rows.length-1)%rows.length;
+    else if (e.key === 'ArrowUp') next = index < 0 ? rows.length-1 : (index+rows.length-1)%rows.length;
     else if (e.key === ' ' && e.target.matches('a')) { e.preventDefault(); e.target.click(); return; }
-    else if (e.key.length === 1 && e.key !== ' ') {
+    else if (active.trigger.matches('.view-choice') && e.key.length === 1 && e.key !== ' ') {
       clearTimeout(timer);
       prefix += e.key.toLocaleLowerCase();
-      timer = setTimeout(() => { prefix = ''; }, 600);
+      timer = setTimeout(() => { prefix = ''; }, 700);
       next = rows.findIndex(row => row.textContent.trim().toLocaleLowerCase().startsWith(prefix));
     } else return;
     e.preventDefault();
@@ -83,6 +143,7 @@
   document.querySelectorAll('details[data-menu]').forEach(parent => {
     const trigger = parent.querySelector('summary'), content = parent.lastElementChild;
     if (!trigger || content === trigger) return;
+    trigger.setAttribute('aria-controls','choices');
     trigger.setAttribute('aria-haspopup','dialog');
     trigger.setAttribute('aria-expanded','false');
     trigger.onclick = e => {
@@ -104,14 +165,17 @@
   document.querySelectorAll('select[data-view]').forEach(select => {
     const trigger = document.createElement('button');
     trigger.type = 'button';
-    trigger.className = 'view-choice';
+    trigger.className = 'view-choice menu-trigger';
     trigger.setAttribute('aria-expanded','false');
+    trigger.setAttribute('aria-controls','choices');
     trigger.setAttribute('aria-haspopup','dialog');
     const label = select.getAttribute('aria-label') || select.labels[0]?.firstChild.textContent.trim() || select.name;
     function sync() {
       const current = select.selectedOptions[0]?.textContent || '';
-      trigger.textContent = current + ' ⌄';
-      trigger.setAttribute('aria-label', label + ' · ' + current);
+      const text = document.createElement('span');
+      text.textContent = current;
+      trigger.replaceChildren(text,window.zibaIcon('down'));
+      trigger.setAttribute('aria-label', label + ', ' + current);
     }
     trigger.onclick = () => {
       if (active?.trigger === trigger) {dismiss();return;}
@@ -119,7 +183,10 @@
       for (const option of select.options) {
         const row = document.createElement('button');
         row.type = 'button';
-        row.textContent = option.textContent;
+        row.dataset.choice = option.index;
+        const text = document.createElement('span');
+        text.textContent = option.label;
+        row.append(text,window.zibaIcon('tick'));
         row.disabled = option.disabled;
         row.setAttribute('aria-pressed',String(option.selected));
         row.onclick = () => {
@@ -133,28 +200,55 @@
       }
       show(trigger, label, list);
     };
-    select.after(trigger);
+    const picker = document.createElement('div');
+    picker.className = 'digest-tools view-picker';
+    const wrapper = select.closest('label');
+    if (wrapper?.classList.contains('list-select')) picker.classList.add('list-select');
+    (wrapper || select).replaceWith(picker);
+    picker.append(select);
+    if (picker.closest('.report-filters')) {
+      const field = document.createElement('label');
+      trigger.id = 'filter-'+select.name;
+      field.htmlFor = trigger.id;
+      field.textContent = label;
+      picker.append(field);
+    }
+    picker.append(trigger);
     select.hidden = true;
     select.addEventListener('change', sync);
     sync();
   });
 
+  function fitInterestSheet() {
+    const viewport = window.visualViewport;
+    if (!panel.open || !panel.classList.contains('directory-dialog') || !viewport) return;
+    const bottom = viewport.scale===1 ? Math.max(0,innerHeight-viewport.height-viewport.offsetTop) : 0;
+    panel.style.setProperty('--keyboard-inset',bottom+'px');
+  }
+  window.visualViewport?.addEventListener('resize',fitInterestSheet);
+  window.visualViewport?.addEventListener('scroll',fitInterestSheet);
   const bar = document.querySelector('.section-menu');
   if (bar) {
     const links = bar.querySelector('.section-links'), directory = bar.querySelector('.directory');
     function fit() {
-      directory.hidden = true;
-      for (const link of links.children) link.hidden = false;
       links.classList.add('measured');
-      directory.hidden = links.scrollWidth <= links.clientWidth;
-      if (!directory.hidden) {
-        const right = links.getBoundingClientRect().right;
-        let clipped = false;
-        for (const link of links.children) {
-          clipped ||= link.getBoundingClientRect().right > right + .5;
-          link.hidden = clipped;
-        }
+      const items = [...links.children];
+      const focused = document.activeElement;
+      for (const link of items) link.hidden = false;
+      const gap = parseFloat(getComputedStyle(links).columnGap);
+      const widths = items.map(link => Math.max(link.scrollWidth,link.getBoundingClientRect().width));
+      directory.hidden = widths.reduce((total,width) => total+width+gap,-gap) <= bar.clientWidth;
+      if (directory.hidden) {
+        if (active?.parent === directory) dismiss(false);
+        if (directory.contains(focused)) items[0]?.focus({preventScroll:true});
+        return;
       }
+      let remaining = links.clientWidth;
+      for (const [i,link] of items.entries()) {
+        link.hidden = i > 0 && widths[i] > remaining;
+        remaining -= widths[i] + gap;
+      }
+      if (links.contains(focused) && focused.hidden) directory.querySelector('summary').focus({preventScroll:true});
     }
     new ResizeObserver(fit).observe(bar);
     document.fonts.ready.then(fit);

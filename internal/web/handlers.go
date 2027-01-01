@@ -455,23 +455,31 @@ func knownInterest(interests []string, name string) bool {
 // return URL. Bind the short-lived notice to the exact page and consume it
 // once. No submitted article text or connection settings enter the cookie.
 func articleSuccess(w http.ResponseWriter, r *http.Request, target string, id int64, action string) {
+	savedRedirect(w, r, target, "article_success", fmt.Sprintf("%d:%s", id, action))
+}
+
+func savedRedirect(w http.ResponseWriter, r *http.Request, target, key, value string) {
 	page, _, _ := strings.Cut(target, "#")
-	value := fmt.Sprintf("%d:%s", id, action)
-	signature := itemVersion([2]string{page, value})
-	http.SetCookie(w, &http.Cookie{Name: "article_success", Value: value + "." + signature, Path: "/", MaxAge: 60, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+	signature := itemVersion([3]string{key, page, value})
+	http.SetCookie(w, &http.Cookie{Name: key, Value: value + "." + signature, Path: "/", MaxAge: 60, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
-func (layout *layoutData) readArticleNotice(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie("article_success")
+func savedAction(w http.ResponseWriter, r *http.Request, key string) string {
+	c, err := r.Cookie(key)
 	if err != nil || r.Method != http.MethodGet {
-		return
+		return ""
 	}
 	value, signature, ok := strings.Cut(c.Value, ".")
-	if !ok || !hmac.Equal([]byte(signature), []byte(itemVersion([2]string{r.URL.RequestURI(), value}))) {
-		return
+	if !ok || !hmac.Equal([]byte(signature), []byte(itemVersion([3]string{key, r.URL.RequestURI(), value}))) {
+		return ""
 	}
-	http.SetCookie(w, &http.Cookie{Name: c.Name, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+	http.SetCookie(w, &http.Cookie{Name: key, Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+	return value
+}
+
+func (layout *layoutData) readArticleNotice(w http.ResponseWriter, r *http.Request) {
+	value := savedAction(w, r, "article_success")
 	rawID, action, _ := strings.Cut(value, ":")
 	id, err := strconv.ParseInt(rawID, 10, 64)
 	if err != nil || id <= 0 {
@@ -504,8 +512,12 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 	layout.Directory = slices.Clone(interests)
 	slices.SortFunc(layout.Directory, func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) })
 	_, settings := data.(*settingsPage)
-	layout.Wide = settings || name == "activity.html" || name == "reports.html"
+	layout.SettingsArea = settings
+	if reading, ok := data.(*readingPage); ok {
+		layout.HasStories = layout.Browse && (len(reading.Articles) > 0 || len(reading.Digest.Articles) > 0)
+	}
 	if p, ok := data.(*settingsPage); ok {
+		p.Saved = p.savedNotice(savedAction(w, r, "settings_success"))
 		if err := s.preparePreferences(r, p, name); err != nil {
 			s.fail(w, r, err)
 			return
@@ -517,7 +529,7 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 			s.fail(w, r, cfgErr)
 			return
 		}
-		layout.ScheduleDisabled = cfg.Schedule.Every <= 0
+		layout.schedule(cfg)
 		layout.AllDisabled = len(cfg.Sources) > 0
 		for _, src := range cfg.Sources {
 			if src.Enabled {
@@ -528,9 +540,6 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, dat
 		layout.LinkwardenEnabled = cfg.Linkwarden.Enabled
 		if layout.ReturnTo == "" {
 			layout.ReturnTo = r.URL.RequestURI()
-		}
-		if !layout.ScheduleDisabled {
-			layout.NextCollection = cfg.Schedule.At.NextEvery(time.Now(), cfg.Schedule.Every)
 		}
 		if s.collectionState != nil {
 			layout.CollectionRunning, layout.CollectionCompleted, cfgErr = s.collectionState.CollectionState(r.Context())
@@ -614,6 +623,13 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	s.pageError(w, r, http.StatusInternalServerError, "something went wrong")
 }
 
+func (layout *layoutData) schedule(cfg store.Configuration) {
+	layout.ScheduleDisabled = cfg.Schedule.Every <= 0
+	if !layout.ScheduleDisabled {
+		layout.NextCollection = cfg.Schedule.At.NextEvery(time.Now(), cfg.Schedule.Every)
+	}
+}
+
 // Error rendering must also work when configuration or collection status
 // is unavailable. Keep plain text for scripted requests and API clients.
 func (s *Server) pageError(w http.ResponseWriter, r *http.Request, code int, message string) {
@@ -623,6 +639,11 @@ func (s *Server) pageError(w http.ResponseWriter, r *http.Request, code int, mes
 	}
 	data := &layoutData{Title: http.StatusText(code), SetupMode: strings.HasPrefix(r.URL.Path, "/setup")}
 	data.Style, data.Theme = appearance(r)
+	// Keep the clock when the setup gate already has the schedule. Never
+	// retry a failed configuration or status lookup while rendering errors.
+	if cfg, ok := r.Context().Value(requestConfigurationKey{}).(store.Configuration); ok && !data.SetupMode {
+		data.schedule(cfg)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	if err := s.pages["error.html"].ExecuteTemplate(w, "layout", struct {

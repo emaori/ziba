@@ -1,21 +1,25 @@
 {{define "content"}}
 <h1>Reports</h1>
-<p>Review article problems and ingestion diagnostics. Recovery and closure are tracked separately.</p>
+<p class="note">Review problems with articles and collection. Recovered issues stay open until you close them.</p>
 <form method="get" action="/reports" class="report-filters">
   <label>Status <select data-view name="status"><option value="open" {{if eq .Filter.Status "open"}}selected{{end}}>Open</option><option value="closed" {{if eq .Filter.Status "closed"}}selected{{end}}>Closed</option><option value="all" {{if eq .Filter.Status "all"}}selected{{end}}>All statuses</option></select></label>
   <label>Origin <select data-view name="origin"><option value="">All origins</option><option value="user" {{if eq .Filter.Origin "user"}}selected{{end}}>User</option><option value="automatic" {{if eq .Filter.Origin "automatic"}}selected{{end}}>Automatic</option></select></label>
   <label>Source <select data-view name="source"><option value="">All sources</option>{{range .Sources}}<option value="{{.ID}}" {{if eq $.Filter.SourceID .ID}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
   <button class="button secondary" type="submit">Filter</button>
 </form>
-<div class="table-wrap"><table class="config-table reports-table">
-  <caption class="visually-hidden">Article and ingestion reports</caption>
-  <thead><tr><th>Status</th><th>Origin / problem</th><th>Source / affected item</th><th>Occurrences</th></tr></thead>
-  <tbody>{{range .Reports}}
-  <tr><td data-label="Status"><div>{{if .ClosedAt}}Closed{{else}}Open{{end}}{{if .RecoveredAt}}<br>Recovered {{dateTime .RecoveredAt}}{{end}}</div></td>
-    <td data-label="Origin / problem"><div>{{.Origin}}<br><a href="/reports/{{.ID}}">{{reportLabel .Stage}}</a></div></td>
-    <td data-label="Source / affected item"><div>{{.SourceName}}<br>{{.Title}}{{if .ArticleID}}<br><a href="/article/{{.ArticleID}}">View article</a>{{end}}</div></td>
-    <td data-label="Occurrences"><div>{{.Occurrences}}<br>First: {{dateTime .FirstSeen}}<br>Latest: {{dateTime .LastSeen}}</div></td></tr>
-  {{else}}<tr class="empty-row"><td colspan="4">No reports match these filters.</td></tr>{{end}}</tbody>
-</table></div>
-<nav class="actions" aria-label="Report pages">{{if .Previous}}<a href="{{.Previous}}">← Newer reports</a>{{end}}{{if .Next}}<a href="{{.Next}}">Older reports →</a>{{end}}</nav>
+{{range .Reports}}
+<article class="report-row">
+  <div>
+    <p class="metadata"><strong class="{{if .ClosedAt}}closed{{else}}open{{end}}">{{if .ClosedAt}}Closed{{else}}Open{{end}}</strong>
+      · {{if eq .Origin "user"}}Reported by you{{else}}Automatic{{end}} · {{.SourceName}}
+      {{if .RecoveredAt}}<span class="recovered"> · Recovered {{dateTime .RecoveredAt}}</span>{{end}}</p>
+    <h2><a href="/reports/{{.ID}}">{{reportLabel .Stage}}</a></h2>
+    <p class="report-title">{{.Title}}</p>
+    {{if .ArticleID}}<a class="quiet-action" href="/article/{{.ArticleID}}">View article {{template "icon" "next"}}</a>{{end}}
+  </div>
+  <p class="timing"><strong>{{.Occurrences}} occurrence{{if ne .Occurrences 1}}s{{end}}</strong>
+    {{if eq .FirstSeen .LastSeen}}{{dateTime .FirstSeen}}{{else}}First · {{dateTime .FirstSeen}}<br>Latest · {{dateTime .LastSeen}}{{end}}</p>
+</article>
+{{else}}<p class="blank-list">No reports match these filters.</p>{{end}}
+<nav class="list-pages" aria-label="Report pages">{{if .Previous}}<a href="{{.Previous}}">← Newer reports</a>{{end}}{{if .Next}}<a href="{{.Next}}">Older reports →</a>{{end}}</nav>
 {{end}}

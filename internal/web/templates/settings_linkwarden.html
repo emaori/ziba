@@ -1,37 +1,31 @@
 {{define "content"}}{{template "preferences" .}}{{end}}
 {{define "preference"}}
-  <header class="config-header">
-    <h2>Linkwarden</h2>
-    <p class="note">Save articles from Ziba to your Linkwarden library.</p>
-  </header>
-  {{if eq .SettingsSection "linkwarden"}}{{if .Error}}{{template "formError" .}}{{else if .Settings.Linkwarden.Enabled}}<p class="form-success" role="status">Linkwarden is connected.</p>{{end}}{{end}}
-  <form method="post" action="/settings/linkwarden" class="settings-form integration-form" data-dirty>
-    <input type="hidden" name="csrf_token" value="{{csrfToken}}">
-    <fieldset>
-      <legend>Connection</legend>
-      <label class="check"><input type="checkbox" name="enabled" {{if .LinkwardenForm.Enabled}}checked{{end}}> Enable Linkwarden</label>
-      <label for="linkwarden-url">Instance address</label>
-      <input id="linkwarden-url" type="url" name="url" value="{{.LinkwardenForm.URL}}" placeholder="https://links.example.com" required>
-      <p class="help">The address of your self-hosted Linkwarden instance, without an API path.</p>
-    </fieldset>
-    <fieldset>
-      <legend>Authentication</legend>
-      <label for="linkwarden-auth">Method</label>
-      <select id="linkwarden-auth" name="auth" data-linkwarden-auth>
+<section class="settings-page individual">
+  <h1>{{if .LegacyConnection}}Linkwarden{{else}}Integrations{{end}}</h1>
+  <p class="note">Save articles to your Linkwarden library from the article menu.</p>
+  {{template "formError" .}}
+  <form method="post" action="/settings/linkwarden" data-dirty data-preference="linkwarden" autocomplete="off">
+    {{template "csrf" .}}{{if not .LegacyConnection}}<input type="hidden" name="return_section" value="integrations">{{end}}
+    <label class="preference-toggle">Save to Linkwarden<input type="checkbox" name="enabled" role="switch" {{if .LinkwardenForm.Enabled}}checked{{end}}></label>
+    <p class="help" data-connection-info>{{if .Settings.Linkwarden.Enabled}}Linkwarden is connected.{{else}}Off. Turn on to set up a connection.{{end}}</p>
+    <fieldset class="preference-fields">
+      <legend class="visually-hidden">Linkwarden connection</legend>
+      <p class="help">Secrets are stored for server-side requests and are never displayed again.</p>
+      <label>Instance address<input id="linkwarden-url" type="url" name="url" value="{{.LinkwardenForm.URL}}" placeholder="https://links.example.test"></label>
+      <label>Sign in with<select id="linkwarden-auth" name="auth" data-linkwarden-auth>
         <option value="credentials" {{if eq .LinkwardenForm.Auth "credentials"}}selected{{end}}>Username and password</option>
         <option value="token" {{if eq .LinkwardenForm.Auth "token"}}selected{{end}}>API token</option>
-      </select>
-      <p class="help">Username and password is the recommended choice for instances where third-party API tokens are unreliable.</p>
-      <div data-linkwarden-fields="credentials" >
-        <label>Username <input name="username" value="{{.LinkwardenForm.Username}}" autocomplete="username"></label>
-        <label>Password <input type="password" id="lw-password" name="password" autocomplete="new-password" placeholder="{{if .Settings.Linkwarden.Password}}Leave blank to keep the stored password{{else}}Linkwarden password{{end}}"></label>
+      </select></label>
+      <div data-linkwarden-fields="credentials">
+        <label>Username<input name="username" value="{{.LinkwardenForm.Username}}" autocomplete="username"></label>
+        <label>Password<input type="password" id="lw-password" name="password" autocomplete="new-password" placeholder="{{if .Settings.Linkwarden.Password}}Leave blank to keep the stored password{{else}}Linkwarden password{{end}}"></label>
       </div>
-      <div data-linkwarden-fields="token" >
-        <label>API token <input type="password" id="lw-token" name="token" autocomplete="off" placeholder="{{if .Settings.Linkwarden.Token}}Leave blank to keep the stored token{{else}}Linkwarden API token{{end}}"></label>
+      <div data-linkwarden-fields="token">
+        <label>API token<input type="password" id="lw-token" name="token" autocomplete="off" placeholder="{{if .Settings.Linkwarden.Token}}Leave blank to keep the stored token{{else}}Linkwarden API token{{end}}"></label>
       </div>
-      <p class="help">Secrets are stored for server-side requests and are never displayed again.</p>
+      <p class="help" data-reuse {{if not .Settings.Linkwarden.Enabled}}hidden{{end}}>Leave the login fields blank to keep the current connection.</p>
     </fieldset>
-    <div class="actions"><button class="button" type="submit">Test and save</button><button type="reset">Discard changes</button></div>
+    {{template "save" "Test and save"}}
   </form>
-
+</section>
 {{end}}

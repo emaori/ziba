@@ -1,64 +1,86 @@
 {{define "layout"}}<!doctype html>
-<html lang="en" data-style="{{.Style}}" {{if eq .Style "Pixel M0"}}data-pixel{{end}} data-color="{{.Theme}}">
+<html lang="en" data-style="{{.Style}}" {{if eq .Style "Pixel M0"}}data-pixel{{end}} data-color="{{.Theme}}" {{if ne .Theme "System"}}data-theme="{{lower .Theme}}"{{end}}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{{.Title}} — Ziba</title>
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/ranked.css">
+  <link rel="stylesheet" href="/static/magazine.css">
+  <link rel="stylesheet" href="/static/sections.css">
+  <link rel="stylesheet" href="/static/presets.css">
+  <link rel="stylesheet" href="/static/forms.css">
+  <link rel="stylesheet" href="/static/settings.css">
+  <link rel="stylesheet" href="/static/activity.css">
   <script src="/static/appearance.js"></script>
 </head>
 <body id="top" tabindex="-1">
-<div id="app" class="magazine journal ranked compact {{if .Wide}}inside{{end}}">
-  <header class="masthead{{if .SetupMode}} setup-masthead{{end}}">
-    <a class="wordmark" href="{{if .SetupMode}}/setup{{else}}/{{end}}">Ziba</a>
-    {{if not .SetupMode}}
-    {{if or .ScheduleDisabled .CollectionRunning (not .NextCollection.IsZero)}}<div class="collection-status" role="status" aria-live="polite" aria-atomic="true"
-         data-collection-status data-running="{{.CollectionRunning}}" data-completed="{{.CollectionCompleted}}">
-      <a href="/settings/schedule" class="next-collection" title="Collection schedule"><span class="collection-dot {{if .CollectionRunning}}running{{end}}" aria-hidden="true"></span>
-      <span data-collection-status-text>{{if .CollectionRunning}}Collecting and preparing your digest…{{else if .ScheduleDisabled}}Automatic collection is off.{{else}}{{nextCollectionLabel .NextCollection}}{{end}}</span></a>
-    </div>{{end}}
-    {{end}}
-    <nav aria-label="Main">
-      {{if not .SetupMode}}<a href="/day" class="desktop">By day</a><a href="/archive" class="desktop">Archive</a>{{end}}
-      <details class="style-picker" data-menu="Reading style">
-        <summary class="menu-trigger" aria-label="Reading style · {{.Style}}"><span>Aa</span></summary>
+<div id="app" class="magazine ranked direct sections interest-led journal compact{{if ne pageName "digest"}} inside{{end}}{{if .SetupMode}} onboarding{{end}}" data-page="{{pageName}}">
+  <header class="masthead">
+    {{if .SetupMode}}<span class="wordmark">Ziba<span aria-hidden="true">.</span></span>{{else}}
+    <a class="wordmark" aria-label="Ziba digest" href="/">Ziba<span aria-hidden="true">.</span></a>
+    {{if or .ScheduleDisabled .CollectionRunning (not .NextCollection.IsZero)}}
+    <a class="next-collection" href="/settings/schedule" title="Collection schedule" data-collection-status data-running="{{.CollectionRunning}}" data-completed="{{.CollectionCompleted}}">
+      {{template "icon" "clock"}}<span role="status" aria-live="polite" aria-atomic="true" data-collection-status-text>{{if .CollectionRunning}}Preparing your digest…{{else if .ScheduleDisabled}}Automatic collection is off.{{else}}Next collection <strong>{{collectionTime .NextCollection}}</strong>{{end}}</span>
+    </a>{{end}}{{end}}
+    <nav aria-label="{{if .SetupMode}}Appearance{{else}}Main{{end}}">
+      {{if not .SetupMode}}
+      <a href="/day" class="nav-wide" {{if eq pageName "day"}}aria-current="page"{{end}}>By day</a>
+      <a href="/archive" class="nav-wide" {{if eq pageName "list"}}aria-current="page"{{end}}>Archive</a>
+      {{end}}
+      <details class="digest-tools style-picker" data-menu="Reading style">
+        <summary class="menu-trigger" title="Reading style" aria-label="Choose reading style"><span aria-hidden="true">Aa</span></summary>
         <form method="post" action="/appearance">{{template "csrf" .}}
-          {{range styles}}<button name="style" value="{{.}}" aria-pressed="{{eq . $.Style}}">{{.}}</button>{{end}}
+          {{range styles}}<button name="style" value="{{.}}" data-reading-style="{{if eq . "Pixel M0"}}Pixel{{else}}{{.}}{{end}}" aria-pressed="{{eq . $.Style}}"><span aria-hidden="true">Aa</span>{{.}}{{template "icon" "tick"}}</button>{{end}}
         </form>
       </details>
-      <form method="post" action="/appearance" class="color-choice">{{template "csrf" .}}
-        <button class="theme-switch" name="theme" value="{{nextTheme .Theme}}" aria-label="Theme · {{.Theme}}. Switch to {{nextTheme .Theme}}">{{themeIcon .Theme}}</button>
-      </form>
+      <button form="cycle" class="theme-switch" name="theme" value="{{nextTheme .Theme}}" aria-label="Theme · {{.Theme}}. Switch to {{nextTheme .Theme}}">{{template "icon" (lower .Theme)}}</button>
       {{if not .SetupMode}}
-      <details data-menu="Menu">
-        <summary class="menu-trigger" aria-label="Menu"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 5h20M2 12h20M2 19h20"/></svg></summary>
-        <div><a href="/">Digest</a><a href="/day">By day</a><a href="/archive">Archive</a><a href="/stats">Statistics</a><a href="/reports">Reports</a><a href="/settings">Settings</a></div>
+      <details class="digest-tools navigation" data-menu="Menu">
+        <summary class="menu-trigger" aria-label="Menu">{{template "icon" "menu"}}</summary>
+        <div>
+          <div class="reading-links">
+            <a href="/" {{if eq pageName "digest"}}aria-current="page"{{end}}>{{template "icon" "digest"}}Digest{{if eq pageName "digest"}}{{template "icon" "tick"}}{{end}}</a>
+            <a href="/day" {{if eq pageName "day"}}aria-current="page"{{end}}>{{template "icon" "calendar"}}By day{{if eq pageName "day"}}{{template "icon" "tick"}}{{end}}</a>
+            <a href="/archive" {{if eq pageName "list"}}aria-current="page"{{end}}>{{template "icon" "archive"}}Archive{{if eq pageName "list"}}{{template "icon" "tick"}}{{end}}</a>
+          </div>
+          <a href="/stats" {{if eq pageName "activity"}}aria-current="page"{{end}}>{{template "icon" "chart"}}Statistics{{if eq pageName "activity"}}{{template "icon" "tick"}}{{end}}</a>
+          {{$reports:=or (eq pageName "reports") (eq pageName "article_report") (eq pageName "report")}}
+          <a href="/reports" {{if $reports}}aria-current="page"{{end}}>{{template "icon" "flag"}}Reports{{if $reports}}{{template "icon" "tick"}}{{end}}</a>
+          <a href="/settings" {{if .SettingsArea}}aria-current="page"{{end}}>{{template "icon" "settings"}}Settings{{if .SettingsArea}}{{template "icon" "tick"}}{{end}}</a>
+        </div>
       </details>
       {{end}}
     </nav>
   </header>
   {{if and .Browse .Interests}}
-  <nav class="section-menu" aria-label="Interests">
+  <nav class="section-menu" data-type="regular" aria-label="Interests">
     <div class="section-links">{{range .Interests}}<a {{if eq . $.Active}}aria-current="page"{{end}} href="/interest/{{pathEscape .}}">{{.}}</a>{{end}}</div>
-    <details class="directory" data-menu="All interests" hidden>
-      <summary class="menu-trigger">All ⌄</summary>
-      <div>{{if gt (len .Directory) 10}}<input type="search" aria-label="Search interests" placeholder="Search interests">{{end}}
-        <div class="directory-links">{{range .Directory}}<a href="/interest/{{pathEscape .}}" {{if eq . $.Active}}aria-current="page"{{end}}>{{.}}</a>{{end}}</div>
-        <p hidden>No matching interests.</p>
+    <details class="digest-tools directory" data-menu="All interests" hidden>
+      <summary class="menu-trigger" aria-label="All interests ({{len .Interests}})">All ({{len .Interests}}) {{template "icon" "down"}}</summary>
+      <div>{{if gt (len .Directory) 10}}<input type="search" aria-label="Find an interest" placeholder="Find an interest" autocomplete="off">{{end}}
+        <div class="directory-links">{{range .Directory}}<a href="/interest/{{pathEscape .}}" {{if eq . $.Active}}aria-current="page"{{end}}>{{.}}{{if eq . $.Active}}{{template "icon" "tick"}}{{end}}</a>{{end}}</div>
+        <p role="status" hidden>No matching interests.</p>
       </div>
     </details>
   </nav>
   {{end}}
-  <main>
-    {{template "content" .}}
-  </main>
-  <footer class="digest-footer">
-    <a class="wordmark" href="{{if .SetupMode}}/setup{{else}}/{{end}}">Ziba</a>
-    {{if not .SetupMode}}<a href="/day">By day</a><a href="/archive">Archive</a>{{end}}
-    <small class="pixel-credit">Pixel M0 is inspired by <a href="https://macchinazero.com/" target="_blank" rel="noopener noreferrer" aria-label="Macchina Zero (opens in a new tab)">Macchina Zero ↗</a></small>
+  {{if eq pageName "digest"}}{{template "progress" .}}{{end}}
+  <main tabindex="-1">{{template "content" .}}</main>
+  <footer class="{{if .SetupMode}}setup-footer{{else}}digest-footer{{end}}">
+    {{if not .SetupMode}}
+    <div class="footer-brand"><span class="wordmark">Ziba<span aria-hidden="true">.</span></span></div>
+    <nav aria-label="Browse articles"><a href="/day">By day</a><a href="/archive">Archive</a></nav>
+    {{if .HasStories}}{{template "backToTop" .}}{{end}}
+    {{end}}
+    <small class="pixel-credit"><span>Pixel M0 is inspired by</span><a href="https://macchinazero.com/" target="_blank" rel="noopener noreferrer" aria-label="Macchina Zero (opens in a new tab)">Macchina Zero {{template "icon" "external"}}</a></small>
   </footer>
 </div>
-<dialog id="choices" aria-labelledby="menu-heading"><header><strong id="menu-heading"></strong><button type="button" aria-label="Close">×</button></header><div class="options"></div></dialog>
+<form id="cycle" hidden method="post" action="/appearance">{{template "csrf" .}}</form>
+<dialog id="choices" class="digest-menu" aria-label="Menu"><header class="sheet-heading"><strong id="menu-heading"></strong><button type="button" aria-label="Close menu">{{template "icon" "close"}}</button></header><div class="options"></div></dialog>
+<template id="icons">{{range themes}}<span data-icon="{{.}}">{{template "icon" (lower .)}}</span>{{end}}
+  {{range icons}}<span data-icon="{{.}}">{{template "icon" .}}</span>{{end}}
+</template>
 <script src="/static/menus.js" defer></script>
 <script src="/static/app.js" defer></script>
 <script src="/static/reading.js" defer></script>
@@ -67,4 +89,14 @@
 </body></html>{{end}}
 
 {{define "csrf"}}<input type="hidden" name="csrf_token" value="{{csrfToken}}">{{end}}
-{{define "backToTop"}}<nav class="back-to-top" aria-label="Page navigation"><a class="back-to-top-link" href="#top"><span aria-hidden="true">↑</span> Back to top</a></nav>{{end}}
+{{define "backToTop"}}<a class="back-to-top-link" href="#top">Back to top {{template "icon" "toTop"}}</a>{{end}}
+
+{{define "progress"}}
+  {{$total:=add .Digest.Read (len .Digest.Articles)}}
+  <div class="issue-strip" data-style="paper"><div>
+    <div class="issue-period"><h1>Last 24 hours</h1><span>By reading priority</span></div>
+    {{if not .Digest.Date.IsZero}}<time datetime="{{isoDate .Digest.Date}}">{{calendarDate .Digest.Date}}</time>{{end}}
+    {{if $total}}<div class="remaining"><span aria-live="polite"><strong data-read>{{.Digest.Read}}</strong> of {{$total}} read</span>
+      <progress aria-label="Articles marked read" value="{{.Digest.Read}}" max="{{$total}}"></progress></div>{{end}}
+  </div></div>
+{{end}}

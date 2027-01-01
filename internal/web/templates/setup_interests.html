@@ -1,8 +1,1 @@
-{{define "content"}}<section class="settings-page setup-page">
-{{template "setupSteps" .}}
-<header class="setup-heading">{{template "interests-art" .}}<p class="step">Step 1 of 3</p><h1 class="page-title">What do you want to read?</h1><p class="note">Interests guide article scoring. You can change them later.</p></header>
-{{if .Error}}<p class="form-error" role="alert">{{.Error}}</p>{{end}}
-{{template "suggestions" .}}
-{{template "management" .}}
-<div class="wizard-actions"><a href="/setup">Back</a>{{if .Settings.Interests.Topics}}<a class="button" href="/setup/sources">Next: sources</a>{{else}}<button disabled>Next: sources</button>{{end}}</div>
-</section>{{end}}
+{{define "content"}}{{template "setupChoices" .}}{{end}}

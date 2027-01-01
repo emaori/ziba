@@ -100,6 +100,14 @@ func (f *statisticsFixtureStore) Backlogs(ctx context.Context) ([]store.Backlog,
 	return values, f.fail("queues")
 }
 
+// Use the English (GB) abbreviated month independently of the web formatter.
+func historyDateLabel(day time.Time) string {
+	if day.Month() == time.September {
+		return day.Format("2 Sept 2006")
+	}
+	return day.Format("2 Jan 2006")
+}
+
 func TestStatisticsHistoryBoundaries(t *testing.T) {
 	for _, count := range []int{0, 1, 5, 6, 30} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
@@ -125,7 +133,7 @@ func TestStatisticsHistoryBoundaries(t *testing.T) {
 					t.Error("unexpected pagination visibility")
 				}
 				for i := (page - 1) * 5; i < min(page*5, count); i++ {
-					if !strings.Contains(body, f.days[i].Day.Format("2006-01-02")) || !strings.Contains(analysis, f.tokens[i].Day.Format("2 Jan 2006")) {
+					if !strings.Contains(body, f.days[i].Day.Format("2006-01-02")) || !strings.Contains(analysis, historyDateLabel(f.tokens[i].Day)) {
 						t.Errorf("page %d missing date %d", page, i)
 					}
 				}
@@ -232,7 +240,7 @@ func TestStatisticsHistoryRetainsEveryFigure(t *testing.T) {
 		if len(tokens) != 5 {
 			t.Fatalf("analysis day %d: rows=%d, want 5", index, len(tokens))
 		}
-		want := []string{date(2026, 12, 19).AddDate(0, 0, -3*index).Format("2 Jan 2006"), strconv.Itoa(index + 1), thousands(int64(1000 + index)), strconv.Itoa(100 + index), thousands(int64(1100 + 2*index)), thousands(int64((1100 + 2*index) / (index + 1)))}
+		want := []string{historyDateLabel(date(2026, 12, 19).AddDate(0, 0, -3*index)), strconv.Itoa(index + 1), thousands(int64(1000 + index)), strconv.Itoa(100 + index), thousands(int64(1100 + 2*index)), thousands(int64((1100 + 2*index + (index+1)/2) / (index + 1)))}
 		if !reflect.DeepEqual(tokens[index%5], want) {
 			t.Errorf("analysis day %d=%v, want %v", index, tokens[index%5], want)
 		}

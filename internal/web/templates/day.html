@@ -1,54 +1,26 @@
 {{define "content"}}
-  <h1 class="page-title">
-    {{if .Interest}}{{.Interest}}{{else}}All interests{{end}}
-    <span class="subtitle">{{calendarDate .Day}} · {{len .Articles}} articles, including read</span>
-  </h1>
-
-  {{/* A real date picker rather than a strip of days. The browser supplies the
-       calendar; min and max include the requested date and the days
-       with articles. The interest travels with the form so changing the date
-       does not silently drop the filter.
-
-       The arrows step to the nearest day that has articles, not to yesterday:
-       stepping one empty day at a time through a quiet week is not navigation. */}}
-  <form class="daypick" method="get" action="/day">
-    <label>Interest<select name="interest" data-view data-submit><option value="">All interests</option>{{range .Interests}}<option {{if eq . $.Interest}}selected{{end}}>{{.}}</option>{{end}}</select></label>
-
-    {{if .Nav.Prev.IsZero}}
-      <span class="step off" aria-hidden="true">←</span>
-    {{else}}
-      <a class="step" href="{{dayLink .Nav.Prev .Interest}}"
-         title="{{calendarDate .Nav.Prev}}" rel="prev">←</a>
-    {{end}}
-
-    <label class="field">
-      <span>Date</span>
-      <input type="date" name="date" value="{{isoDate .Day}}"
+<header class="browse-heading">
+  <div><h1>By day</h1><p class="note">{{len .Articles}} article{{if ne (len .Articles) 1}}s{{end}} · Published {{calendarDate .Day}}</p></div>
+  <form class="calendar-form" method="get" action="/day">
+    <div class="daypick">
+      {{if .Nav.Prev.IsZero}}<span aria-hidden="true">{{template "icon" "back"}}</span>{{else}}
+        <a href="{{dayLink .Nav.Prev .Interest}}" aria-label="Previous day with articles, {{calendarDate .Nav.Prev}}" rel="prev">{{template "icon" "back"}}</a>
+      {{end}}
+      <input type="date" name="date" value="{{isoDate .Day}}" aria-label="Publication date"
              {{if not .Nav.First.IsZero}}min="{{isoDate .Nav.First}}"{{end}}
              {{if not .Nav.Last.IsZero}}max="{{isoDate .Nav.Last}}"{{end}}>
-    </label>
-
-    {{/* Kept for anyone whose browser does not run app.js. */}}
-    <button class="button secondary" type="submit">Show</button>
-
-    {{if .Nav.Next.IsZero}}
-      <span class="step off" aria-hidden="true">→</span>
-    {{else}}
-      <a class="step" href="{{dayLink .Nav.Next .Interest}}"
-         title="{{calendarDate .Nav.Next}}" rel="next">→</a>
-    {{end}}
-  </form>
-
-  {{if .Articles}}
-    {{range .Articles}}{{template "card" (card . $)}}{{end}}
-    {{template "backToTop" .}}
-  {{else}}
-    <p class="note">
-      Nothing published on this day.
-      {{if not .Nav.Prev.IsZero}}
-        The nearest earlier day with articles is
-        <a href="{{dayLink .Nav.Prev .Interest}}">{{calendarDate .Nav.Prev}}</a>.
+      {{if .Nav.Next.IsZero}}<span aria-hidden="true">{{template "icon" "next"}}</span>{{else}}
+        <a href="{{dayLink .Nav.Next .Interest}}" aria-label="Next day with articles, {{calendarDate .Nav.Next}}" rel="next">{{template "icon" "next"}}</a>
       {{end}}
-    </p>
-  {{end}}
+    </div>
+    <select name="interest" aria-label="Filter by interest" data-view data-submit><option value="">All interests</option>{{range .Interests}}<option {{if eq . $.Interest}}selected{{end}}>{{.}}</option>{{end}}</select>
+    <button class="button secondary" type="submit">Show</button>
+  </form>
+</header>
+<section class="edition" aria-label="Articles">
+  {{range $i, $article := .Articles}}{{template "card" (card $article $ $i)}}{{else}}
+  <div class="blank-list"><p>No articles published on this day.</p>
+    {{if not .Nav.Prev.IsZero}}<a href="{{dayLink .Nav.Prev .Interest}}">Previous date with articles · {{calendarDate .Nav.Prev}}</a>{{end}}
+  </div>{{end}}
+</section>
 {{end}}

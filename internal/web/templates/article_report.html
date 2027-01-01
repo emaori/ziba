@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="reader">
-  <h1>Report an article problem</h1>
-  <p><a href="/article/{{.Article.ID}}">{{.Article.Title}}</a> · {{.Article.SourceName}}</p>
+  <h1>Report a problem</h1>
+  <p class="note">{{.Article.Title}} · {{.Article.SourceName}}</p>
   {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
   <form method="post" action="/article/{{.Article.ID}}/report" class="report-form">
     <input type="hidden" name="return_to" value="{{.ReturnTo}}">
@@ -17,7 +17,7 @@
     </label>
     <label>Explanation (optional)<textarea name="explanation" rows="6" maxlength="4000">{{.Explanation}}</textarea></label>
     <p class="help">The report keeps the available article and processing context for review. Reporting leaves your article and reading list unchanged.</p>
-    <div class="actions"><button class="button" type="submit">Submit report</button><a href="{{.ReturnTo}}">Cancel</a></div>
+    <div class="actions"><button class="button" type="submit">Submit report</button><a class="button secondary" href="{{.ReturnTo}}">Cancel</a></div>
   </form>
 </section>
 {{end}}

@@ -1,0 +1,171 @@
+/* Style overrides come after the shared magazine palette. */
+html:root[data-style="Studio"]:has(#app.magazine) {
+  --body-font: system-ui, sans-serif;
+  --heading-font: system-ui, sans-serif;
+  --card-radius: 14px;
+  --button-radius: 20px;
+  --button-height: 40px;
+  --measure: 736px;
+  --card-padding: 24px;
+  --accent: #224cca;
+  --paper: #f1f4fa;
+  --card: #ffffff;
+  --ink: #142038;
+  --ink-soft: #485774;
+  --rule: #d9dfeb;
+}
+html:root[data-style="Studio"]:has(#app.magazine)[data-theme="dark"] {
+  --accent: #9cb9ff;
+  --paper: #0c1424;
+  --card: #162239;
+  --ink: #f4f7ff;
+  --ink-soft: #b3c2db;
+  --rule: #344362;
+}
+html:root[data-style="Classic"]:has(#app.magazine) {
+  --heading-font: Baskerville, "Baskerville Old Face", "Iowan Old Style", "Times New Roman", serif;
+  --body-font: Palatino, 'Book Antiqua', serif;
+  --headline-weight: 700;
+  --title-size: 22px;
+  --text-size: 17px;
+  --line-height: 1.55;
+  --measure: 632px;
+  --card-radius: 2px;
+  --button-radius: 3px;
+  --masthead-rule: 4px double var(--ink);
+  --nameplate-font: italic 700;
+  --nameplate-spacing: -.035em;
+  --edition-font: var(--heading-font);
+  --headline-spacing: -.018em;
+  --source-type: italic 400 1rem/1.35 var(--body-font);
+  --source-case: none;
+  --accent: #85283b;
+  --paper: #faf5e9;
+  --card: #fffdf6;
+  --ink: #241e19;
+  --ink-soft: #685b4f;
+  --rule: #d8cebb;
+}
+html:root[data-style="Classic"]:has(#app.magazine)[data-theme="dark"] {
+  --accent: #f39b9f;
+  --paper: #1d1917;
+  --card: #2b2420;
+  --ink: #f5ebd7;
+  --ink-soft: #c2b5a4;
+  --rule: #554940;
+}
+html:root[data-style="Pixel M0"]:has(#app.magazine) {
+  --pixel-art: lake;
+  --body-font: Arial, Helvetica, sans-serif;
+  --heading-font: Arial, Helvetica, sans-serif;
+  --edition-font: ui-monospace, monospace;
+  --headline-weight: 700;
+  --headline-spacing: -.025em;
+  --title-size: 18px;
+  --text-size: 16px;
+  --line-height: 1.5;
+  --card-gap: 16px;
+  --card-radius: 0px;
+  --button-radius: 0px;
+  --measure: 704px;
+  --accent: #5140a5;
+  --paper: #fffcf6;
+  --card: #ffffff;
+  --ink: #22223e;
+  --ink-soft: #60617a;
+  --rule: #d8d6e5;
+  --page-surround: #e9e7f6;
+}
+html:root[data-style="Pixel M0"]:has(#app.magazine)[data-theme="dark"] {
+  --accent: #bcafff;
+  --paper: #191a2d;
+  --card: #24263d;
+  --ink: #f5f2e9;
+  --ink-soft: #babbd3;
+  --rule: #414461;
+  --page-surround: #101022;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:root[data-style="Studio"]:has(#app.magazine):not([data-theme]) {
+    --accent: #9cb9ff;
+    --paper: #0c1424;
+    --card: #162239;
+    --ink: #f4f7ff;
+    --ink-soft: #b3c2db;
+    --rule: #344362;
+  }
+  html:root[data-style="Classic"]:has(#app.magazine):not([data-theme]) {
+    --accent: #f39b9f;
+    --paper: #1d1917;
+    --card: #2b2420;
+    --ink: #f5ebd7;
+    --ink-soft: #c2b5a4;
+    --rule: #554940;
+  }
+  html:root[data-style="Pixel M0"]:has(#app.magazine):not([data-theme]) {
+    --accent: #bcafff;
+    --paper: #191a2d;
+    --card: #24263d;
+    --ink: #f5f2e9;
+    --ink-soft: #babbd3;
+    --rule: #414461;
+    --page-surround: #101022;
+  }
+  html:root[data-style="Ziba"]:not([data-theme]) {
+    --ink: #e9e7e2;
+    --ink-soft: #a3a099;
+    --rule: #33322f;
+    --paper: #191a1c;
+    --card: #1e1e21;
+    --accent: #ff9869;
+  }
+}
+[data-specimen="Ziba"] {
+  --sample-font: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --sample-body: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --ink: #1b1b1a;
+  --accent: #ae350d;
+  --paper: #f1f1ec;
+}
+html[data-theme="dark"] [data-specimen="Ziba"] {
+  --ink: #e9e7e2;
+  --accent: #ff9869;
+  --paper: #191a1c;
+}
+[data-specimen="Studio"] {
+  --sample-font: system-ui, sans-serif;
+  --sample-body: system-ui, sans-serif;
+  --ink: #142038;
+  --accent: #224cca;
+  --paper: #f1f4fa;
+}
+html[data-theme="dark"] [data-specimen="Studio"] {
+  --ink: #f4f7ff;
+  --accent: #9cb9ff;
+  --paper: #0c1424;
+}
+[data-specimen="Classic"] {
+  --sample-font: Baskerville, "Baskerville Old Face", "Iowan Old Style", "Times New Roman", serif;
+  --sample-body: Palatino, 'Book Antiqua', serif;
+  --ink: #241e19;
+  --accent: #85283b;
+  --paper: #faf5e9;
+}
+html[data-theme="dark"] [data-specimen="Classic"] {
+  --ink: #f5ebd7;
+  --accent: #f39b9f;
+  --paper: #1d1917;
+}
+[data-specimen="Pixel"] {
+  --sample-font: Arial, Helvetica, sans-serif;
+  --sample-body: Arial, Helvetica, sans-serif;
+  --ink: #22223e;
+  --accent: #5140a5;
+  --paper: #fffcf6;
+}
+html[data-theme="dark"] [data-specimen="Pixel"] {
+  --ink: #f5f2e9;
+  --accent: #bcafff;
+  --paper: #191a2d;
+}

@@ -24,6 +24,9 @@ const required = [
     'TestNewsletterOriginsSurviveDeduplication',
     'TestInterestThresholdPersistence',
     'TestFinishSetupQueuesFirstCollectionOnce',
+    'TestSourceCollectionFailures',
+    'TestSourceCollectionFailures/selection',
+    'TestSourceCollectionFailures/lifecycle',
     'TestReadingActivity',
     'TestReadingActivity/inactive',
     'TestReadingActivity/mark_dates',
@@ -463,8 +466,9 @@ test('namespace identity, ownership and ACL evidence cannot be replaced by a gre
   reject(passing.filter(event => event.Package !== Package));
 });
 
-test('reading activity and setup SQL cases retain both parent and child evidence', () => {
+test('source reports, reading activity and setup SQL cases retain both parent and child evidence', () => {
   const groups = {
+    TestSourceCollectionFailures: ['selection', 'lifecycle'],
     TestReadingActivity: ['inactive', 'mark_dates', 'calendar_boundaries', 'overlap_and_visibility'],
     TestDraftAndDigestState: ['draft_identity', 'browser_source_conversion', 'paused_and_completed', 'snapshot_progress'],
   };

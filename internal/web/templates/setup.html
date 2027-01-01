@@ -9,11 +9,11 @@
 <li>{{template "sources-art" .}}<div><h2>Your sources</h2><p>Choose the RSS feeds and newsletters you want Ziba to check for new articles.</p></div></li>
 <li>{{template "digest-art" .}}<div><h2>Your digest</h2><p>Set your schedule, then skim summaries of unread matches from the last 24 hours, highest priority first.</p></div></li>
     </ol>
-    <div class="guide-archive">
+    <div class="guide-archive">{{template "icon" "archive"}}
       <p>Mark an article as read to clear it from your digest. You can find it again in the <strong>archive</strong>.</p>
     </div>
     <details class="guide-ranking">
-      <summary>How does reading priority work? </summary>
+      <summary>How does reading priority work? {{template "icon" "down"}}</summary>
       <div class="guide-weights">
         <p><strong>70% reading value</strong>What will you gain from reading it?</p>
         <p><strong>30% relevance</strong>How closely does it match your interests?</p>
@@ -29,7 +29,7 @@
     </details>
     <div class="guide-start">
       <span>Three steps · Change your choices later in Settings</span>
-      <a class="button" href="/setup/interests">{{if or .Settings.Interests.Topics .Settings.Sources}}Continue setup{{else}}Set up Ziba{{end}} </a>
+      <a class="button" href="/setup/interests">{{if or .Settings.Interests.Topics .Settings.Sources}}Continue setup{{else}}Set up Ziba{{end}} {{template "icon" "next"}}</a>
     </div>
   </section>
 {{end}}

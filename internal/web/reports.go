@@ -16,6 +16,7 @@ import (
 )
 
 type reportStore interface {
+	SourceCollectionFailures(context.Context, []int64) (map[int64]int64, error)
 	Reports(context.Context, domain.ReportFilter) ([]domain.Report, error)
 	ReportSources(context.Context) ([]domain.ReportSource, error)
 	Report(context.Context, int64) (domain.ReportDetail, error)

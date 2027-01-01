@@ -111,40 +111,53 @@ function pixelSky(night) {
 const root = document.documentElement;
 const os = matchMedia('(prefers-color-scheme: dark)');
 const next = {System:'Light', Light:'Dark', Dark:'System'};
-const icon = {System:'◐', Light:'☀', Dark:'☾'};
+window.zibaIcon = name => document.querySelector('#icons').content.querySelector('[data-icon="'+name+'"] svg').cloneNode(true);
 function apply() {
   const {style, color} = root.dataset;
   const dark = color === 'Dark' || (color === 'System' && os.matches);
   root.dataset.theme = dark ? 'dark' : 'light';
   root.toggleAttribute('data-pixel', style === 'Pixel M0');
   if (style === 'Pixel M0' || document.querySelector('.specimens')) root.style.setProperty('--pixel-sky',pixelSky(dark));
-  const choice = document.querySelector('.style-picker summary');
-  if (choice) choice.setAttribute('aria-label','Reading style · ' + style);
   const cycle = document.querySelector('.theme-switch');
   if (cycle) {
-    cycle.value = next[color]; cycle.textContent = icon[color];
-    cycle.setAttribute('aria-label','Theme · ' + color + '. Switch to ' + next[color]);
+    cycle.value = next[color]; cycle.replaceChildren(window.zibaIcon(color));
+    const mode = color==='System' ? 'System (' + root.dataset.theme + ')' : color.toLowerCase();
+    cycle.title = 'Appearance: ' + mode + '. Switch to ' + next[color].toLowerCase();
+    cycle.setAttribute('aria-label',cycle.title);
   }
-  for (const button of document.querySelectorAll('form[action="/appearance"] button[aria-pressed]')) {
-    button.setAttribute('aria-pressed', String(button.value === (button.name === 'theme' ? color : style)));
+  for (const button of document.querySelectorAll('[data-reading-style]')) {
+    button.setAttribute('aria-pressed',String(button.value===style));
   }
-  const summary = document.querySelector('[data-appearance]');
-  if (summary) summary.textContent = style + ' · ' + color;
+  for (const field of document.querySelectorAll('.preference-options input')) {
+    field.checked = field.value === (field.name === 'theme' ? color : style);
+  }
+  for (const summary of document.querySelectorAll('[data-setting-value=appearance]')) {
+    summary.textContent = style + ' · ' + color;
+  }
   window.dispatchEvent(new Event('appearance'));
 }
 apply();
 document.addEventListener('DOMContentLoaded',apply);
 os.addEventListener('change',apply);
 document.addEventListener('submit',event => {
-  if (!event.target.matches('form[action="/appearance"]') || !event.submitter) return;
+  if (!event.target.matches('form[action="/appearance"]') || !event.submitter?.name) return;
   event.preventDefault();
-  const {name,value} = event.submitter;
+  choose(event.submitter);
+  if (event.submitter.matches('.theme-switch')) {
+    const mode = root.dataset.color;
+    window.zibaToast(mode==='System'?'System theme · '+root.dataset.theme:mode+' theme');
+  }
+});
+document.addEventListener('change',event => {
+  if (event.target.matches('.preference-options input:checked')) choose(event.target);
+});
+function choose({name,value}) {
   window.zibaChoices?.dismiss();
-  const anchor = [...document.querySelectorAll('[data-article],.entries article')].find(row => row.getBoundingClientRect().bottom > 40);
+  const anchor = [...document.querySelectorAll('[data-article],.entries li')].find(row => row.getBoundingClientRect().bottom > 40);
   const top = anchor?.getBoundingClientRect().top;
   root.dataset[name === 'style' ? 'style' : 'color'] = value;
   try { document.cookie = name + '=' + value + '; Path=/; Max-Age=31536000; SameSite=Lax'; } catch {}
   apply();
   if (anchor && scrollY > 0) requestAnimationFrame(() => scrollBy(0,anchor.getBoundingClientRect().top - top));
-});
+}
 })();

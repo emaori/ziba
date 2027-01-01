@@ -1,22 +1,17 @@
 {{define "content"}}
-  <h1 class="page-title">
-    {{.Title}}
-    <span class="subtitle">{{.Total}} articles · newest first</span>
-  </h1>
-  {{if .Articles}}
-    {{range .Articles}}{{template "card" (card . $)}}{{end}}
-  {{else}}
-    <p class="note">Nothing here yet.</p>
+<header class="browse-heading">
+  <div><h1>Archive</h1><p class="note">{{.Total}} article{{if ne .Total 1}}s{{end}} · Newest first</p></div>
+</header>
+<section class="edition" aria-label="Articles">
+  {{range $i, $article := .Articles}}{{template "card" (card $article $ $i)}}{{else}}
+    <div class="blank-list"><p>No articles in the archive yet.</p></div>
   {{end}}
-  {{if .Articles}}{{template "backToTop" .}}{{end}}
-  {{if .PageSize}}
-    <p class="pager">
-      {{if gt .Offset 0}}
-        <a class="button secondary" href="/archive?offset=0">Newest</a>
-      {{end}}
-      {{if .HasMore}}
-        <a class="button" href="/archive?offset={{add .Offset .PageSize}}">Older →</a>
-      {{end}}
-    </p>
-  {{end}}
+</section>
+{{if or .Offset .HasMore}}
+<nav class="list-pages" aria-label="Article pages">
+  {{if .Offset}}<a href="/archive?offset=0">{{template "icon" "back"}} Newest</a>{{end}}
+  {{if .Articles}}<span>{{add .Offset 1}}–{{add .Offset (len .Articles)}} of {{.Total}}</span>{{end}}
+  {{if .HasMore}}<a href="/archive?offset={{add .Offset .PageSize}}">Older {{template "icon" "next"}}</a>{{end}}
+</nav>
+{{end}}
 {{end}}

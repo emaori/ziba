@@ -3,6 +3,7 @@ package web
 import (
 	"cmp"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -22,7 +23,8 @@ type activityPage struct {
 	Period                       int
 	Activity                     store.Activity
 	Groups                       []activityGroup
-	Selected, Older, Newer       string
+	Selected, SelectedEnd        string
+	Older, Newer                 string
 	Daily                        []store.ReadingCount
 	Peak                         int
 	TopSources, TopInterests     []store.ReadingCount
@@ -42,8 +44,8 @@ type activityPage struct {
 type activityOption struct{ Key, Label string }
 
 type activityGroup struct {
-	Start, Label, Range, FullRange string
-	Read, High                     int
+	Start, End, Label, Range, FullRange string
+	Read, High                          int
 }
 
 var activitySections = map[string]string{
@@ -194,14 +196,18 @@ func (p *activityPage) prepareDays(selected string) {
 	for start := 0; start < len(days); start += size {
 		group := days[start:min(start+size, len(days))]
 		first, last := group[0].Date, group[len(group)-1].Date
-		g := activityGroup{Start: first.Format(time.DateOnly), Label: first.Format("Mon"), FullRange: first.Format("2 January 2006")}
+		g := activityGroup{
+			Start: first.Format(time.DateOnly), End: last.Format(time.DateOnly),
+			Label: first.Format("Mon"), FullRange: calendarDate(first),
+		}
 		if size > 1 {
-			g.Label = first.Format("2 Jan")
-			g.Range = g.Label + "–" + last.Format("2 Jan")
+			g.Label = strings.TrimSuffix(calendarDate(first), first.Format(" 2006"))
+			from := g.Label
 			if first.Month() == last.Month() {
-				g.Range = first.Format("2") + "–" + last.Format("2 Jan")
+				from = first.Format("2")
 			}
-			g.FullRange += " to " + last.Format("2 January 2006")
+			g.Range = from + "–" + strings.TrimSuffix(calendarDate(last), last.Format(" 2006"))
+			g.FullRange += " to " + calendarDate(last)
 		}
 		for _, day := range group {
 			g.Read += day.Read
@@ -222,7 +228,7 @@ func (p *activityPage) prepareDays(selected string) {
 				index = len(p.Groups) - 1
 			}
 			p.Selected = p.Groups[index].Start
-			p.Daily = p.Daily[index*size : min((index+1)*size, len(days))]
+			p.SelectedEnd = p.Groups[index].End
 			if index > 0 {
 				p.Older = p.Groups[index-1].Start
 			}
@@ -233,6 +239,29 @@ func (p *activityPage) prepareDays(selected string) {
 		p.query.Set("days", p.Selected)
 	}
 	slices.Reverse(p.Daily)
+}
+
+// The chart and the range selector share one 30-day calendar. Render the
+// selected range even without JavaScript and keep the other dates hidden.
+func (p *activityPage) Visible(day time.Time) bool {
+	date := day.Format(time.DateOnly)
+	return p.SelectedEnd == "" || date >= p.Selected && date <= p.SelectedEnd
+}
+
+func (p *activityPage) Number(value int) string {
+	return thousands(int64(value))
+}
+
+func (p *activityPage) CountSize() float64 {
+	digits := 0
+	for _, row := range p.Rows {
+		digits = max(digits, utf8.RuneCountInString(p.Number(row.High))+utf8.RuneCountInString(p.Number(row.Published)))
+	}
+	return float64(digits) + 2.8
+}
+
+func (p *activityPage) Remaining() int {
+	return p.Total - p.Last
 }
 
 func (p *activityPage) DateChoices() []activityGroup {
@@ -396,7 +425,7 @@ func checkedOption(value string, options []activityOption, fallback string) stri
 }
 
 var collectionMeasures = []activityOption{
-	{"stored", "Stored"}, {"collected", "Collected"}, {"links", "Links"}, {"duplicate", "Duplicate"},
+	{"stored", "Stored"}, {"collected", "Collected"}, {"links", "Links"}, {"duplicate", "Duplicates"},
 	{"skipped", "Skipped"}, {"messages", "Messages / issues"}, {"pending", "Pending"},
 }
 var tokenMeasures = []activityOption{
@@ -493,6 +522,9 @@ type reportValue struct {
 type reportRow struct {
 	Label, Target, Toggle, Date, FullDate, Metric, ID string
 	Amount                                            int64
+	Key, Group                                        string
+	Nested                                            bool
+	InputWidth                                        float64
 	Width                                             float64
 	Values                                            []reportValue
 	Expanded                                          bool
@@ -500,11 +532,15 @@ type reportRow struct {
 }
 
 func (p *activityPage) reportRow(label string, values ...int64) reportRow {
-	row := reportRow{Label: label}
+	row := reportRow{Label: label, Group: "source"}
 	for i, m := range p.Measures {
 		if m.Key == p.Measure {
 			row.Amount = values[i]
 			row.Metric = m.Label
+			row.Key = strings.ToUpper(m.Key[:1]) + m.Key[1:]
+			if m.Key == "average" {
+				row.Key = "PerArticle"
+			}
 		}
 		row.Values = append(row.Values, reportValue{m.Label, values[i]})
 	}
@@ -526,11 +562,16 @@ func (p *activityPage) prepareChart() {
 		for i, t := range rows {
 			label, target := t.Label, "/interest/"+url.PathEscape(t.Label)
 			if dated {
-				label, target = t.Day.Format("2 Jan 2006"), ""
+				label, target = calendarDate(t.Day), ""
 			}
-			row := p.reportRow(label, t.Total(), t.PerArticle(), t.Input, t.Output, int64(t.Articles))
+			row := p.reportRow(label, t.Total(), p.PerArticle(t), t.Input, t.Output, int64(t.Articles))
+			if t.Total() != 0 {
+				row.InputWidth = 100 * float64(t.Input) / float64(t.Total())
+			}
+			row.Group = "interest"
 			row.ID = fmt.Sprintf("interest-%d", i)
 			if dated {
+				row.Group = "day"
 				row.ID = "analysis-" + t.Day.Format(time.DateOnly)
 			}
 			row.Target = target
@@ -538,7 +579,8 @@ func (p *activityPage) prepareChart() {
 		}
 	case dated:
 		for _, day := range p.ByDay {
-			row := p.collectionRow(day.Day.Format("2 Jan 2006"), day.Tally)
+			row := p.collectionRow(calendarDate(day.Day), day.Tally)
+			row.Group = "day"
 			row.Date = day.Day.Format(time.DateOnly)
 			row.FullDate = day.Day.Format("2 January 2006")
 			row.ID = "collection-" + row.Date
@@ -550,6 +592,7 @@ func (p *activityPage) prepareChart() {
 			if row.Expanded {
 				for i, src := range day.Sources {
 					item := p.collectionRow(src.Source, src)
+					item.Nested = true
 					item.ID = fmt.Sprintf("source-%s-%d", row.Date, i)
 					row.Sources = append(row.Sources, item)
 				}
@@ -580,20 +623,33 @@ func scaleReport(rows []reportRow, rank bool) {
 	}
 }
 
-func (p *activityPage) MeasureLabel() string {
-	for _, m := range p.Measures {
-		if m.Key == p.Measure {
-			return m.Label
+// Present the nearest whole token without losing precision on large totals.
+// The underlying tally keeps its integer quotient for non-display callers.
+func (p *activityPage) PerArticle(t store.TokenTally) int64 {
+	count := int64(t.Articles)
+	average := t.PerArticle()
+	if count > 0 {
+		remainder := t.Total() % count
+		if remainder >= count-remainder {
+			average++
 		}
 	}
-	return ""
+	return average
+}
+
+// The charts display whole percentages, with half a point rounded up.
+func (p *activityPage) PriorityShare(row store.ReadingCount) string {
+	if row.Published == 0 {
+		return "—"
+	}
+	return fmt.Sprintf("%.0f%%", math.Round(share(row)*100))
 }
 
 func (p *activityPage) TokenShare(value int64) string {
 	if p.Tokens.Total() == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%.0f%%", 100*float64(value)/float64(p.Tokens.Total()))
+	return fmt.Sprintf("%.0f%%", math.Round(100*float64(value)/float64(p.Tokens.Total())))
 }
 
 func (p *activityPage) ActiveInterests() int {

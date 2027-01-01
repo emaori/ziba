@@ -129,7 +129,7 @@ func TestReaderSafetyAndErrorAppearance(t *testing.T) {
 		path   string
 		status int
 		want   string
-	}{{"/archive", 200, "Only stored newsletter prose"}, {"/interest/Missing", 404, "404 page not found"}, {"/", 500, "something went wrong"}} {
+	}{{"/archive", 200, "Only stored newsletter prose"}, {"/interest/Missing", 404, "404 page not found"}, {"/", 500, "500 · Internal server error"}} {
 		if tc.status == 500 {
 			db.configurationErr = errors.New("NEVER DISCLOSE")
 		}
@@ -254,7 +254,7 @@ func checkDayPickerCalendarDates(t *testing.T) {
 	h := newTestServer(t, &fakeStore{articles: []domain.Article{sampleArticle()}})
 	for _, tc := range []struct{ day, limit, label string }{{"2026-12-20", "max", "20 Dec 2026"}, {"2026-01-01", "min", "1 Jan 2026"}} {
 		_, body := get(t, h, "/day?date="+tc.day+"&interest=Robotics")
-		for _, want := range []string{tc.limit + `="` + tc.day + `"`, `value="` + tc.day + `"`, tc.label + " · 1 articles", "<span>" + tc.label + "</span>"} {
+		for _, want := range []string{tc.limit + `="` + tc.day + `"`, `value="` + tc.day + `"`, "1 article · Published " + tc.label} {
 			if !strings.Contains(body, want) {
 				t.Errorf("date %s missing %q", tc.day, want)
 			}
@@ -302,5 +302,41 @@ func TestUnconfirmedArticleActionsHaveNoSuccessNotice(t *testing.T) {
 		if !strings.Contains(out.Body.String(), want) {
 			t.Fatalf("missing failure guidance for %s (%d)", action, out.Code)
 		}
+	}
+}
+
+func TestSettingsNoticeRequiresMatchingSave(t *testing.T) {
+	h := configurationHandler(t, requestConfigurationFixture())
+	const endpoint = "/settings/interests/threshold"
+	const message = "Minimum score saved for the next digest."
+	if failed := postSetting(h, endpoint, url.Values{"threshold": {"123"}}); failed.Code == http.StatusSeeOther || len(failed.Result().Cookies()) != 0 {
+		t.Fatal("invalid score issued a successful redirect or receipt")
+	}
+	saved := postSetting(h, endpoint, url.Values{"threshold": {"0"}})
+	cookies := saved.Result().Cookies()
+	if saved.Code != http.StatusSeeOther || len(cookies) != 1 || cookies[0].Name != "settings_success" || !cookies[0].HttpOnly || cookies[0].MaxAge != 60 {
+		t.Fatal("successful write must set a short-lived HttpOnly receipt")
+	}
+	get := func(path string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, path, nil)
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	forged := *cookies[0]
+	forged.Value += "0"
+	for _, rec := range []*httptest.ResponseRecorder{
+		get("/settings/digest?saved=threshold", nil), get("/settings/digest", &forged), get("/settings/schedule", cookies[0]),
+	} {
+		if strings.Contains(rec.Body.String(), message) {
+			t.Fatal("an unrelated request showed a success notice")
+		}
+	}
+	rec := get("/settings/digest", cookies[0])
+	if strings.Count(rec.Body.String(), message) != 1 || len(rec.Result().Cookies()) != 1 || rec.Result().Cookies()[0].MaxAge >= 0 {
+		t.Fatal("successful redirect did not consume the receipt and show one notice")
 	}
 }

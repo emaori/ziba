@@ -64,8 +64,8 @@ func unchanged(w http.ResponseWriter, r *http.Request, item any) bool {
 }
 
 type suggestion struct {
-	ID, Label, Action, Name, Version string
-	Selected, Edited                 bool
+	ID, Label, Action, Name, Version, Detail string
+	Selected, Edited                         bool
 }
 
 func suggestions(cfg store.Configuration, feeds bool, setup bool) []suggestion {
@@ -78,52 +78,137 @@ func suggestions(cfg store.Configuration, feeds bool, setup bool) []suggestion {
 		for _, p := range sourcePresets {
 			choice := suggestion{ID: p.ID, Label: p.Label, Action: prefix + "/sources/preset/" + p.ID}
 			expected, _ := store.ValidateSourceInput(p.Value, nil)
+			choice.Detail = sourceDetail(expected)
 			for _, src := range cfg.Sources {
 				if src.URL != expected.URL || src.Type != expected.Type {
 					continue
 				}
 				choice.Selected = true
 				choice.Name = src.Name
+				choice.Detail = sourceDetail(src)
 				choice.Version = itemVersion(src)
 				expected.ID = src.ID
 				choice.Edited = sourceInput(src) != sourceInput(expected)
 				choice.Action = fmt.Sprintf("/setup/source/%d/remove", src.ID)
 				break
 			}
-			if setup || !choice.Selected {
-				rows = append(rows, choice)
-			}
+			rows = append(rows, choice)
 		}
 		return rows
 	}
 	for _, p := range interestPresets {
-		choice := suggestion{ID: p.ID, Label: p.Label, Action: prefix + "/interests/preset/" + p.ID}
+		choice := suggestion{ID: p.ID, Label: p.Label, Action: prefix + "/interests/preset/" + p.ID, Detail: strings.Join(p.Value.Subtopics, ", ")}
 		for i, topic := range cfg.Interests.Topics {
 			if !strings.EqualFold(topic.Topic, p.Value.Topic) {
 				continue
 			}
 			choice.Selected = true
 			choice.Name = topic.Topic
+			choice.Detail = strings.Join(topic.Subtopics, ", ")
 			choice.Version = itemVersion(topic)
 			choice.Edited = topic.Topic != p.Value.Topic || topic.Note != p.Value.Note || topic.Priority != p.Value.Priority || !slices.Equal(topic.Subtopics, p.Value.Subtopics)
 			choice.Action = fmt.Sprintf("/setup/interest/%d/remove", i)
 			break
 		}
-		if setup || !choice.Selected {
-			rows = append(rows, choice)
-		}
+		rows = append(rows, choice)
 	}
 	return rows
 }
 
+type preferenceLink struct {
+	Key, Label, URL, Description, Summary string
+}
+type preferenceGroup struct {
+	Name  string
+	Links []preferenceLink
+}
+
+func quantity(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d %s", n, noun)
+}
+
+// The phone index describes each section in full. The sidebar keeps the same
+// destinations and gives shorter summaries beside the active form.
+func (p settingsPage) Navigation() []preferenceGroup {
+	topics := p.Settings.Interests.Topics
+	n := len(topics)
+	subtopics := 0
+	for _, item := range topics {
+		subtopics += len(item.Subtopics)
+	}
+	interests := quantity(n, "topic")
+	if subtopics > 0 {
+		interests += " · " + quantity(subtopics, "subtopic")
+	}
+	sources, enabled := "No sources yet", "No sources yet"
+	if total := len(p.Settings.Sources); total > 0 {
+		sources = fmt.Sprintf("%d enabled · %d disabled", p.Enabled, total-p.Enabled)
+		enabled = fmt.Sprintf("%d of %d enabled", p.Enabled, total)
+	}
+	interval, timing := "Off", "Automatic collection off"
+	if p.CollectionRunning {
+		interval, timing = "Collecting now", "Collecting now"
+	} else if !p.ScheduleDisabled {
+		amount, unit := scheduleParts(p.Settings.Schedule.Every)
+		interval = fmt.Sprintf("Every %d %s", amount, unit)
+		if amount == 1 {
+			interval = "Every " + strings.TrimSuffix(unit, "s")
+		}
+		next := strings.TrimPrefix(nextCollectionLabel(p.NextCollection), "Next collection ")
+		switch {
+		case strings.HasPrefix(next, "today "):
+			next = "Next " + strings.TrimPrefix(next, "today ")
+		case strings.HasPrefix(next, "tomorrow "):
+			next = "Tomorrow " + strings.TrimPrefix(next, "tomorrow ")
+		}
+		timing = interval + " · " + next
+	}
+	score := fmt.Sprintf("%d/100", p.Settings.Interests.Threshold)
+	style := p.Style + " · " + p.Theme
+	connection := "Linkwarden off"
+	if p.Settings.Linkwarden.Enabled {
+		connection = "Linkwarden connected"
+	}
+	return []preferenceGroup{
+		{"Content", []preferenceLink{
+			{"interests", "Interests", "/settings/interests", quantity(n, "interest"), interests},
+			{"sources", "Sources", "/settings/sources", sources, enabled},
+			{"digest", "Digest", "/settings/digest", "Minimum reading priority " + score, "Minimum score " + score},
+		}},
+		{"Collection", []preferenceLink{{"schedule", "Schedule", "/settings/schedule", timing, interval}}},
+		{"Preferences", []preferenceLink{{"appearance", "Appearance", "/settings/appearance", style, style}}},
+		{"Connections", []preferenceLink{{"linkwarden", "Integrations", "/settings/integrations", connection, connection}}},
+	}
+}
+
+// Even an ordinary feed path can contain a private subscription token.
+// Search the origin only, never copy the full URL into the list.
+func sourceSearchOrigin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.Scheme == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
 func sourceDetail(src domain.Source) string {
+	kind := "RSS"
 	if src.Newsletter != nil {
-		return "Newsletter · " + src.Newsletter.Folder
+		kind = "Newsletter"
+	} else if src.Roundup {
+		kind = "RSS roundup"
 	}
-	if u, err := url.Parse(src.URL); err == nil {
-		return "RSS · " + u.Hostname()
+	parts := []string{kind}
+	if u, err := url.Parse(src.URL); err == nil && u.Host != "" {
+		parts = append(parts, u.Host)
 	}
-	return "RSS"
+	if src.Newsletter != nil && src.Newsletter.Folder != "" {
+		parts = append(parts, src.Newsletter.Folder)
+	}
+	return strings.Join(parts, " · ")
 }
 
 func priorities(cfg store.Configuration) []int {
@@ -137,17 +222,37 @@ func priorities(cfg store.Configuration) []int {
 	return levels
 }
 
-func schedulePreview(s config.CollectionSchedule, now time.Time) string {
+type scheduledRun struct {
+	Day  string
+	Time string
+}
+
+type collectionPreview struct {
+	Day  string
+	Runs []scheduledRun
+}
+
+func schedulePreview(s config.CollectionSchedule, now time.Time) *collectionPreview {
 	if s.Every == 0 {
-		return "Automatic collection is off. Only manual runs will collect articles."
+		return nil
 	}
-	var labels []string
+	next := now
+	view := &collectionPreview{}
 	for range 3 {
-		next := s.At.NextEvery(now, s.Every)
-		labels = append(labels, next.Format("Mon 15:04 MST"))
-		now = next
+		next = s.At.NextEvery(next, s.Every)
+		day := next.Format("Mon 2 Jan")
+		switch calendarDate(next) {
+		case calendarDate(now):
+			day = "Today"
+		case calendarDate(now.AddDate(0, 0, 1)):
+			day = "Tomorrow"
+		}
+		view.Runs = append(view.Runs, scheduledRun{day, next.Format("15:04")})
 	}
-	return "Upcoming runs · " + strings.Join(labels, " · ")
+	if view.Runs[0].Day == view.Runs[2].Day {
+		view.Day = view.Runs[0].Day
+	}
+	return view
 }
 
 func (s *Server) handleSchedulePreview(w http.ResponseWriter, r *http.Request) {
@@ -157,16 +262,70 @@ func (s *Server) handleSchedulePreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Check the repeat interval and daily start.", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprint(w, schedulePreview(schedule, time.Now()))
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(schedulePreview(schedule, time.Now()))
+}
+
+// Only the kind of write and a stable row reference cross the redirect.
+// Display names always come from the returned configuration.
+func (p settingsPage) savedNotice(value string) string {
+	action, key, _ := strings.Cut(value, ":")
+	switch action {
+	case "threshold":
+		return "Minimum score saved for the next digest."
+	case "schedule":
+		return "Schedule saved"
+	case "pause":
+		return "Automatic collection paused"
+	case "connect":
+		return "Connection successful"
+	case "disconnect":
+		return "Linkwarden turned off"
+	case "added", "saved":
+		for i, v := range p.Settings.Interests.Topics {
+			if key == fmt.Sprintf("interest-%d", i) {
+				return v.Topic + " " + action
+			}
+		}
+		for _, v := range p.Settings.Sources {
+			if key == fmt.Sprintf("source-%d", v.ID) {
+				return v.Name + " " + action
+			}
+		}
+	}
+	return ""
+}
+
+func savedEntry(w http.ResponseWriter, r *http.Request, target string, added bool) {
+	page, key, ok := strings.Cut(target, "#")
+	if !ok || !strings.HasPrefix(page, "/settings/") {
+		http.Redirect(w, r, target, http.StatusSeeOther)
+		return
+	}
+	action := "saved"
+	if added {
+		action = "added"
+	}
+	savedRedirect(w, r, target, "settings_success", action+":"+key)
 }
 
 func (s *Server) preparePreferences(r *http.Request, p *settingsPage, name string) error {
 	if p.Error != "" {
 		p.InvalidField = p.errorField()
 	}
-	p.Saved = r.URL.Query().Get("saved") == "1" && p.Error == ""
 	p.ServerTime = time.Now().Format("Mon 2 Jan 15:04 MST")
+	if name == "settings_sources.html" {
+		ids := make([]int64, 0, len(p.Settings.Sources))
+		for _, src := range p.Settings.Sources {
+			ids = append(ids, src.ID)
+		}
+		reports, err := s.reports.SourceCollectionFailures(r.Context(), ids)
+		if err != nil {
+			return err
+		}
+		p.CollectionReports = reports
+	}
+	p.LegacyConnection = r.URL.Path == "/settings/linkwarden" && r.PostForm.Get("return_section") != "integrations"
 	p.Preview = schedulePreview(p.Settings.Schedule, time.Now())
 	for _, src := range p.Settings.Sources {
 		if src.Enabled {
@@ -175,11 +334,7 @@ func (s *Server) preparePreferences(r *http.Request, p *settingsPage, name strin
 	}
 	p.SetupList = name == "setup_interests.html" || name == "setup_sources.html"
 	p.Suggestions = suggestions(p.Settings, name == "source.html" || name == "setup_sources.html", p.SetupMode)
-	if name == "source.html" || name == "interest_form.html" {
-		// Add pages only offer unconfigured presets. A selected preset
-		// belongs on the setup list, where it can be safely toggled.
-		p.Suggestions = slices.DeleteFunc(p.Suggestions, func(v suggestion) bool { return v.Selected })
-	}
+
 	if name == "settings_digest.html" {
 		if p.Error == "" {
 			p.ThresholdInput = strconv.Itoa(p.Settings.Interests.Threshold)

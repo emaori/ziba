@@ -1,0 +1,29 @@
+:root {
+  --ink: #1b1b1a;
+  --ink-soft: #5f5f5c;
+  --rule: #dedcd6;
+  --paper: #fbfaf7;
+  --card: #ffffff;
+  --accent: #8a4b2a;
+  --measure: 672px;
+  --body-font: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --heading-font: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --text-size: 16px;
+  --line-height: 1.6;
+  --title-size: 20px;
+  --card-gap: 20px;
+  --card-padding: 20px;
+  --card-radius: 3px;
+  --button-radius: 3px;
+  --button-height: 33px;
+  --card-border: 1px;
+}
+
+:root[data-theme="dark"] {
+    --ink: #e9e7e2;
+    --ink-soft: #a3a099;
+    --rule: #33322f;
+    --paper: #17171a;
+    --card: #1e1e21;
+    --accent: #d99873;
+}

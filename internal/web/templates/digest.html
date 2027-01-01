@@ -1,26 +1,19 @@
 {{define "content"}}
   {{$total:=add .Digest.Read (len .Digest.Articles)}}
-  <section class="issue-strip">
-    {{if not .Digest.Date.IsZero}}<time datetime="{{isoDate .Digest.Date}}">{{.Digest.Date.Format "Mon 2 Jan"}}</time>{{end}}
-    <h1>Last 24 hours</h1><span>By reading priority</span>
-    <div class="remaining"><span aria-live="polite"><strong data-read>{{.Digest.Read}}</strong> of {{$total}} read</span>
-    <progress aria-label="Articles read" value="{{.Digest.Read}}" max="{{if $total}}{{$total}}{{else}}1{{end}}"></progress></div>
-  </section>
-  <div data-queue>
-  {{range .Digest.Articles}}{{template "card" (card . $)}}{{end}}
+  <section class="edition" data-queue>
+  {{range $i, $article := .Digest.Articles}}{{template "card" (card $article $ $i)}}{{end}}
   {{if $total}}
-    <section data-completed {{if .Digest.Articles}}hidden{{end}}><h2>You’re all caught up</h2><p>Browse <a href="/day">by day</a> or revisit the <a href="/archive">archive</a>.</p></section>
+    <section class="caught-up" data-completed {{if .Digest.Articles}}hidden{{end}}><h2>You’re all caught up.</h2><p>You’ve marked every story in this digest as read.</p></section>
   {{else}}
-    <section class="empty-digest" data-empty-digest>
+    <section class="caught-up empty-digest" data-empty-digest>
     {{if .CollectionRunning}}<h2>Preparing your digest…</h2>
     {{else if .AllDisabled}}<h2>All sources are disabled</h2><p><a href="/settings/sources">Enable a source</a> to collect articles.</p>
     {{else if .Digest.Date.IsZero}}<h2>Waiting for the first collection</h2>
       <p>{{if .ScheduleDisabled}}Automatic collection is off. Start a manual run or <a href="/settings/schedule">set a schedule</a>.{{else}}{{nextCollectionLabel .NextCollection}}.{{end}}</p>
-    {{else}}<h2>Nothing new to show yet</h2>
-      <p>No unread articles from the last 24 hours meet the digest criteria yet.</p>{{end}}
-    <p><a href="/archive">Browse the archive</a> · <a href="/">Refresh this page</a></p>
+    {{else}}<h2>Nothing new yet.</h2>
+      <p>No articles meet your digest criteria yet.</p>{{end}}
+    {{if or .CollectionRunning .AllDisabled .Digest.Date.IsZero}}<p><a href="/archive">Browse the archive</a> · <a href="/">Refresh this page</a></p>{{end}}
     </section>
   {{end}}
-  </div>
-  {{if .Digest.Articles}}{{template "backToTop" .}}{{end}}
+  </section>
 {{end}}

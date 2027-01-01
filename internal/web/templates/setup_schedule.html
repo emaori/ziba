@@ -1,7 +1,15 @@
-{{define "content"}}<section class="setup-page">
-{{template "setupSteps" .}}
-<header class="setup-heading">{{template "digest-art" .}}<p class="step">Step 3 of 3</p><h1>When should Ziba update?</h1>
-<p>Every run collects articles, processes them and refreshes the last-24-hours digest.</p></header>
-{{template "formError" .}}
-{{if not .Enabled}}<p role="status">All sources are disabled. <a href="/setup/sources">Enable a source</a> to collect articles.</p>{{end}}
-{{template "schedule" .}}</section>{{end}}
+{{define "content"}}
+<div class="setup-flow setup-page">
+  {{template "setupSteps" .}}
+  <section class="settings-page individual">
+    <header class="setup-heading">
+      <h1>When should Ziba update?</h1>
+      <p class="note">Each collection checks your sources and refreshes your digest.</p>
+      {{template "digest-art" .}}
+    </header>
+    {{template "formError" .}}
+    {{if not .Enabled}}<p role="status">All sources are disabled. <a href="/setup/sources">Enable a source</a> to collect articles.</p>{{end}}
+    {{template "schedule" .}}
+  </section>
+</div>
+{{end}}

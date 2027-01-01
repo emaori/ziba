@@ -86,6 +86,9 @@ successfully without skips and each listed identity must pass exactly once.
 - `TestNewsletterOriginsSurviveDeduplication`
 - `TestInterestThresholdPersistence`
 - `TestFinishSetupQueuesFirstCollectionOnce`
+- `TestSourceCollectionFailures`
+- `TestSourceCollectionFailures/selection`
+- `TestSourceCollectionFailures/lifecycle`
 - `TestReadingActivity`
 - `TestReadingActivity/inactive`
 - `TestReadingActivity/mark_dates`
@@ -244,9 +247,20 @@ report outside Go test selection. Verify these outcomes.
    health and AI usage display defaults and switches. Verify independent
    five-date paging in both directions across 30 dates, 20 distinct sources
    per collection date, selected-day labels and figures, interest-token rows,
-   stable totals, keyboard fragment focus and Back. Repeat narrow and enlarged.
+   stable totals, keyboard fragment focus and Back. Require a readable
+   Interests panel and unbroken sample labels on its list and detail pages.
+   After two **Show 10 more** actions, follow a third-batch reader link and
+   check that Back restores the expansion, focus and scroll position. Only
+   one adjacent batch of ten summaries is needed to restore this position.
+   Repeat narrow and enlarged.
 4. Confirm prompt errors for missing articles and unavailable storage,
-   including Statistics (404/500).
+   including Statistics (404/500). Check the default magazine’s type, masthead
+   divider, accent, progress, interest labels and story rules. Switch styles
+   through the desktop menu or phone sheet. Verify the headline and paper
+   colors of all four styles and the Pixel-only credit. Confirm hover on the
+   desktop style picker before opening and after Escape. On By day and
+   Archive, reject a read request, verify the error without success feedback,
+   then retry and check both read and unread messages and toggle focus.
 
 On desktop and at 390 and 320px, check six distinct Settings labels and URLs
 (Interests, Sources, Digest, Schedule, Appearance and Integrations). Check both
@@ -256,12 +270,17 @@ link into view. Require a 44px minimum link height. Traverse all six with
 Tab and Shift+Tab. Enter must open each matching pane, update its current
 selection and show the expected heading and usable controls. Check the
 filter choices and matching counts after a source edit or cancellation.
-On phones, follow Settings back to
-the same visible, focused index link with and without scripts. Check the
+On phones check word-wise source search, disabled empty results, chip focus,
+Reset and Discard focus on the three explicit-save preferences. Follow
+Settings back to the same visible, focused index link with and without scripts. Check the
 Digest minimum and explanation and return to Sources for the capture.
 In isolated controls, duplicate a destination, substitute a label, clip a
 summary inside a nested wrapper, hide a heading or form, or block Enter. Each must fail its matching assertion and pass when
-restored.
+restored. Also collapse the Statistics Interests panel to zero width on the
+list and detail pages. The explicit width assertion must catch the defect
+even if the viewport itself has no horizontal overflow. Challenge the
+magazine assertions by changing the default wordmark weight or removing
+the progress rule. Restore each controlled change before retesting.
 
 Document client width must match the configured
 viewport and contain the scroll width. Mobile `innerWidth` can grow around

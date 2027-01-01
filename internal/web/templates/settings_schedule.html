@@ -1,5 +1,9 @@
 {{define "content"}}{{template "preferences" .}}{{end}}
-{{define "preference"}}<h2>Collection schedule</h2>
-<p>Choose when Ziba collects articles and refreshes the last-24-hours digest.</p>
-{{template "formError" .}}
-{{template "schedule" .}}{{end}}
+{{define "preference"}}
+<section class="settings-page individual">
+  <h1>Schedule</h1>
+  <p class="note">Each collection checks enabled sources and refreshes the digest.</p>
+  {{template "formError" .}}
+  {{template "schedule" .}}
+</section>
+{{end}}
