@@ -1317,23 +1317,32 @@ func TestScriptIsLoadedAndDeferred(t *testing.T) {
 		if !strings.Contains(body, `<script src="/static/`+name+`.js" defer></script>`) {
 			t.Errorf("missing deferred %s script", name)
 		}
+		if strings.Index(body, "/static/app.js") > strings.Index(body, "/static/"+name+".js") {
+			t.Errorf("shared app helpers must load before %s", name)
+		}
 	}
 }
 
 func TestStaticAssetsAreRevalidatedAfterAnUpgrade(t *testing.T) {
 	handler := newTestServer(t, &fakeStore{})
-	req := httptest.NewRequest(http.MethodGet, "/static/app.js", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	for _, name := range []string{"appearance", "app", "menus", "reading", "preferences", "activity"} {
+		req := httptest.NewRequest(http.MethodGet, "/static/"+name+".js", nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
-	}
-	if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
-		t.Errorf("Cache-Control = %q, want no-cache", got)
-	}
-	if got := strings.Count(rec.Body.String(), "form.submit()"); got != 1 {
-		t.Errorf("form.submit() count = %d, want only the date-picker submission", got)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200", name, rec.Code)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+			t.Errorf("%s Cache-Control = %q, want no-cache", name, got)
+		}
+		want := 0
+		if name == "menus" {
+			want = 1 // Only the date picker submits directly.
+		}
+		if got := strings.Count(rec.Body.String(), "form.submit()"); got != want {
+			t.Errorf("%s form.submit() count = %d, want %d", name, got, want)
+		}
 	}
 }
 

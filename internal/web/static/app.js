@@ -12,37 +12,70 @@
   } catch {}
   let interacted = false;
   window.addEventListener('pointerdown', () => { modality = 'pointer'; interacted = true; }, true);
-  window.addEventListener('keydown', () => { modality = 'keyboard'; interacted = true; }, true);
+  window.addEventListener('keydown', () => {
+    modality = 'keyboard';
+    interacted = true;
+    document.activeElement?.removeAttribute('data-pointer-return');
+  }, true);
   window.addEventListener('wheel', () => { interacted = true; }, {capture:true, passive:true});
   window.addEventListener('pagehide', () => {
     try { if (modality) sessionStorage.setItem(key,modality); } catch {}
   });
-  window.zibaRestoreFocus = (target, preventScroll = true) => {
+  function restoreFocus(target, preventScroll = true) {
     const options = {preventScroll};
     if (modality && !target.matches('input,textarea,[contenteditable]')) options.focusVisible = modality === 'keyboard';
     target.focus(options);
-  };
+    // Firefox can retain :focus-visible on an anchor focused by fragment
+    // navigation, even after focusVisible:false. Limit the correction to
+    // this restored link, until blur or the very next keyboard action.
+    if (modality === 'pointer' && target.matches('a[href]') &&
+        document.activeElement === target && !target.hasAttribute('data-pointer-return')) {
+      target.setAttribute('data-pointer-return','');
+      target.addEventListener('blur', () => target.removeAttribute('data-pointer-return'), {once:true});
+    }
+  }
+
+  // Consume the same one-shot receipt as the inline fallback, outside layout.
+  let toastTimer;
+  function toast(message) {
+    clearTimeout(toastTimer);
+    document.querySelector('#toast')?.remove();
+    const toast = document.createElement('div');
+    toast.id = 'toast';
+    toast.setAttribute('role','status');
+    document.body.append(toast);
+    requestAnimationFrame(() => {
+      if (!toast.isConnected) return;
+      toast.textContent = message;
+      toastTimer = setTimeout(() => toast.remove(),2600);
+    });
+  }
+
+  // A dependent controller starts only when its shared functions are ready.
+  // Leave native forms and links in place if this script did not load.
+  function icon(name) {
+    const icons = document.querySelector('#icons')?.content;
+    return icons?.querySelector('[data-icon="'+name+'"] svg')?.cloneNode(true) || document.createDocumentFragment();
+  }
+  window.zibaUI = {icon, toast, restoreFocus};
+
+  const receipt = document.querySelector('.article-notice,[data-saved]');
+  if (receipt) {
+    receipt.remove();
+    window.addEventListener('pageshow',() => toast(receipt.textContent),{once:true});
+  }
   const historyNavigation = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
   // Fragment navigation focuses links before pageshow. Supply the pointer
   // modality now, since focusing an already active link does not change it.
   document.addEventListener('DOMContentLoaded', () => {
     if (historyNavigation || interacted || !location.hash || modality !== 'pointer' || document.activeElement !== document.body) return;
     const target = document.getElementById(location.hash.slice(1));
-    if (target?.matches('a[href],button,[tabindex="-1"]')) window.zibaRestoreFocus(target);
+    if (target?.matches('a[href],button,[tabindex="-1"]')) restoreFocus(target);
   }, {once:true});
   window.addEventListener('pageshow', event => {
     if (historyNavigation || event.persisted || interacted || location.hash || document.activeElement !== document.body) return;
     document.querySelector('main')?.focus({preventScroll:true});
   }, {once:true});
-
-  // Choosing a date navigates, instead of asking for a second click on "Show".
-  var datePicker = document.querySelector('.daypick input[type=date]');
-  if (datePicker) {
-    datePicker.form.querySelector('button[type=submit]').hidden = true;
-    datePicker.addEventListener('change', function () {
-      this.form.submit();
-    });
-  }
 
   document.addEventListener('change', function (event) {
     if (event.target.matches('[data-source-type]')) {
@@ -51,12 +84,6 @@
   });
 
   document.querySelectorAll('[data-source-card]').forEach(toggleSourceFields);
-
-  var linkwardenAuth = document.querySelector('[data-linkwarden-auth]');
-  if (linkwardenAuth) {
-    linkwardenAuth.addEventListener('change', toggleLinkwardenAuth);
-    toggleLinkwardenAuth();
-  }
 
   document.querySelectorAll('[data-tag-picker]').forEach(function (picker) {
     var input = picker.querySelector('[data-tag-input]');
@@ -198,15 +225,4 @@
       });
     });
   }
-
-  function toggleLinkwardenAuth() {
-    document.querySelectorAll('[data-linkwarden-fields]').forEach(function (fields) {
-      var hidden = fields.dataset.linkwardenFields !== linkwardenAuth.value;
-      fields.hidden = hidden;
-      fields.querySelectorAll('input').forEach(function (field) {
-        field.disabled = hidden;
-      });
-    });
-  }
-
 })();

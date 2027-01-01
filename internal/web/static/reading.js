@@ -1,28 +1,9 @@
 (() => {
+  if (!window.zibaUI) return;
   const narrow = matchMedia('(max-width:670px)');
   const reduced = matchMedia('(prefers-reduced-motion:reduce)');
   const strip = document.querySelector('.issue-strip');
   const queue = document.querySelector('[data-queue]');
-  // Consume the same one-shot receipt as the inline fallback, outside layout.
-  let toastTimer;
-  window.zibaToast = message => {
-    clearTimeout(toastTimer);
-    document.querySelector('#toast')?.remove();
-    const toast = document.createElement('div');
-    toast.id = 'toast';
-    toast.setAttribute('role','status');
-    document.body.append(toast);
-    requestAnimationFrame(() => {
-      if (!toast.isConnected) return;
-      toast.textContent = message;
-      toastTimer = setTimeout(() => toast.remove(),2600);
-    });
-  };
-  const receipt = document.querySelector('.article-notice,[data-saved]');
-  if (receipt) {
-    receipt.remove();
-    window.addEventListener('pageshow',() => window.zibaToast(receipt.textContent),{once:true});
-  }
   const inset = () => (strip?.offsetHeight || 0) + 10;
   // All effects are optional. Rendering, reading position and Undo stay synchronous.
 
@@ -362,7 +343,7 @@
     undo.dataset.undo = '';
     dismiss.dataset.dismiss = '';
     dismiss.setAttribute('aria-label','Dismiss');
-    dismiss.append(window.zibaIcon('close'));
+    dismiss.append(window.zibaUI.icon('close'));
     notice.append(message,undo,dismiss);
     previous = notice;
     row.replaceWith(notice);
@@ -448,7 +429,7 @@
         const button = other.querySelector('button');
         const label = button.textContent.trim();
         button.textContent = button.dataset.altLabel;
-        if (button.classList.contains('mark-link')) button.prepend(window.zibaIcon(read ? 'restore' : 'check'),' ');
+        if (button.classList.contains('mark-link')) button.prepend(window.zibaUI.icon(read ? 'restore' : 'check'),' ');
         button.dataset.altLabel = label;
         other.action = action.replace(/(un)?archive$/,read?'unarchive':'archive');
       }
@@ -456,7 +437,7 @@
         row.classList.toggle('read',read);
         row.classList.toggle('already-read',read);
         form.querySelector('button').focus({preventScroll:true});
-        window.zibaToast(read ? 'Marked read' : 'Marked unread');
+        window.zibaUI.toast(read ? 'Marked read' : 'Marked unread');
         return;
       }
       const marker = document.querySelector('.read-marker');
@@ -538,7 +519,7 @@
         if (!document.activeElement.matches('body,main') && !row.contains(document.activeElement)) return;
         scrollBy(0,row.getBoundingClientRect().top-saved.y);
         const control = returnControl(row,saved);
-        window.zibaRestoreFocus(control);
+        window.zibaUI.restoreFocus(control);
         const bounds = control.getBoundingClientRect();
         const stripBottom = strip?.getBoundingClientRect().bottom || 0;
         if (!row.matches('.entries li, .entries tr') && (bounds.top < stripBottom+6 || bounds.bottom > innerHeight-6)) {

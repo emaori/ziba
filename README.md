@@ -75,10 +75,12 @@ can return to zero. Add at least one entry on each step to finish.
    Clear **Collect when I finish setup** to skip the immediate run.
 
 Settings opens a grouped index on phones and Interests beside the navigation
-on wider screens. Interests and Sources match each search word in any order
-and offer quick changes with Undo. Source search includes the name, type,
-server origin and mailbox folder. Private feed paths and query strings stay
-out of the index. If a switch changes a source so it no longer matches the current filters,
+on wider screens. With JavaScript, Interests and Sources match each search
+word in any order and offer quick changes with Undo. Without scripts, browse
+the full lists and use the ordinary edit, priority and collection forms.
+Source search includes the name, type, server origin and mailbox folder.
+Private feed paths and query strings stay out of the index. If a switch
+changes a source so it no longer matches the current filters,
 its row stays visible until you undo, dismiss or change the filters. Counts
 include only matching sources. Saving or cancelling an edit preserves your
 filters and reveals the returned entry. Use Digest for the next minimum score,
@@ -87,6 +89,9 @@ Integrations for Linkwarden. **Collection failed · View report** under a
 source opens its latest unresolved collection report, even when the source
 is disabled. Closing or recovering a report removes it from consideration.
 The existing `/settings/linkwarden` address still works.
+
+**Discard changes** restores saved preferences. After a rejected save it
+loads a fresh copy of the section without sending any form values.
 
 Each manual or scheduled run copies saved sources when it builds its runner.
 Disabling a source preserves its articles and origins. A running job can still

@@ -1,6 +1,6 @@
 (() => {
   const main = document.querySelector('main');
-  if (!main) return;
+  if (!window.zibaUI || !main) return;
   // The fragment is a native fallback. Restore the exact index position
   // where possible after the destination has been visited.
   const index = main.querySelector('.settings-index nav');
@@ -14,7 +14,7 @@
     window.addEventListener('pageshow',() => {
       const link = document.getElementById(location.hash.slice(1));
       if (!link || !index.contains(link) || ![document.body,link].includes(document.activeElement)) return;
-      window.zibaRestoreFocus(link);
+      window.zibaUI.restoreFocus(link);
       try {
         const saved = JSON.parse(sessionStorage.getItem(key));
         sessionStorage.removeItem(key);
@@ -106,7 +106,7 @@
 
   const list = document.querySelector('.management');
   const filters = list?.querySelector('.filters');
-  if (filters) {
+  if (filters && window.zibaChoices) {
     const sources = list.dataset.list === 'sources';
     const container = list.querySelector('.entries');
     const rows = [...container.children], search = filters.querySelector('input');
@@ -122,7 +122,6 @@
         select.dispatchEvent(new Event('change'));
       }
     } catch {}
-    filters.hidden = false;
     const index = new Map(rows.map(row => [row,row.dataset.search.toLowerCase()]));
     const searchTerms = () => search.value.trim().toLowerCase().split(/\s+/);
     let terms = searchTerms();
@@ -158,7 +157,7 @@
           if (!label) continue;
           const chip = document.createElement('button');
           const caption = label === select.value ? select.selectedOptions[0].label : label;
-          chip.append(caption, ' ', window.zibaIcon('close'));
+          chip.append(caption, ' ', window.zibaUI.icon('close'));
           chip.setAttribute('aria-label','Remove ' + caption + ' filter');
           chip.onclick = () => {
             clear();
@@ -273,7 +272,7 @@
           exception = matches(row,status,select.value) ? null : row;
           apply();
           if (undo) {
-            window.zibaToast('Change undone');
+            window.zibaUI.toast('Change undone');
           } else {
             notice=document.createElement('div'); notice.className='manage-notice confirmation';
             const message=document.createElement('span');
@@ -282,7 +281,7 @@
             const button=document.createElement('button'); button.textContent='Undo'; button.dataset.revert='';
             button.onclick=() => {if (!saving) {set(previous); save(true);}};
             const dismiss=document.createElement('button');
-            dismiss.setAttribute('aria-label','Dismiss'); dismiss.dataset.closeNotice=''; dismiss.append(window.zibaIcon('close'));
+            dismiss.setAttribute('aria-label','Dismiss'); dismiss.dataset.closeNotice=''; dismiss.append(window.zibaUI.icon('close'));
             dismiss.onclick=() => {
               if (saving) return;
               filterChanged();
@@ -310,12 +309,28 @@
     // filter. Show just that entry until the next deliberate filter change.
     const target = document.getElementById(location.hash.slice(1));
     if (rows.includes(target) && !matches(target,status,select.value)) exception = target;
+    window.zibaChoices.enhanceSelect(select);
+    filters.hidden = false;
     apply();
-    if (rows.includes(target)) window.zibaRestoreFocus(target,false);
+    if (rows.includes(target)) window.zibaUI.restoreFocus(target,false);
   }
 
   const form=document.querySelector('[data-dirty]');
   if (!form) return;
+  const linkwardenAuth = form.querySelector('[data-linkwarden-auth]');
+  if (linkwardenAuth) {
+    linkwardenAuth.addEventListener('change', toggleLinkwardenAuth);
+    toggleLinkwardenAuth();
+  }
+  function toggleLinkwardenAuth() {
+    form.querySelectorAll('[data-linkwarden-fields]').forEach(function (fields) {
+      var hidden = fields.dataset.linkwardenFields !== linkwardenAuth.value;
+      fields.hidden = hidden;
+      fields.querySelectorAll('input').forEach(function (field) {
+        field.disabled = hidden;
+      });
+    });
+  }
   const errorLink = main.querySelector('#form-error a');
   const invalid = errorLink && document.getElementById(errorLink.hash.slice(1));
   if (invalid) {
@@ -430,14 +445,14 @@
   const state=()=> JSON.stringify([...new FormData(form)]);
   const initial=state();
   let submitted=false;
-  const explicit=!!form.querySelector('[type=reset]');
+  const discard=form.querySelector('[type=reset],[data-discard]');
   const dirty=()=>!submitted && !first && (state()!==initial || !!main.querySelector('[role=alert]'));
   function update(event) {
     preview(event);
-    if (explicit) {
+    if (discard) {
       const changed=dirty();
       save.disabled=!changed && !(form.dataset.preference==='linkwarden' && form.elements.enabled.checked);
-      form.querySelector('[type=reset]').hidden=!changed;
+      discard.hidden=!changed;
     }
   }
   update();
@@ -446,23 +461,31 @@
   function focusPreference() {
     const label=form.querySelector('label');
     label.tabIndex=-1;
-    window.zibaRestoreFocus(label,false);
+    window.zibaUI.restoreFocus(label);
+    // Keep both the label and the next Tab stop clear of the viewport
+    // edges. The number field can extend above and below its label.
+    const text=label.getBoundingClientRect();
+    const field=label.control.getBoundingClientRect();
+    const viewport=window.visualViewport;
+    const top=viewport?.offsetTop || 0;
+    const bottom=top+(viewport?.height || innerHeight);
+    const start=Math.min(text.top,field.top)-6;
+    const end=Math.max(text.bottom,field.bottom)+6;
+    if (start<top) scrollBy(0,Math.floor(start-top));
+    else if (end>bottom) scrollBy(0,Math.ceil(end-bottom));
   }
-  if (explicit && location.search==='?discard=1') {
+  if (discard && location.search==='?discard=1') {
     history.replaceState(history.state,'',location.pathname);
     focusPreference();
   }
-  form.addEventListener('reset',e=>{
-    if (main.querySelector('#form-error')) {
-      // After a rejected save the rendered defaults are the attempted values.
-      e.preventDefault();
-      submitted=true;
-      const path=range ? '/settings/digest' : form.elements.return_section ? '/settings/integrations' : location.pathname;
-      // A fragment alone would stay on the rejected POST document when
-      // the form action and the destination share a path.
-      location.replace(path+'?discard=1');
-      return;
-    }
+  if (discard?.matches('a')) discard.addEventListener('click',e=>{
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button!==0) return;
+    e.preventDefault();
+    submitted=true;
+    // Force a GET even when the rejected POST used the same path.
+    location.replace(discard.pathname+'?discard=1');
+  });
+  form.addEventListener('reset',()=>{
     // The browser restores default values after dispatching the reset event.
     requestAnimationFrame(() => {
       form.elements.auth?.dispatchEvent(new Event('change'));

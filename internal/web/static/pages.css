@@ -993,7 +993,7 @@ html[data-pixel] .setup-option { border-radius: 2px; }
 .setting-link strong { font: 600 1rem/1.35 var(--news-font); }
 .setting-link span { color: var(--ink-soft); text-align: right; }
 .setting-link svg { width: 20px; height: 20px; color: var(--ink-soft); }
-.setting-link:is(:hover,:focus-visible) :is(strong,svg) { color: var(--accent); }
+.setting-link:is(:hover,:focus-visible:where(:not([data-pointer-return]))) :is(strong,svg) { color: var(--accent); }
 .setting-link:active { background: var(--tint); }
 .settings-shell {
   display: grid;

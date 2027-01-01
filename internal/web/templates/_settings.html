@@ -37,7 +37,17 @@
 {{end}}
 {{define "preferences"}}{{template "settingsNav" .}}{{end}}
 
-{{define "save"}}<div class="preference-actions"><button class="button" type="submit">{{.}}</button><button class="text-action" type="reset">Discard changes</button></div>{{end}}
+{{define "save"}}
+<div class="preference-actions">
+  <button class="button" type="submit">{{if eq .SettingsSection "digest"}}Save score{{else if eq .SettingsSection "schedule"}}Save schedule{{else}}Test and save{{end}}</button>
+  {{if .Error}}
+    {{/* Reset would restore rejected POST values. Reload only the saved section. */}}
+    <a class="text-action" data-discard href="/settings/{{if and (eq .SettingsSection "linkwarden") (not .LegacyConnection)}}integrations{{else}}{{.SettingsSection}}{{end}}">Discard changes</a>
+  {{else}}
+    <button class="text-action" type="reset">Discard changes</button>
+  {{end}}
+</div>
+{{end}}
 
 {{define "setupSteps"}}
 <nav class="setup-progress" aria-label="Setup progress">
@@ -237,7 +247,7 @@
       <p class="help" id="first-effect" data-first data-enabled="{{.Enabled}}" role="status">Start one collection after setup, independently of automatic collection.</p>
     </div>
     <div class="setup-actions"><button type="submit" class="quiet-action" name="back" value="sources">{{template "icon" "back"}} Back</button><button class="button">Finish setup</button></div>
-  {{else}}{{template "save" "Save schedule"}}{{end}}
+  {{else}}{{template "save" .}}{{end}}
 </form>
 {{end}}
 

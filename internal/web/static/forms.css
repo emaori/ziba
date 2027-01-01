@@ -6,10 +6,12 @@ html:not([data-pixel]) .pixel-credit,
 .section-links:not(.measured) { flex-wrap: wrap; }
 .digest-tools > summary { cursor: pointer; }
 .digest-tools[open] > :is(div,form) {
-  position: absolute;
+  position: fixed;
   z-index: 8;
-  right: 0;
-  top: 100%;
+  right: 1rem;
+  bottom: 1rem;
+  max-height: 60dvh;
+  overflow-y: auto;
   width: min(18rem, 100vw - 2rem);
   background: var(--card);
   border: 1px solid var(--hairline);
@@ -21,14 +23,15 @@ details.digest-tools { position: relative; }
 .digest-tools[open] > div a { display: flex; align-items: center; gap: .75rem; min-height: 44px; }
 .digest-menu .options, .digest-menu .options > :is(div,form):not([class]) { display: contents; }
 :where([data-article],.entries article, .reader) { scroll-margin-block: calc(var(--strip-height,0px) + 10px) 1rem; }
-[tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
+[tabindex="-1"]:focus:not(:focus-visible),
+a[data-pointer-return]:focus-visible,
+.phone-breakdown .figure-main:has(a[data-pointer-return]:focus-visible) { outline: none; }
 .visually-hidden { position: absolute; clip-path: inset(50%); height: 1px; width: 1px; overflow: hidden; white-space: nowrap; }
 .action-error { display: block; color: var(--negative,var(--accent)); font: .9rem/1.4 var(--news-font); }
 .story-actions .action-error { flex-basis: 100%; }
-@media (scripting: none) {
-  .masthead:has(details[open]), .story:has(details[open]) { position: relative; z-index: 6; }
-  .digest-tools[open] > :is(div,form) { position: fixed; top: auto; right: 1rem; bottom: 1rem; max-height: 60dvh; overflow-y: auto; }
-}
+/* An enhanced menu moves its contents into the dialog. Until then,
+   keep the native disclosure above the rest of the page. */
+:is(.masthead,.story):has(details[open] > :is(div,form)) { position: relative; z-index: 6; }
 summary.menu-trigger { text-align: center; }
 :is(.navigation, .extras) summary.menu-trigger { font: 400 13.33333px Arial; }
 .reader :is(.finish form.inline, form.inline:has(.read-marker)) { display: contents; }

@@ -42,6 +42,13 @@ func (s *browserSmokeStore) Article(_ context.Context, id int64) (domain.Article
 	return s.article, nil
 }
 
+func (s *browserSmokeStore) SaveConfiguration(ctx context.Context, interests config.Interests, sources []domain.Source) error {
+	if s.fail {
+		return fmt.Errorf("synthetic unavailable configuration write")
+	}
+	return s.configurableFakeStore.SaveConfiguration(ctx, interests, sources)
+}
+
 func (s *browserSmokeStore) SetArchived(_ context.Context, id int64, archived bool) error {
 	for i := range s.articles {
 		if s.articles[i].ID != id {

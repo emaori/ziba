@@ -2,7 +2,7 @@
 // hosts the live controls without cloning their state or tab stops.
 (() => {
   const panel = document.querySelector('#choices');
-  if (!panel?.showModal) return;
+  if (!window.zibaUI || !panel?.showModal) return;
   const phone = matchMedia('(max-width: 670px)');
   const options = panel.querySelector('.options');
   const close = panel.querySelector('header button');
@@ -162,7 +162,7 @@
     };
   });
 
-  document.querySelectorAll('select[data-view]').forEach(select => {
+  function enhanceSelect(select) {
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'view-choice menu-trigger';
@@ -174,7 +174,7 @@
       const current = select.selectedOptions[0]?.textContent || '';
       const text = document.createElement('span');
       text.textContent = current;
-      trigger.replaceChildren(text,window.zibaIcon('down'));
+      trigger.replaceChildren(text,window.zibaUI.icon('down'));
       trigger.setAttribute('aria-label', label + ', ' + current);
     }
     trigger.onclick = () => {
@@ -186,7 +186,7 @@
         row.dataset.choice = option.index;
         const text = document.createElement('span');
         text.textContent = option.label;
-        row.append(text,window.zibaIcon('tick'));
+        row.append(text,window.zibaUI.icon('tick'));
         row.disabled = option.disabled;
         row.setAttribute('aria-pressed',String(option.selected));
         row.onclick = () => {
@@ -214,10 +214,19 @@
       picker.append(field);
     }
     picker.append(trigger);
-    select.hidden = true;
     select.addEventListener('change', sync);
     sync();
-  });
+    select.hidden = true;
+  }
+
+  // The calendar and reports have native submit actions. Other pickers
+  // are installed by their own controller once it can handle changes.
+  document.querySelectorAll('.calendar-form select[data-view],.report-filters select[data-view]').forEach(enhanceSelect);
+  const date = document.querySelector('.daypick input[type=date]');
+  if (date) {
+    date.addEventListener('change', () => date.form.submit());
+    date.form.querySelector('button[type=submit]').hidden = true;
+  }
 
   function fitInterestSheet() {
     const viewport = window.visualViewport;
@@ -254,5 +263,5 @@
     document.fonts.ready.then(fit);
     window.addEventListener('appearance', fit);
   }
-  window.zibaChoices = {show, dismiss};
+  window.zibaChoices = {show, dismiss, enhanceSelect};
 })();

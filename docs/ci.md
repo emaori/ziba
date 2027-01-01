@@ -235,13 +235,8 @@ report outside Go test selection. Verify these outcomes.
    add a topic and source, then complete setup without collecting.
 2. Check direct original links, expandable summaries, inline mark and Undo,
    escaped reader content and persisted read state with keyboard navigation.
-   Check digest and interest totals above 50, pages of 50/50/1 cards and reload
-   after marking read. Check middle and last pages at 320px with normal and
-   doubled text, including the status row's Schedule link. After a mark,
-   resize without intervening input and check the same focus target and its
-   bounds before another click can scroll it into view. Repeat after a deliberate
-   scroll. From an expanded story, check the More actions trigger and offset
-   after Cancel and a simulated save.
+   Reload after marking read. From an expanded story or newsletter, check
+   the More actions trigger and offset after Cancel and a confirmed save.
 3. Check empty digest, configuration and Statistics. Verify seven daily totals,
    six five-day groups, date selection, ten-article paging and the System
    health and AI usage display defaults and switches. Verify independent
@@ -261,6 +256,21 @@ report outside Go test selection. Verify these outcomes.
    desktop style picker before opening and after Escape. On By day and
    Archive, reject a read request, verify the error without success feedback,
    then retry and check both read and unread messages and toggle focus.
+   Reject a valid score write in the error fixture, then discard the attempted
+   value and confirm the saved score returns. Block individual scripts and
+   all scripts to check read toggles, native selectors, preference Undo and
+   appearance submission. Verify each toggle sends one correct POST.
+5. Check digest and interest totals above 50, pages of 50/50/1 cards and
+   the empty page beyond the last result. Check middle and last pages at
+   320px with normal and doubled text, including the Schedule link. After
+   marking read, resize without intervening input and check the same focus
+   target and its bounds before another click can scroll it into view.
+   Repeat after a deliberate scroll. On phones also verify sparse dates
+   and, without scripts, stable article anchors after read changes, report
+   cancellation and Linkwarden cancellation.
+
+All five journeys are mandatory in each of the three profiles. Each of the
+15 results must pass once within the existing 20-second per-test timeout.
 
 On desktop and at 390 and 320px, check six distinct Settings labels and URLs
 (Interests, Sources, Digest, Schedule, Appearance and Integrations). Check both
@@ -270,8 +280,11 @@ link into view. Require a 44px minimum link height. Traverse all six with
 Tab and Shift+Tab. Enter must open each matching pane, update its current
 selection and show the expected heading and usable controls. Check the
 filter choices and matching counts after a source edit or cancellation.
-On phones check word-wise source search, disabled empty results, chip focus,
-Reset and Discard focus on the three explicit-save preferences. Follow
+With scripts active on phones check word-wise source search, disabled
+empty results, chip focus,
+Reset and Discard focus on the three explicit-save preferences. After
+Discard, verify the label, first control and both focus outlines fit before
+pressing Tab. Tab must reach the first control without moving the page. Follow
 Settings back to the same visible, focused index link with and without scripts. Check the
 Digest minimum and explanation and return to Sources for the capture.
 In isolated controls, duplicate a destination, substitute a label, clip a

@@ -1,6 +1,6 @@
 (() => {
   const panel = document.querySelector('.stat-shell');
-  if (!panel) return;
+  if (!window.zibaUI || !panel) return;
   const page = panel.querySelector('.stat-page');
   const section = page.dataset.statSection;
 
@@ -270,7 +270,7 @@
   };
   function moveTo(el, y) {
     if (!el || !el.getClientRects().length) return;
-    window.zibaRestoreFocus(el);
+    window.zibaUI.restoreFocus(el);
     scrollBy(0, el.getBoundingClientRect().top - Math.max(12, Math.min(innerHeight - 60, y)));
   }
   panel.addEventListener('click', event => {
@@ -307,7 +307,7 @@
     const centerFragment = () => {
       const target = document.getElementById(location.hash.slice(1));
       if (!target || !page.contains(target)) return;
-      window.zibaRestoreFocus(target);
+      window.zibaUI.restoreFocus(target);
       target.scrollIntoView({block:'center'});
     };
     window.addEventListener('hashchange', centerFragment);
@@ -366,6 +366,8 @@
     library.open = read(':library') === true;
     library.addEventListener('toggle', () => save(':library',library.open));
   }
+
+  if (window.zibaChoices) page.querySelectorAll('select[data-view]').forEach(window.zibaChoices.enhanceSelect);
 
   // Below the phone breakpoint, regroup the real table cells into aligned
   // primary measures and expandable facts. Keep the desktop tables intact
@@ -458,7 +460,7 @@
         button.setAttribute('aria-label', (detail.hidden ? 'Show' : 'Hide') + ' details and sources for ' + label);
         button.setAttribute('aria-controls', detail.id);
       }
-      button.append(window.zibaIcon('down'));
+      button.append(window.zibaUI.icon('down'));
       th.append(button);
       if (target) {
         const link = target.cloneNode(false);

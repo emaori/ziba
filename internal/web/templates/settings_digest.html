@@ -18,7 +18,7 @@
         <p id="score-effect" role="status" data-counts="{{.Counts}}">{{index .Counts .Settings.Interests.Threshold}} of {{index .Counts 0}} unread articles would qualify.</p>
       </div>
       <p class="help">For interest pages and summaries, the minimum applies to relevance alone.</p>
-      {{template "save" "Save score"}}
+      {{template "save" .}}
     </form>
     <details class="score-explainer"><summary>How is reading priority calculated? {{template "icon" "down"}}</summary>
       <p class="help">Reading value contributes 70% and relevance to your interests contributes 30%. An article that matches an interest and meets or exceeds the minimum qualifies. Changing the minimum keeps existing scores intact.</p>

@@ -338,10 +338,12 @@ const journeys = [
   'read escaped content and persist read state with keyboard navigation',
   'empty digest and configuration remain usable',
   'missing article and unavailable storage show errors promptly',
+  'page through article counts and keep reading controls visible after reflow',
 ];
 
 test('browser guard requires every profile/journey PASS and rejects omissions, skips, failures and duplicate substitutions', () => {
   const control = browserReport();
+  assert.deepEqual(control.suites[0].specs.map(spec => spec.title), journeys);
   checkBrowserEvidence(JSON.stringify(control));
   for (let journey = 0; journey < journeys.length; journey++) {
     for (let profile = 0; profile < 3; profile++) {
@@ -357,6 +359,7 @@ test('browser guard requires every profile/journey PASS and rejects omissions, s
       }
       probe((spec, n) => { spec.tests[n].results = []; });
       probe((spec, n) => { spec.tests[n].results.push({ status: 'passed' }); });
+      probe((spec, n) => { spec.tests.push(spec.tests[n]); });
       probe((spec, n) => { spec.tests[n] = spec.tests[(n + 1) % 3]; });
       // An expected failure is not passing smoke evidence.
       probe((spec, n) => { spec.tests[n].expectedStatus = 'failed'; spec.tests[n].results[0].status = 'failed'; });

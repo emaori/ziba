@@ -408,7 +408,6 @@ async function checkNewsletterReturn(page) {
 async function checkNarrowReading(page, scripted) {
   if (scripted) {
     await page.emulateMedia({reducedMotion:'reduce'});
-    await checkNewsletterReturn(page);
     for (const path of ['/','/interest/Robotics']) {
       expect((await page.request.get(urls.populated+'/__reset')).ok()).toBeTruthy();
       await page.setViewportSize({width:390,height:844});
@@ -451,7 +450,6 @@ async function checkNarrowReading(page, scripted) {
       await expectVisibleFocus(page,page.getByRole('button',{name:'Undo',exact:true}));
       await page.getByRole('button',{name:'Undo',exact:true}).click();
       await expect(page.locator('#article-45 h2 a')).toBeFocused();
-      await page.setViewportSize({width:320,height:568});
     }
   }
   await page.setViewportSize({width:320,height:568});
@@ -493,8 +491,6 @@ test('read escaped content and persist read state with keyboard navigation', asy
   await page.locator('.masthead .wordmark').focus();
   await page.keyboard.press('Tab');
   await expect(page.locator('.next-collection')).toBeFocused();
-  await checkArticleCounts(page, info);
-  await page.goto(urls.populated);
   const first = page.locator('.story').first();
   await expect(first.locator('h2 a')).toHaveAttribute('target','_blank');
   await expect(first.locator('h2 a')).toHaveAttribute('rel','noreferrer noopener');
@@ -552,6 +548,15 @@ test('read escaped content and persist read state with keyboard navigation', asy
   await page.goto(urls.populated);
   await expect(page.locator('.remaining')).toContainText('1 of 101 read');
   await expect(page.locator('.card')).toHaveCount(100);
+  if (page.viewportSize().width === 390 && info.project.use.javaScriptEnabled !== false) {
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await checkNewsletterReturn(page);
+  }
+});
+
+test('page through article counts and keep reading controls visible after reflow', async ({ page }, info) => {
+  await page.goto(urls.populated);
+  await checkArticleCounts(page, info);
   if (page.viewportSize().width === 390) await checkNarrowReading(page, info.project.use.javaScriptEnabled !== false);
 });
 
@@ -583,14 +588,28 @@ async function checkQuickEdits(page) {
   for (const [section,name] of [['digest','threshold'],['schedule','automatic'],['integrations','enabled']]) {
     await page.goto(urls.populated+'/settings/'+section);
     const field = page.locator('form[data-preference] [name='+name+']');
-    if (name==='threshold') await field.fill('100');
-    else await field.click();
-    await page.getByRole('button',{name:'Discard changes'}).press('Enter');
-    await expect(page.locator('form[data-preference] label').first()).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(field).toBeFocused();
-    if (name==='threshold') await expect(field).toHaveValue('60');
-    else expect(await field.evaluate(e => e.checked === e.defaultChecked)).toBe(true);
+    const discard = page.getByRole('button',{name:'Discard changes'});
+    const label = page.locator('form[data-preference] label').first();
+    // Digest has a number control taller than its label. In the switches
+    // the whole label, including its text, must be visible before Tab.
+    for (const mode of name==='threshold' ? ['keyboard','pointer'] : ['keyboard']) {
+      if (name==='threshold') await field.fill('100');
+      else await field.click();
+      if (mode==='pointer') await discard.click();
+      else await discard.press('Enter');
+      await expect(label).toBeFocused();
+      const bounds = await label.evaluate(label => {
+        const rects = [label,label.control].map(node => node.getBoundingClientRect());
+        const top = visualViewport.offsetTop;
+        return { y:scrollY, clear:rects.every(r => r.top >= top+6 && r.bottom <= top+visualViewport.height-6) };
+      });
+      expect(bounds.clear,section+' Discard label and field clearance').toBe(true);
+      await page.keyboard.press('Tab');
+      await expect(field).toBeFocused();
+      expect(await page.evaluate(() => scrollY)).toBe(bounds.y);
+      if (name==='threshold') await expect(field).toHaveValue('60');
+      else expect(await field.evaluate(e => e.checked === e.defaultChecked)).toBe(true);
+    }
   }
   await page.goto(urls.populated+'/settings/sources');
   const search = page.locator('.filters input');
@@ -733,10 +752,73 @@ test('missing article and unavailable storage show errors promptly', async ({ pa
   expect((await page.goto(urls.error)).status()).toBe(500);
   await expect(page.locator('.error-page h1')).toHaveText('500 · Internal server error');
   await expect(page.locator('.error-page .note')).toContainText('The library is temporarily unavailable');
+  await page.goto(urls.error+'/settings/digest');
+  const score = page.locator('[name=threshold]');
+  await expect(score).toHaveValue('60');
+  await score.fill('80');
+  await page.getByRole('button',{name:'Save score'}).click();
+  await expect(page.locator('#form-error')).toBeVisible();
+  await expect(score).toHaveValue('80');
+  const discard = page.getByRole('link',{name:'Discard changes'});
+  await expect(discard).toHaveAttribute('href','/settings/digest');
+  await discard.click();
+  await expect(page).toHaveURL(urls.error+'/settings/digest');
+  await expect(page.locator('#form-error')).toHaveCount(0);
+  await expect(score).toHaveValue('60');
   await page.goto(urls.populated);
   await checkMagazine(page, info.project.use.javaScriptEnabled !== false, info.project.use.colorScheme === 'dark');
-  if (info.project.use.javaScriptEnabled !== false) await checkBrowseWrites(page);
+  if (info.project.use.javaScriptEnabled !== false) {
+    await checkBrowseWrites(page);
+    await checkPartialScripts(page);
+  }
 });
+
+async function checkPartialScripts(page) {
+  // A browser with JavaScript enabled can still lose any individual asset.
+  // Change only the blocked script and keep the external-request guard.
+  let blocked;
+  await page.route('**/static/*.js', route => {
+    const path = new URL(route.request().url()).pathname;
+    return blocked === '*' || path === '/static/'+blocked+'.js' ? route.abort() : route.fallback();
+  });
+  const posts = [];
+  page.on('request', request => {
+    if (request.method() === 'POST') posts.push(new URL(request.url()).pathname);
+  });
+  const mark = page.locator('#article-70 .mark-link');
+  for (blocked of ['appearance','*']) {
+    await page.goto(urls.populated+'/archive?offset=10');
+    posts.length = 0;
+    for (const [action,label] of [['unarchive','Mark unread'],['archive','Mark read']]) {
+      await mark.click();
+      await expect(mark).toHaveText(label);
+      await expect(page.locator('#article-70 form.inline')).toHaveJSProperty('action',urls.populated+'/article/70/'+action);
+      await expect(page.locator('.action-error')).toHaveCount(0);
+    }
+    expect(posts).toEqual(['/article/70/archive','/article/70/unarchive']);
+  }
+  blocked = 'menus';
+  await page.goto(urls.populated+'/day?date=2026-12-20');
+  await page.locator('[name=interest]').selectOption({label:'Robotics'});
+  await page.locator('.calendar-form button[type=submit]').click();
+  await expect(page).toHaveURL(url => url.searchParams.get('interest') === 'Robotics');
+  blocked = 'activity';
+  await page.goto(urls.populated+'/stats?section=sources');
+  await page.locator('select[name=sort]').selectOption('label');
+  await page.getByRole('button',{name:'Apply',exact:true}).click();
+  await expect(page).toHaveURL(url => url.searchParams.get('sort') === 'label');
+  blocked = 'reading';
+  await page.goto(urls.populated+'/settings/sources');
+  await page.locator('.quick [name=enabled]').click();
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await expect(page.locator('#toast')).toHaveText('Change undone');
+  await expect(page.locator('.quick [name=enabled]')).toBeChecked();
+  blocked = 'appearance';
+  await page.goto(urls.populated+'/settings/appearance');
+  await page.locator('input[value=Classic]').check();
+  await page.getByRole('button',{name:'Apply appearance'}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-style','Classic');
+}
 
 async function checkInterestPanel(page, detail) {
   const panel = page.locator('.settings-panel');

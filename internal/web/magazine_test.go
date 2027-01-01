@@ -340,3 +340,39 @@ func TestSettingsNoticeRequiresMatchingSave(t *testing.T) {
 		t.Fatal("successful redirect did not consume the receipt and show one notice")
 	}
 }
+
+func TestRejectedPreferenceDiscard(t *testing.T) {
+	db := requestConfigurationFixture()
+	h := configurationHandler(t, db)
+	const linkwardenPath = "/settings/linkwarden"
+	for _, tc := range []struct {
+		action string
+		path   string
+		form   url.Values
+	}{
+		{"/settings/interests/threshold", "/settings/digest", url.Values{"threshold": {"123"}}},
+		{"/settings/schedule", "/settings/schedule", url.Values{"automatic": {"on"}, "collect_every_amount": {"0"}, "collect_every_unit": {"hours"}}},
+		{linkwardenPath, "/settings/integrations", url.Values{"return_section": {"integrations"}, "url": {"https://example.invalid/?private=1"}, "password": {"discard-private"}}},
+		{linkwardenPath, linkwardenPath, url.Values{"url": {"https://example.invalid/?private=1"}, "token": {"discard-private"}}},
+	} {
+		t.Run(strings.TrimPrefix(tc.path, "/settings/"), func(t *testing.T) {
+			response := postSetting(h, tc.action, tc.form)
+			html := response.Body.String()
+			if !strings.Contains(html, `id="form-error"`) || strings.Count(html, "Discard changes") != 1 ||
+				!strings.Contains(html, `data-discard href="`+tc.path+`">Discard changes</a>`) ||
+				strings.Contains(html, `type="reset"`) || strings.Contains(html, "discard-private") {
+				t.Fatal("rejected form must link directly to the saved section without sending the attempted fields")
+			}
+			page := httptest.NewRecorder()
+			h.ServeHTTP(page, httptest.NewRequest(http.MethodGet, tc.path, nil))
+			body := page.Body.String()
+			if page.Code != http.StatusOK || strings.Contains(body, `id="form-error"`) ||
+				!strings.Contains(body, `type="reset">Discard changes`) || strings.Contains(body, "data-discard") {
+				t.Fatal("fresh GET must restore the ordinary reset button")
+			}
+		})
+	}
+	if db.configurationWrites != 0 || db.linkwardenWrites != 0 {
+		t.Fatal("discard must not persist any submitted values")
+	}
+}

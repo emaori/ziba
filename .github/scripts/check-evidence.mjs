@@ -204,6 +204,7 @@ const smokeJourneys = [
   'read escaped content and persist read state with keyboard navigation',
   'empty digest and configuration remain usable',
   'missing article and unavailable storage show errors promptly',
+  'page through article counts and keep reading controls visible after reflow',
 ];
 
 export function checkBrowserEvidence(text) {

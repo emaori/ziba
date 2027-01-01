@@ -111,7 +111,6 @@ function pixelSky(night) {
 const root = document.documentElement;
 const os = matchMedia('(prefers-color-scheme: dark)');
 const next = {System:'Light', Light:'Dark', Dark:'System'};
-window.zibaIcon = name => document.querySelector('#icons').content.querySelector('[data-icon="'+name+'"] svg').cloneNode(true);
 function apply() {
   const {style, color} = root.dataset;
   const dark = color === 'Dark' || (color === 'System' && os.matches);
@@ -120,7 +119,7 @@ function apply() {
   if (style === 'Pixel M0' || document.querySelector('.specimens')) root.style.setProperty('--pixel-sky',pixelSky(dark));
   const cycle = document.querySelector('.theme-switch');
   if (cycle) {
-    cycle.value = next[color]; cycle.replaceChildren(window.zibaIcon(color));
+    cycle.value = next[color]; cycle.replaceChildren(window.zibaUI.icon(color));
     const mode = color==='System' ? 'System (' + root.dataset.theme + ')' : color.toLowerCase();
     cycle.title = 'Appearance: ' + mode + '. Switch to ' + next[color].toLowerCase();
     cycle.setAttribute('aria-label',cycle.title);
@@ -137,19 +136,24 @@ function apply() {
   window.dispatchEvent(new Event('appearance'));
 }
 apply();
-document.addEventListener('DOMContentLoaded',apply);
-os.addEventListener('change',apply);
-document.addEventListener('submit',event => {
-  if (!event.target.matches('form[action="/appearance"]') || !event.submitter?.name) return;
-  event.preventDefault();
-  choose(event.submitter);
-  if (event.submitter.matches('.theme-switch')) {
-    const mode = root.dataset.color;
-    window.zibaToast(mode==='System'?'System theme · '+root.dataset.theme:mode+' theme');
-  }
-});
-document.addEventListener('change',event => {
-  if (event.target.matches('.preference-options input:checked')) choose(event.target);
+document.addEventListener('DOMContentLoaded', () => {
+  if (!window.zibaUI) return;
+  apply();
+  os.addEventListener('change',apply);
+  document.addEventListener('submit',event => {
+    if (!event.target.matches('form[action="/appearance"]') || !event.submitter?.name) return;
+    event.preventDefault();
+    choose(event.submitter);
+    if (event.submitter.matches('.theme-switch')) {
+      const mode = root.dataset.color;
+      window.zibaUI.toast(mode==='System'?'System theme · '+root.dataset.theme:mode+' theme');
+    }
+  });
+  document.addEventListener('change',event => {
+    if (event.target.matches('.preference-options input:checked')) choose(event.target);
+  });
+  const submit = document.querySelector('#apply-appearance > button');
+  if (submit) submit.hidden = true;
 });
 function choose({name,value}) {
   window.zibaChoices?.dismiss();
