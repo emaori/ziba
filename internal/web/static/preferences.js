@@ -109,7 +109,8 @@
   if (filters && window.zibaChoices) {
     // Keep native Save and the full list if a quick edit is pending.
     // Restoring filters here could hide the edited row.
-    if ([...list.querySelectorAll('.quick input[type=checkbox],.quick select')].some(window.zibaUI.edited)) return;
+    if (list.querySelector('.quick button:focus') ||
+        [...list.querySelectorAll('.quick input[type=checkbox],.quick select')].some(window.zibaUI.edited)) return;
     const sources = list.dataset.list === 'sources';
     const container = list.querySelector('.entries');
     const rows = [...container.children], search = filters.querySelector('input');
@@ -310,12 +311,16 @@
     });
     // A saved, cancelled or newly added entry may be outside the active
     // filter. Show just that entry until the next deliberate filter change.
-    const target = document.getElementById(location.hash.slice(1));
+    // Sorting moves rows in the DOM. Keep the user's current row visible
+    // and restore its control in preference to an earlier return link.
+    const focused = container.querySelector(':focus');
+    const target = focused?.closest('li') || document.getElementById(location.hash.slice(1));
     if (rows.includes(target) && !matches(target,status,select.value)) exception = target;
     window.zibaChoices.enhanceSelect(select);
     filters.hidden = false;
     apply();
-    if (rows.includes(target)) window.zibaUI.restoreFocus(target,false);
+    if (focused) focusControl(focused);
+    else if (rows.includes(target)) window.zibaUI.restoreFocus(target,false);
   }
 
   const form=document.querySelector('[data-dirty]');

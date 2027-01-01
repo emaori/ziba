@@ -238,7 +238,8 @@ report outside Go test selection. Verify these outcomes.
    Reload after marking read. From an expanded story or newsletter, check
    the More actions trigger and offset after Cancel and a confirmed save.
 3. Check the empty digest, Settings navigation, quick edits and Discard
-   as detailed below.
+   as detailed below. At 390px return from Integrations to the Settings
+   index and Tab to By day and Archive. Check both focus rings fit.
 4. Explore Statistics and independent histories. Verify seven daily totals,
    six five-day groups, date selection, ten-article paging and the System
    health and AI usage display defaults and switches. Verify independent
@@ -275,8 +276,11 @@ report outside Go test selection. Verify these outcomes.
 8. Hold the first deferred script while editing native fields, then let
    initialization finish. Check Digest Save and Discard, paused timing,
    Integrations, source and priority changes, By day, Statistics and
-   Appearance. Check one explicit submission per write and persisted values
-   on reload. Exercise the same fields with JavaScript disabled.
+   Appearance. Verify keyboard focus survives enhancement of the Reports
+   origin and Statistics date controls and sorting of the interest list.
+   Check one explicit submission per write. Wait for the redirected page
+   to load and check its saved defaults before reloading to verify persistence.
+   Exercise the same fields with JavaScript disabled.
 
 All eight journeys are mandatory in each of the three profiles. Require
 24 distinct passes. Each project must configure zero retries and 20,000ms.

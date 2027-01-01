@@ -298,6 +298,16 @@ async function checkSettingsNavigation(page) {
       await expect(page).toHaveURL(root+'#'+id);
       await expect(link).toBeFocused();
       await expect(link).toBeInViewport({ratio:1});
+      if (label === 'Integrations' && page.viewportSize().width === 390) {
+        // Start with the index at the top even if fragment navigation scrolled.
+        await page.evaluate(() => scrollTo({top:0, behavior:'instant'}));
+        for (const path of ['/day', '/archive']) {
+          await page.keyboard.press('Tab');
+          const footer = page.locator('footer nav a[href="'+path+'"]');
+          await expectVisibleFocus(page, footer);
+          await expect(footer).toHaveCSS('outline-style', 'solid');
+        }
+      }
     } else {
       await page.goto(root);
     }
@@ -1118,6 +1128,55 @@ test('preserve edits made before scripts initialize or without scripting', async
     expect(posts).toEqual([]);
   }
 
+  // These native saves redirect back to the same section. A click can
+  // finish at navigation commit, before Chromium can reload the new page.
+  async function submitAndReload(button, checkSaved) {
+    await Promise.all([page.waitForEvent('load'), button.click()]);
+    await checkSaved();
+    await page.reload();
+  }
+
+  // The keyboard may already be in a native control when enhancement
+  // replaces it or reorders its row. Check focus before any further action.
+  const origin = page.locator('select[name=origin]');
+  await edit('/reports', async () => {
+    await page.locator('select[name=status]').focus();
+    await page.keyboard.press('Tab');
+    await expect(origin).toBeFocused();
+    await page.keyboard.press('End');
+  });
+  await expect(origin).toHaveValue('automatic');
+  const active = enhanced ? page.locator('#filter-origin') : origin;
+  await expectVisibleFocus(page, active);
+  await expect(active).toHaveCSS('outline-style', 'solid');
+  await page.keyboard.press('Tab');
+  await expect(page.locator(enhanced ? '#filter-source' : 'select[name=source]')).toBeFocused();
+
+  const days = page.locator('[data-day-range]');
+  await edit('/stats?section=reading&period=30', async () => {
+    await days.press('End');
+  });
+  await expect(days).toHaveValue('all');
+  const range = enhanced ? page.getByRole('button', { name:'Dates in table, All 30 days' }) : days;
+  await expectVisibleFocus(page, range);
+  await expect(range).toHaveCSS('outline-style', 'solid');
+
+  const showPeriod = page.locator('#stat-period button');
+  await edit('/stats?section=reading', async () => {
+    await page.locator('[data-stat-period]').focus();
+    await page.keyboard.press('Tab');
+    await expect(showPeriod).toBeFocused();
+  });
+  await expectVisibleFocus(page, showPeriod);
+
+  await edit('/settings/interests', async () => {
+    await page.locator('#interest-0 .entry-link').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#interest-0 select')).toBeFocused();
+  });
+  await expectVisibleFocus(page, page.locator('#interest-0 select'));
+  await expect(page.locator('#interest-0 select')).toHaveCSS('outline-style', 'solid');
+
   const threshold = page.locator('#threshold');
   const save = page.getByRole('button', { name: 'Save score' });
   await edit('/settings/digest', () => threshold.fill('77'));
@@ -1127,8 +1186,7 @@ test('preserve edits made before scripts initialize or without scripting', async
   await expect(threshold).toHaveValue('60');
   if (enhanced) await expect(save).toBeDisabled();
   await threshold.fill('77');
-  await save.click();
-  await page.reload();
+  await submitAndReload(save, () => expect(threshold).toHaveJSProperty('defaultValue', '77'));
   await expect(threshold).toHaveValue('77');
   expect(posts).toEqual(['/settings/interests/threshold']);
 
@@ -1153,8 +1211,7 @@ test('preserve edits made before scripts initialize or without scripting', async
   const source = page.locator('.quick [name=enabled]');
   await edit('/settings/sources', () => source.uncheck());
   await expect(source).not.toBeChecked();
-  await page.locator('.quick button').click();
-  await page.reload();
+  await submitAndReload(page.locator('.quick button'), () => expect(source).toHaveJSProperty('defaultChecked', false));
   await expect(source).toBeVisible();
   await expect(source).not.toBeChecked();
   expect(posts).toEqual(['/settings/source/1/enabled']);
@@ -1162,8 +1219,8 @@ test('preserve edits made before scripts initialize or without scripting', async
   const priority = page.locator('#interest-0 select');
   await edit('/settings/interests', () => priority.selectOption('4'));
   await expect(priority).toHaveValue('4');
-  await page.locator('#interest-0 .quick button').click();
-  await page.reload();
+  await submitAndReload(page.locator('#interest-0 .quick button'), () =>
+    expect(priority.locator('option[value="4"]')).toHaveJSProperty('defaultSelected', true));
   await expect(priority).toHaveValue('4');
   expect(posts).toEqual(['/settings/interest/0/priority']);
 
@@ -1179,8 +1236,8 @@ test('preserve edits made before scripts initialize or without scripting', async
   await edit('/settings/appearance', () => classic.check());
   await expect(classic).toBeChecked();
   await expect(page.locator('html')).toHaveAttribute('data-style','Ziba');
-  await page.getByRole('button',{name:'Apply appearance'}).click();
-  await page.reload();
+  await submitAndReload(page.getByRole('button',{name:'Apply appearance'}), () =>
+    expect(page.locator('html')).toHaveAttribute('data-style','Classic'));
   await expect(page.locator('html')).toHaveAttribute('data-style','Classic');
   expect(posts).toEqual(['/appearance']);
 });

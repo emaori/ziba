@@ -164,6 +164,12 @@
 
   function enhanceSelect(select) {
     if (select.hasAttribute('data-submit') && window.zibaUI.edited(select)) return;
+    // A Statistics picker also hides its native Show or Apply action.
+    const current = document.activeElement;
+    if (current?.matches('[data-apply]') && current.form === select.form) return;
+    // Replacing a native control drops focus even when its value is unchanged.
+    const focused = current === select;
+    const focusVisible = focused && select.matches(':focus-visible');
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'view-choice menu-trigger';
@@ -218,13 +224,15 @@
     select.addEventListener('change', sync);
     sync();
     select.hidden = true;
+    if (focused) trigger.focus({focusVisible});
   }
 
   // The calendar and reports have native submit actions. Other pickers
   // are installed by their own controller once it can handle changes.
   document.querySelectorAll('.report-filters select[data-view]').forEach(enhanceSelect);
   const date = document.querySelector('.daypick input[type=date]');
-  if (date && ![...date.form.elements].some(window.zibaUI.edited)) {
+  if (date && !date.form.querySelector('button[type=submit]:focus') &&
+      ![...date.form.elements].some(window.zibaUI.edited)) {
     enhanceSelect(date.form.elements.interest);
     date.addEventListener('change', () => date.form.submit());
     date.form.querySelector('button[type=submit]').hidden = true;

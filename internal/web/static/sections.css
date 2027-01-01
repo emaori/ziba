@@ -649,6 +649,9 @@ body:has(.digest-footer) { padding-bottom: max(1.25rem, env(safe-area-inset-bott
 }
 .digest-footer .wordmark { font-size: 2rem; }
 .digest-footer nav { flex-wrap: wrap; gap: 0 1.625rem; }
+/* Firefox can leave a partly visible link in place on Tab. Reserve one
+   target height so the label and focus ring clear the viewport edge. */
+.digest-footer nav a { scroll-margin-block: 44px; }
 .digest-footer a {
   gap: .5rem;
   color: inherit;
