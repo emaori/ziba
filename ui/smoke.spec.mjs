@@ -277,10 +277,48 @@ async function expectVisibleFocus(page, target) {
   }), 'focus ring within the usable viewport').toBe(true);
 }
 
+async function checkNewsletterReturn(page) {
+  expect((await page.request.get(urls.populated+'/__reset')).ok()).toBeTruthy();
+  await page.goto(urls.populated);
+  for (const id of [44,47]) {
+    const row = page.locator('#article-'+id);
+    const more = row.locator('.extras summary');
+    await row.locator('.inline-newsletter').press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expectVisibleFocus(page,more);
+    const y = (await more.boundingBox()).y;
+    const height = (await row.locator('.newsletter').boundingBox()).height;
+    expect(height).toBeGreaterThan(id === 44 ? 0 : page.viewportSize().height);
+    await more.press('Enter');
+    await page.locator('#choices a[href*="/report?"]').press('Enter');
+    if (id === 44) {
+      await page.getByRole('link',{name:'Cancel',exact:true}).press('Enter');
+    } else {
+      await page.locator('[name=problem_type]').selectOption('summary');
+      await page.getByRole('button',{name:'Submit report',exact:true}).press('Enter');
+    }
+    // Measure the restored state before another interaction can scroll the page.
+    await expectVisibleFocus(page,more);
+    await expect(row.locator('.newsletter')).toHaveJSProperty('open',true);
+    expect(Math.abs((await row.locator('.newsletter').boundingBox()).height-height)).toBeLessThan(1);
+    expect(Math.abs((await more.boundingBox()).y-y)).toBeLessThan(2);
+    await expect(page.locator('.newsletter[open]')).toHaveCount(id === 44 ? 1 : 2);
+    for (const control of ['[data-newsletter]','.inline-newsletter']) {
+      await expect(row.locator(control)).toHaveAttribute('aria-expanded','true');
+    }
+    await expect(row.locator('.inline-newsletter')).toHaveText('Hide newsletter');
+    await expect(page.locator('.extras[open],dialog[open]')).toHaveCount(0);
+    await expect(row.getByRole('button',{name:'Mark read',exact:true})).toBeVisible();
+    if (id === 44) await expect(row.locator('.article-notice')).toHaveCount(0);
+    else await expect(row.locator('.article-notice')).toHaveText('Report submitted.');
+  }
+}
+
 async function checkNarrowReading(page, scripted) {
-  await page.setViewportSize({width:320,height:568});
   if (scripted) {
     await page.emulateMedia({reducedMotion:'reduce'});
+    await checkNewsletterReturn(page);
     for (const path of ['/','/interest/Robotics']) {
       expect((await page.request.get(urls.populated+'/__reset')).ok()).toBeTruthy();
       await page.setViewportSize({width:390,height:844});
@@ -319,6 +357,7 @@ async function checkNarrowReading(page, scripted) {
       await page.setViewportSize({width:320,height:568});
     }
   }
+  await page.setViewportSize({width:320,height:568});
   for (const date of ['2026-01-01','2026-12-20']) {
     await page.goto(urls.populated+'/day?date='+date);
     expect(await page.locator('input[name=date]').evaluate(e => e.validity.valid)).toBe(true);

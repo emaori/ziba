@@ -80,6 +80,15 @@
     history.replaceState({...history.state,summaries:[...expanded]},'');
     motion(fold,[{height:height+'px',overflow:'clip'},{height:fold.offsetHeight+'px',overflow:'clip'}],open?240:180);
   });
+  function displayNewsletter(body,open) {
+    const row = body.closest('article');
+    const action = row.querySelector('.inline-newsletter');
+    body.open = open;
+    for (const trigger of [row.querySelector('[data-newsletter]'),action]) {
+      trigger.setAttribute('aria-expanded',String(open));
+    }
+    action.textContent = open ? 'Hide newsletter' : 'Read newsletter';
+  }
   document.querySelectorAll('[data-newsletter]').forEach(link => {
     const body = document.getElementById(link.hash.slice(1));
     if (!body) return;
@@ -87,12 +96,10 @@
     body.querySelector('summary').hidden = true;
     action.hidden = false;
     link.setAttribute('aria-controls',body.id);
-    link.setAttribute('aria-expanded',String(body.open));
+    displayNewsletter(body,body.open);
     link.onclick = action.onclick = e => {
       e.preventDefault();
-      body.open = !body.open;
-      for (const trigger of [link,action]) trigger.setAttribute('aria-expanded',String(body.open));
-      action.textContent = body.open ? 'Hide newsletter' : 'Read newsletter';
+      displayNewsletter(body,!body.open);
       if (e.currentTarget === action && body.open) body.scrollIntoView({block:'start'});
     };
   });
@@ -295,8 +302,9 @@
     const index = [...row.querySelectorAll('a')].filter(a => a.pathname === link.pathname).indexOf(link);
     const back = destination(new URL(link.href).searchParams.get('return_to') || location.href);
     try {
+      const newsletters = [...document.querySelectorAll('details.newsletter[open]')].map(body => body.id);
       sessionStorage.setItem(returnKey,JSON.stringify({back,id:row.id,y:row.getBoundingClientRect().top,
-        more,path:link.pathname,index,summaries:[...expanded]}));
+        more,path:link.pathname,index,summaries:[...expanded],newsletters}));
     } catch {}
   });
   try {
@@ -306,6 +314,10 @@
     if (saved && location.pathname !== saved.path) sessionStorage.removeItem(returnKey);
     if (saved && saved.back === destination(location.href)) {
       saved.summaries.forEach(id => expanded.add(id));
+      for (const id of saved.newsletters || []) {
+        const body = document.getElementById(id);
+        if (body?.matches('details.newsletter')) displayNewsletter(body,true);
+      }
       const row = document.getElementById(saved.id);
       if (row?.matches('.compare-articles details')) row.open = true;
       // Apply the stored offset after the browser's native fragment jump.

@@ -157,6 +157,10 @@ func TestBrowserSmoke(t *testing.T) {
 						item.Score = 0
 						item.FullText = "MISMATCHED"
 					}
+					if i == 5 {
+						item.URL = "imap://example.invalid/long"
+						item.FullText = strings.Repeat("Long newsletter text. ", 200)
+					}
 					item.PublishedAt = date(2026, 12, 20).AddDate(0, 0, -(i % 30))
 					fixture.articles = append(fixture.articles, item)
 				}
