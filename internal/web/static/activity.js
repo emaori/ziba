@@ -64,7 +64,7 @@
       select.dispatchEvent(new Event('change', {bubbles:true}));
     });
     select.addEventListener('change', () => showDays(true));
-    showDays(false);
+    showDays(window.zibaUI.edited(select));
   }
 
   const list = page.querySelector('.comparison-list');
@@ -123,7 +123,7 @@
       filter(true);
       search.focus();
     });
-    filter(false);
+    filter(window.zibaUI.edited(search) || window.zibaUI.edited(sort));
   }
 
   // Only the next bounded detail page is requested. Keep the existing rows,

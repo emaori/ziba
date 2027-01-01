@@ -14,10 +14,15 @@ export function browserReport() {
     'empty digest and configuration remain usable',
     'missing article and unavailable storage show errors promptly',
     'page through article counts and keep reading controls visible after reflow',
+    'keep reading focus and feedback across browsing and narrow reflow',
+    'explore reading statistics and independent histories',
+    'preserve edits made before scripts initialize or without scripting',
   ];
-  return { errors: [], suites: [{ title: 'smoke.spec.mjs', specs: journeys.map(title => ({
+  const projects = Object.keys(profiles).map(name => ({ name, id: name, retries: 0, timeout: 20_000 }));
+  return { config: { projects }, errors: [], suites: [{ title: 'smoke.spec.mjs', specs: journeys.map(title => ({
     title, ok: true, tests: Object.entries(profiles).map(([projectName, profile]) => ({
-      projectName, expectedStatus: 'passed', status: 'expected', results: [{ status: 'passed' }],
+      projectName, projectId: projectName, timeout: 20_000, expectedStatus: 'passed', status: 'expected',
+      results: [{ status: 'passed', retry: 0, duration: 1234 }],
       annotations: [{ type: 'ziba-profile', description: JSON.stringify(profile) }],
     })),
   })) }] };

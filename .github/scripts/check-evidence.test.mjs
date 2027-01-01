@@ -339,6 +339,9 @@ const journeys = [
   'empty digest and configuration remain usable',
   'missing article and unavailable storage show errors promptly',
   'page through article counts and keep reading controls visible after reflow',
+  'keep reading focus and feedback across browsing and narrow reflow',
+  'explore reading statistics and independent histories',
+  'preserve edits made before scripts initialize or without scripting',
 ];
 
 test('browser guard requires every profile/journey PASS and rejects omissions, skips, failures and duplicate substitutions', () => {
@@ -359,6 +362,14 @@ test('browser guard requires every profile/journey PASS and rejects omissions, s
       }
       probe((spec, n) => { spec.tests[n].results = []; });
       probe((spec, n) => { spec.tests[n].results.push({ status: 'passed' }); });
+      for (const retry of [1, '0', undefined]) {
+        probe((spec, n) => { spec.tests[n].results[0].retry = retry; });
+      }
+      for (const duration of [20_001, -1, '100', undefined]) {
+        probe((spec, n) => { spec.tests[n].results[0].duration = duration; });
+      }
+      probe((spec, n) => { spec.tests[n].timeout = 35_000; });
+      probe((spec, n) => { spec.tests[n].timeout = 35_000; spec.tests[n].results[0].duration = 25_000; });
       probe((spec, n) => { spec.tests.push(spec.tests[n]); });
       probe((spec, n) => { spec.tests[n] = spec.tests[(n + 1) % 3]; });
       // An expected failure is not passing smoke evidence.
@@ -379,6 +390,22 @@ test('browser guard requires every profile/journey PASS and rejects omissions, s
   checkBrowserEvidence(JSON.stringify(control));
 });
 
+
+test('browser guard requires the fixed project budget even when every reported attempt was fast', () => {
+  for (const project of [0, 1, 2]) {
+    for (const override of [{ retries: 1 }, { retries: undefined }, { timeout: 0 }, { timeout: 35_000 },
+      { timeout: undefined }, { name: 'other' }]) {
+      const report = browserReport();
+      Object.assign(report.config.projects[project], override);
+      assert.throws(() => checkBrowserEvidence(JSON.stringify(report)), /browser projects/);
+    }
+  }
+  const report = browserReport();
+  report.suites[0].specs[0].tests[0].results[0].duration = 20_000;
+  checkBrowserEvidence(JSON.stringify(report));
+  delete report.config;
+  assert.throws(() => checkBrowserEvidence(JSON.stringify(report)), /browser projects/);
+});
 
 test('browser guard requires effective profile evidence, not only project names', () => {
   const control = browserReport();

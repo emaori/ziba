@@ -138,6 +138,9 @@ function apply() {
 apply();
 document.addEventListener('DOMContentLoaded', () => {
   if (!window.zibaUI) return;
+  // A native choice still awaits Apply. Do not reset it or persist it
+  // implicitly when the remaining scripts arrive.
+  if ([...document.querySelectorAll('.preference-options input')].some(window.zibaUI.edited)) return;
   apply();
   os.addEventListener('change',apply);
   document.addEventListener('submit',event => {

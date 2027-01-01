@@ -557,11 +557,19 @@ test('read escaped content and persist read state with keyboard navigation', asy
 test('page through article counts and keep reading controls visible after reflow', async ({ page }, info) => {
   await page.goto(urls.populated);
   await checkArticleCounts(page, info);
-  if (page.viewportSize().width === 390) await checkNarrowReading(page, info.project.use.javaScriptEnabled !== false);
+});
+
+test('keep reading focus and feedback across browsing and narrow reflow', async ({ page }, info) => {
+  const scripted = info.project.use.javaScriptEnabled !== false;
+  if (scripted) await checkBrowseWrites(page);
+  if (page.viewportSize().width === 390) await checkNarrowReading(page, scripted);
+});
+
+test('explore reading statistics and independent histories', async ({ page }, info) => {
+  await checkStatistics(page, info);
 });
 
 test('empty digest and configuration remain usable', async ({ page }, info) => {
-  await checkStatistics(page, info);
   await page.goto(urls.empty);
   await expect(page.getByRole('heading', { name: 'Waiting for the first collection' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to top' })).toHaveCount(0);
@@ -768,7 +776,6 @@ test('missing article and unavailable storage show errors promptly', async ({ pa
   await page.goto(urls.populated);
   await checkMagazine(page, info.project.use.javaScriptEnabled !== false, info.project.use.colorScheme === 'dark');
   if (info.project.use.javaScriptEnabled !== false) {
-    await checkBrowseWrites(page);
     await checkPartialScripts(page);
   }
 });
@@ -1081,3 +1088,99 @@ async function checkArticleCounts(page, info) {
     await page.setViewportSize({ width: 390, height: 844 });
   }
 }
+
+test('preserve edits made before scripts initialize or without scripting', async ({ page }, info) => {
+  const enhanced = info.project.use.javaScriptEnabled !== false;
+  const posts = [];
+  page.on('request', request => {
+    if (request.method() === 'POST') posts.push(new URL(request.url()).pathname);
+  });
+  async function edit(path, action) {
+    // Hold the first deferred script while the rendered controls are usable.
+    // The disabled profile exercises the same actions entirely natively.
+    const gate = Promise.withResolvers();
+    let held = false;
+    if (enhanced) await page.route('**/static/app.js', async route => {
+      held = true;
+      await gate.promise;
+      await route.fallback();
+    }, { times: 1 });
+    posts.length = 0;
+    await page.goto(urls.populated+path, { waitUntil: 'commit' });
+    try {
+      await action();
+      expect(held).toBe(enhanced);
+    } finally {
+      gate.resolve();
+    }
+    await page.waitForLoadState();
+    expect(await page.evaluate(() => !!window.zibaUI)).toBe(enhanced);
+    expect(posts).toEqual([]);
+  }
+
+  const threshold = page.locator('#threshold');
+  const save = page.getByRole('button', { name: 'Save score' });
+  await edit('/settings/digest', () => threshold.fill('77'));
+  await expect(threshold).toHaveValue('77');
+  await expect(save).toBeEnabled();
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(threshold).toHaveValue('60');
+  if (enhanced) await expect(save).toBeDisabled();
+  await threshold.fill('77');
+  await save.click();
+  await page.reload();
+  await expect(threshold).toHaveValue('77');
+  expect(posts).toEqual(['/settings/interests/threshold']);
+
+  const amount = page.locator('[name=collect_every_amount]');
+  await edit('/settings/schedule', () => amount.fill('0'));
+  await expect(amount).toBeVisible();
+  await expect(amount).toHaveValue('0');
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(amount).not.toHaveValue('0');
+
+  for (const [section, name] of [['schedule','automatic'], ['integrations','enabled']]) {
+    const form = page.locator('form[data-preference]');
+    const toggle = form.locator('[name='+name+']');
+    await edit('/settings/'+section, () => toggle.click());
+    expect(await toggle.evaluate(el => el.checked !== el.defaultChecked)).toBe(true);
+    await expect(form.locator('[type=submit]')).toBeEnabled();
+    await form.locator('[type=reset]').click();
+    expect(await toggle.evaluate(el => el.checked === el.defaultChecked)).toBe(true);
+    expect(posts).toEqual([]);
+  }
+
+  const source = page.locator('.quick [name=enabled]');
+  await edit('/settings/sources', () => source.uncheck());
+  await expect(source).not.toBeChecked();
+  await page.locator('.quick button').click();
+  await page.reload();
+  await expect(source).toBeVisible();
+  await expect(source).not.toBeChecked();
+  expect(posts).toEqual(['/settings/source/1/enabled']);
+
+  const priority = page.locator('#interest-0 select');
+  await edit('/settings/interests', () => priority.selectOption('4'));
+  await expect(priority).toHaveValue('4');
+  await page.locator('#interest-0 .quick button').click();
+  await page.reload();
+  await expect(priority).toHaveValue('4');
+  expect(posts).toEqual(['/settings/interest/0/priority']);
+
+  await edit('/day?date=2026-12-20', () => page.locator('.calendar-form select').selectOption('Robotics'));
+  await page.locator('.calendar-form button[type=submit]').click();
+  await expect(page).toHaveURL(url => url.searchParams.get('interest') === 'Robotics' &&
+    url.searchParams.get('date') === '2026-12-20');
+  await edit('/stats?section=reading', () => page.locator('[data-stat-period]').selectOption('30'));
+  await page.locator('#stat-period button').click();
+  await expect(page).toHaveURL(url => url.searchParams.get('period') === '30');
+
+  const classic = page.locator('input[value=Classic]');
+  await edit('/settings/appearance', () => classic.check());
+  await expect(classic).toBeChecked();
+  await expect(page.locator('html')).toHaveAttribute('data-style','Ziba');
+  await page.getByRole('button',{name:'Apply appearance'}).click();
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-style','Classic');
+  expect(posts).toEqual(['/appearance']);
+});

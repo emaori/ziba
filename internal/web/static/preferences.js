@@ -107,6 +107,9 @@
   const list = document.querySelector('.management');
   const filters = list?.querySelector('.filters');
   if (filters && window.zibaChoices) {
+    // Keep native Save and the full list if a quick edit is pending.
+    // Restoring filters here could hide the edited row.
+    if ([...list.querySelectorAll('.quick input[type=checkbox],.quick select')].some(window.zibaUI.edited)) return;
     const sources = list.dataset.list === 'sources';
     const container = list.querySelector('.entries');
     const rows = [...container.children], search = filters.querySelector('input');
@@ -317,6 +320,8 @@
 
   const form=document.querySelector('[data-dirty]');
   if (!form) return;
+  const changedFields = () => [...form.elements].some(field =>
+    field.name && !field.disabled && window.zibaUI.edited(field));
   const linkwardenAuth = form.querySelector('[data-linkwarden-auth]');
   if (linkwardenAuth) {
     linkwardenAuth.addEventListener('change', toggleLinkwardenAuth);
@@ -345,10 +350,15 @@
   const automatic=form.elements.automatic;
   const first=form.elements.collect_now;
   const draftKey='ziba-draft-time';
+  // Native fields are visible even when the switch starts off. Keep a
+  // pending interval or connection editable until an explicit toggle/reset.
+  const toggle=automatic || form.elements.enabled;
+  let pendingFields=toggle && !toggle.checked &&
+    [...form.querySelectorAll('fieldset input,fieldset select')].some(window.zibaUI.edited);
   if (first) {
     try {
       const draft=JSON.parse(sessionStorage.getItem(draftKey));
-      if (draft && !main.querySelector('[role=alert]')) for (const [name,value] of Object.entries(draft)) {
+      if (draft && !changedFields() && !main.querySelector('[role=alert]')) for (const [name,value] of Object.entries(draft)) {
         const field=form.elements[name];
         if (field.type==='checkbox') field.checked=value; else field.value=value;
       }
@@ -356,6 +366,7 @@
   }
   let previewTimer, generation=0;
   function preview(event) {
+    if (event?.target===toggle) pendingFields=false;
     if (range) {
       const input=form.elements.threshold, counts=form.querySelector('[data-counts]');
       range.hidden=false;
@@ -377,8 +388,8 @@
       const reuse=connected && fields.url.value===fields.url.defaultValue && fields.auth.selectedOptions[0].defaultSelected;
       const connection=form.querySelector('fieldset');
       // Keep the existing connection in the POST even when collection is off.
-      if (!enabled && !fields.url.validity.valid) fields.url.value=fields.url.defaultValue;
-      connection.hidden=!enabled;
+      connection.hidden=!enabled && !pendingFields;
+      if (connection.hidden && !fields.url.validity.valid) fields.url.value=fields.url.defaultValue;
       form.querySelector('[data-reuse]').hidden=!reuse;
       form.querySelector('[data-connection-info]').textContent=enabled
         ? (reuse ? 'Linkwarden is connected.' : 'Test the connection before saving.')
@@ -387,8 +398,8 @@
     }
     if (!amount) return;
     const timing=form.querySelector('fieldset');
-    timing.hidden=form.querySelector('[data-time-zone]').hidden=!automatic.checked;
-    if (!automatic.checked) {
+    timing.hidden=form.querySelector('[data-time-zone]').hidden=!automatic.checked && !pendingFields;
+    if (timing.hidden) {
       // Pausing remembers the last valid interval and start.
       for (const field of [amount,fields.collect_at]) if (!field.validity.valid) field.value=field.defaultValue;
     }
@@ -442,11 +453,9 @@
     },180);
   }
   const save=form.querySelector('[type=submit]');
-  const state=()=> JSON.stringify([...new FormData(form)]);
-  const initial=state();
   let submitted=false;
   const discard=form.querySelector('[type=reset],[data-discard]');
-  const dirty=()=>!submitted && !first && (state()!==initial || !!main.querySelector('[role=alert]'));
+  const dirty=()=>!submitted && !first && (changedFields() || !!main.querySelector('[role=alert]'));
   function update(event) {
     preview(event);
     if (discard) {
@@ -486,6 +495,7 @@
     location.replace(discard.pathname+'?discard=1');
   });
   form.addEventListener('reset',()=>{
+    pendingFields=false;
     // The browser restores default values after dispatching the reset event.
     requestAnimationFrame(() => {
       form.elements.auth?.dispatchEvent(new Event('change'));

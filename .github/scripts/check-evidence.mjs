@@ -205,12 +205,23 @@ const smokeJourneys = [
   'empty digest and configuration remain usable',
   'missing article and unavailable storage show errors promptly',
   'page through article counts and keep reading controls visible after reflow',
+  'keep reading focus and feedback across browsing and narrow reflow',
+  'explore reading statistics and independent histories',
+  'preserve edits made before scripts initialize or without scripting',
 ];
 
 export function checkBrowserEvidence(text) {
   const report = JSON.parse(text);
   if (!Array.isArray(report.suites) || !Array.isArray(report.errors) || report.errors.length) {
     throw new Error('browser evidence is absent or contains runner errors');
+  }
+  const budget = 20_000;
+  const projects = report.config?.projects;
+  if (!Array.isArray(projects) || projects.length !== Object.keys(smokeProfiles).length ||
+      new Set(projects.map(p => p.name)).size !== projects.length ||
+      projects.some(p => !Object.hasOwn(smokeProfiles, p.name) || p.id !== p.name ||
+        p.retries !== 0 || p.timeout !== budget)) {
+    throw new Error('browser projects must use the required profiles, zero retries and a 20-second timeout');
   }
   const expected = new Set(Object.keys(smokeProfiles).flatMap(profile => smokeJourneys.map(journey => JSON.stringify([profile, journey]))));
   const seen = new Set();
@@ -222,6 +233,11 @@ export function checkBrowserEvidence(text) {
             test.status !== 'expected' || !Array.isArray(test.results) || test.results.length !== 1 ||
             test.results[0].status !== 'passed') {
           throw new Error(`browser journey must pass exactly once: ${test.projectName}/${spec.title}`);
+        }
+        const result = test.results[0];
+        if (test.projectId !== test.projectName || test.timeout !== budget || result.retry !== 0 ||
+            !Number.isSafeInteger(result.duration) || result.duration < 0 || result.duration > budget) {
+          throw new Error(`browser journey must pass on attempt zero within 20 seconds: ${test.projectName}/${spec.title}`);
         }
         const profiles = (test.annotations || []).filter(annotation => annotation.type === 'ziba-profile');
         if (profiles.length !== 1) throw new Error(`browser profile evidence is absent or duplicated: ${test.projectName}`);

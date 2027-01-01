@@ -57,7 +57,17 @@
     const icons = document.querySelector('#icons')?.content;
     return icons?.querySelector('[data-icon="'+name+'"] svg')?.cloneNode(true) || document.createDocumentFragment();
   }
-  window.zibaUI = {icon, toast, restoreFocus};
+  // Deferred scripts can arrive after the first edit. Compare against
+  // the defaults the browser would restore on a native form reset.
+  function edited(field) {
+    if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked;
+    if (field.matches('select')) {
+      const index = [...field.options].findIndex(option => option.defaultSelected);
+      return field.selectedIndex !== Math.max(0, index);
+    }
+    return field.matches('input,textarea') && field.value !== field.defaultValue;
+  }
+  window.zibaUI = {icon, toast, restoreFocus, edited};
 
   const receipt = document.querySelector('.article-notice,[data-saved]');
   if (receipt) {

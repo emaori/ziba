@@ -163,6 +163,7 @@
   });
 
   function enhanceSelect(select) {
+    if (select.hasAttribute('data-submit') && window.zibaUI.edited(select)) return;
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.className = 'view-choice menu-trigger';
@@ -221,9 +222,10 @@
 
   // The calendar and reports have native submit actions. Other pickers
   // are installed by their own controller once it can handle changes.
-  document.querySelectorAll('.calendar-form select[data-view],.report-filters select[data-view]').forEach(enhanceSelect);
+  document.querySelectorAll('.report-filters select[data-view]').forEach(enhanceSelect);
   const date = document.querySelector('.daypick input[type=date]');
-  if (date) {
+  if (date && ![...date.form.elements].some(window.zibaUI.edited)) {
+    enhanceSelect(date.form.elements.interest);
     date.addEventListener('change', () => date.form.submit());
     date.form.querySelector('button[type=submit]').hidden = true;
   }

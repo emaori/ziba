@@ -77,7 +77,8 @@ can return to zero. Add at least one entry on each step to finish.
 Settings opens a grouped index on phones and Interests beside the navigation
 on wider screens. With JavaScript, Interests and Sources match each search
 word in any order and offer quick changes with Undo. Without scripts, browse
-the full lists and use the ordinary edit, priority and collection forms.
+the full lists and use the ordinary add, edit, priority and collection forms.
+Remove is available for drafts during first-run setup.
 Source search includes the name, type, server origin and mailbox folder.
 Private feed paths and query strings stay out of the index. If a switch
 changes a source so it no longer matches the current filters,
@@ -92,6 +93,9 @@ The existing `/settings/linkwarden` address still works.
 
 **Discard changes** restores saved preferences. After a rejected save it
 loads a fresh copy of the section without sending any form values.
+If you edit a field while scripts load, the page keeps your edit.
+Use the visible Save, Show or Apply button to submit a pending choice.
+Loading a script never saves the change for you.
 
 Each manual or scheduled run copies saved sources when it builds its runner.
 Disabling a source preserves its articles and origins. A running job can still
