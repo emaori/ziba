@@ -17,7 +17,7 @@ type Versions struct {
 
 func SpecificationVersions(interests config.Interests) Versions {
 	return Versions{
-		Prompts: fingerprint([]string{assessSystemPrompt(interests), summarySystemPrompt(interests, false), summarySystemPrompt(interests, true)}),
+		Prompts: fingerprint([]string{assessSystemPrompt(interests), summarySystemPrompt(false), summarySystemPrompt(true)}),
 		Schema:  fingerprint([]any{assessmentSchema(interests), forStrictMode(assessmentSchema(interests))}),
 	}
 }

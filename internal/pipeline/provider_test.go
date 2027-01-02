@@ -3,15 +3,22 @@ package pipeline
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/emaori/ziba/internal/config"
 	"github.com/emaori/ziba/internal/domain"
 )
 
 func providerForTest(t *testing.T, name string, transport roundTripperFunc) Analyzer {
+	t.Helper()
+	return providerForProfile(t, name, schemaInterests(), transport)
+}
+
+func providerForProfile(t *testing.T, name string, interests config.Interests, transport roundTripperFunc) Analyzer {
 	t.Helper()
 	client := &http.Client{Transport: transport}
 	var analyzer Analyzer
@@ -19,12 +26,12 @@ func providerForTest(t *testing.T, name string, transport roundTripperFunc) Anal
 	if name == "OpenAI" {
 		analyzer, err = NewOpenAI(OpenAIOptions{
 			APIKey: "test-key", FastModel: "fast", CapableModel: "capable",
-			Interests: schemaInterests(), HTTPClient: client,
+			Interests: interests, HTTPClient: client,
 		})
 	} else {
 		analyzer, err = NewClaude(ClaudeOptions{
 			APIKey: "test-key", FastModel: "fast", CapableModel: "capable",
-			Interests: schemaInterests(), HTTPClient: client,
+			Interests: interests, HTTPClient: client,
 		})
 	}
 	if err != nil {
@@ -121,15 +128,23 @@ func TestProvidersSendFullStoredArticle(t *testing.T) {
 				domain.ContentComplete, domain.ContentLimited, domain.ContentMismatched, domain.ContentUnavailable,
 			} {
 				t.Run(string(quality), func(t *testing.T) {
-					if _, _, err := analyzer.Summarize(context.Background(), a, Assessment{ContentQuality: quality}); err != nil {
+					sent = ""
+					_, _, err := analyzer.Summarize(t.Context(), summaryInput(a, quality))
+					if quality == domain.ContentUnavailable {
+						if err == nil || sent != "" {
+							t.Fatal("unavailable evidence reached summarization")
+						}
+						return
+					}
+					if err != nil {
 						t.Fatal(err)
 					}
 					wantBody := quality == domain.ContentComplete || quality == domain.ContentLimited
 					if strings.Contains(sent, a.FullText) != wantBody {
 						t.Errorf("summary request includes full body = %v, want %v", !wantBody, wantBody)
 					}
-					if !strings.Contains(sent, a.Title) || !strings.Contains(sent, a.Author) || !strings.Contains(sent, a.URL) {
-						t.Error("summary request lost article metadata")
+					if !strings.Contains(sent, a.Title) || strings.Contains(sent, a.Author) || strings.Contains(sent, a.URL) {
+						t.Error("summary should include only the title as metadata")
 					}
 				})
 			}
@@ -146,7 +161,7 @@ func TestProvidersRejectIncompleteSummariesAndKeepUsage(t *testing.T) {
 			analyzer := providerForTest(t, tc.name, func(*http.Request) (*http.Response, error) {
 				return providerReply(tc.name, "A summary cut off before its conclusion", tc.reason), nil
 			})
-			summary, usage, err := analyzer.Summarize(context.Background(), domain.Article{FullText: "Article body."}, Assessment{})
+			summary, usage, err := analyzer.Summarize(context.Background(), SummaryInput{text: "Article body."})
 			if err == nil || !strings.Contains(err.Error(), tc.reason) {
 				t.Fatalf("error = %v, want the stop reason %q", err, tc.reason)
 			}
@@ -209,11 +224,19 @@ func TestProviderInputSafetyLimit(t *testing.T) {
 					t.Errorf("usage was lost: %+v", as.Usage)
 				}
 				content = []byte("A summary.")
-				if _, _, err := analyzer.Summarize(context.Background(), a, as); err != nil {
+				sent = ""
+				_, _, err = analyzer.Summarize(t.Context(), summaryInput(a, as.ContentQuality))
+				if tc.want == domain.ContentUnavailable {
+					if err == nil || sent != "" {
+						t.Fatal("unavailable evidence reached summarization")
+					}
+					return
+				}
+				if err != nil {
 					t.Fatal(err)
 				}
 				wantCharacters := min(tc.count, maxArticleRunes)
-				if tc.want == domain.ContentMismatched || tc.want == domain.ContentUnavailable {
+				if tc.want == domain.ContentMismatched {
 					wantCharacters = 0
 				}
 				if got := strings.Count(sent, "界"); got != wantCharacters {
@@ -269,5 +292,124 @@ func TestProvidersRejectIncompleteAssessments(t *testing.T) {
 				t.Fatalf("incomplete assessment accepted: %v", err)
 			}
 		})
+	}
+}
+
+const newsletterAddresses = "unsubscribe/private-id click/track/private-id 192.0.2.1:8080/private-id " +
+	"https://example.org/open?subscriber=some\nprivate-id " +
+	"news.example.org:8443/open?subscriber=private-port " +
+	"news.example.org#subscriber=private-fragment /open?subscriber=private-relative " +
+	"//[2001:db8::1]/private-ip https://example.org/open/\nprivate-path https://example.org/open?subscriber=\r\n  private-wrapped"
+
+func TestSummaryRequestsUseOnlyArticleEvidence(t *testing.T) {
+	const body = "The trial ran in one region. Delays fell by half."
+	const finding = "No effect was found."
+	for _, provider := range []string{"OpenAI", "Claude"} {
+		for _, tc := range []struct {
+			name, url string
+			quality   domain.ContentQuality
+		}{
+			{"rss", "https://example.org/study", domain.ContentComplete},
+			{"essay", "imap://source/123/private-message", domain.ContentComplete},
+			{"newsletter link", "https://example.org/study?subscriber=private-id", domain.ContentLimited},
+			{"wrong page", "https://example.org/study", domain.ContentMismatched},
+		} {
+			t.Run(provider+"/"+tc.name, func(t *testing.T) {
+				a := domain.Article{URL: tc.url, SourceName: "private-source", Author: "private-sender@example.org",
+					Title: "Trial results " + newsletterAddresses,
+					FullText: body + " Contact private-sender@example.org or visit " + newsletterAddresses +
+						" Study link: https://example.org/data?id=YWJjZA== " + finding,
+					Summary: "private-history"}
+				var first string
+				for i, marker := range []string{"profile-alpha", "profile-beta", "profile-gamma"} {
+					profile := config.Interests{Topics: []config.Interest{{
+						Topic: marker, Priority: i + 1, Subtopics: []string{marker + "-subtopic"}, Note: marker + "-note",
+					}}}
+					relevance := []int{60, 85, 59}[i]
+					var requests []string
+					analyzer := providerForProfile(t, provider, profile, func(req *http.Request) (*http.Response, error) {
+						data, err := io.ReadAll(req.Body)
+						if err != nil {
+							t.Fatal(err)
+						}
+						requests = append(requests, string(data))
+						stop := "stop"
+						if provider == "Claude" {
+							stop = "end_turn"
+						}
+						if len(requests) == 1 {
+							result := fmt.Sprintf(`{"categories":[%q],"entities":["private-entity"],"tone":"private-tone","content_quality":%q,"content_reason":"private-quality","relevance":%d,"reading_value":100,"reason":"private-reason"}`, marker, tc.quality, relevance)
+							return providerReply(provider, result, stop), nil
+						}
+						return providerReply(provider, "A separate reply for "+marker, stop), nil
+					})
+					got, err := New(analyzer, 60, testLogger()).Analyze(t.Context(), a)
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, part := range []string{marker + "-note", marker + "-subtopic", fmt.Sprintf("%s (priority %d)", marker, i+1)} {
+						if !strings.Contains(requests[0], part) {
+							t.Fatalf("assessment omitted %s", part)
+						}
+					}
+					if got.Title != a.Title || got.FullText != a.FullText || got.URL != a.URL || got.ScoreReason != "private-reason" {
+						t.Fatal("article or assessment changed")
+					}
+					if relevance < 60 {
+						if len(requests) != 1 || got.InputTokens != 11 || got.OutputTokens != 7 || got.Summary != a.Summary {
+							t.Fatal("ineligible article was summarized or lost history")
+						}
+						continue
+					}
+					if len(requests) != 2 || got.InputTokens != 22 || got.OutputTokens != 14 || got.Summary != "A separate reply for "+marker {
+						t.Fatal("expected one independent summary and both charges")
+					}
+					summary := requests[1]
+					for _, forbidden := range []string{"profile-", "private-", "imap:", "example.org", "reader profile", "why it matters", "priority", "relevance"} {
+						if strings.Contains(summary, forbidden) {
+							t.Errorf("summary leaked %q", forbidden)
+						}
+					}
+					if !strings.Contains(summary, "Trial results") || strings.Contains(summary, body) != (tc.quality != domain.ContentMismatched) || strings.Contains(summary, "limited overview") != (tc.quality != domain.ContentComplete) {
+						t.Error("wrong evidence or coverage mode")
+					}
+					if strings.Contains(summary, finding) != (tc.quality != domain.ContentMismatched) {
+						t.Error("filter changed the finding or exposed mismatched evidence")
+					}
+					if i == 0 {
+						first = summary
+					} else if summary != first {
+						t.Error("summary payload changed across eligible profiles")
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestProvidersSkipFilteredEvidence(t *testing.T) {
+	for _, name := range []string{"OpenAI", "Claude"} {
+		for _, quality := range []domain.ContentQuality{domain.ContentComplete, domain.ContentMismatched} {
+			t.Run(name+"/"+string(quality), func(t *testing.T) {
+				a := domain.Article{Title: "news.example.org#subscriber=private-id", FullText: newsletterAddresses}
+				calls := 0
+				analyzer := providerForTest(t, name, func(*http.Request) (*http.Response, error) {
+					calls++
+					if calls > 1 {
+						t.Fatal("no permitted evidence for a summary")
+					}
+					stop := "stop"
+					if name == "Claude" {
+						stop = "end_turn"
+					}
+					result := fmt.Sprintf(`{"categories":["AI"],"entities":[],"tone":"analysis","content_quality":%q,"content_reason":"Test","relevance":80,"reading_value":80,"reason":"Match"}`, quality)
+					return providerReply(name, result, stop), nil
+				})
+				got, err := New(analyzer, 60, testLogger()).Analyze(t.Context(), a)
+				if err != nil || calls != 1 || got.Summary != "" || got.InputTokens != 11 || got.OutputTokens != 7 || got.Title != a.Title || got.FullText != a.FullText || got.ScoreReason != "Match" {
+					t.Fatalf("expected only the assessment and its usage, got %+v, %v", got, err)
+				}
+			})
+		}
 	}
 }

@@ -28,7 +28,7 @@ func (s *stubAnalyzer) Assess(context.Context, domain.Article) (Assessment, erro
 	return s.assessment, s.assessErr
 }
 
-func (s *stubAnalyzer) Summarize(context.Context, domain.Article, Assessment) (string, Usage, error) {
+func (s *stubAnalyzer) Summarize(context.Context, SummaryInput) (string, Usage, error) {
 	s.summarizeCalls++
 	return s.summary, s.summaryUsage, s.summarizeErr
 }
@@ -171,14 +171,45 @@ func TestSummaryPromptExcludesMismatchedBody(t *testing.T) {
 		URL:      "https://example.com/banking",
 		FullText: "UNRELATED NEWSLETTER INDEX",
 	}
-	prompt := summaryArticlePrompt(a, domain.ContentMismatched)
+	prompt := summaryInput(a, domain.ContentMismatched).prompt()
 	if strings.Contains(prompt, a.FullText) {
 		t.Error("mismatched body was sent to the summarizer")
 	}
 	if !strings.Contains(prompt, a.Title) {
 		t.Error("trustworthy title is missing from the limited-summary prompt")
 	}
-	if got := summaryArticlePrompt(a, domain.ContentComplete); !strings.Contains(got, a.FullText) {
+	if got := summaryInput(a, domain.ContentComplete).prompt(); !strings.Contains(got, a.FullText) {
 		t.Error("complete body was omitted from an ordinary summary prompt")
+	}
+}
+
+func TestSummaryPreservesFindingsNextToLinks(t *testing.T) {
+	for _, separator := range []string{" ", "\n", "\n\n"} {
+		for _, address := range []string{"https://example.org/", "https://example.org/data?id=YWJjZA==", "https://example.org/data?id=YWJjZA="} {
+			const finding = "No effect was found in 1/3 of the TCP/IP trials."
+			if got := strings.TrimSpace(summaryText(address + separator + finding)); got != finding {
+				t.Errorf("after %q: got %q, want %q", address+separator, got, finding)
+			}
+		}
+	}
+}
+
+func TestSummaryEvidenceBoundaries(t *testing.T) {
+	for _, body := range []string{"private@example.org", "https://example.org/private", "www.example.org/private",
+		"//example.org/private", "example.org/path?subscriber=private", "IMAPS://private/mailbox",
+		strings.Repeat(" ", maxArticleRunes-3) + "private@example.org later evidence",
+		strings.Repeat("\u3000", maxArticleRunes-4) + "news.example.org:443/private-sale later evidence"} {
+		a := domain.Article{Title: "Title", FullText: body}
+		if !summaryInput(a, domain.ContentComplete).empty() {
+			t.Errorf("address-only input reached the summary stage")
+		}
+	}
+	a := domain.Article{Title: "Study", FullText: "AI findings: private@example.org " + newsletterAddresses + " https://news.example.org/ 25% reduction."}
+	for _, topic := range []string{"AI", "Study"} {
+		analyzer := NewDeterministic(config.Interests{Topics: []config.Interest{{Topic: topic, Priority: 1}}})
+		got, err := New(analyzer, 60, testLogger()).Analyze(t.Context(), a)
+		if err != nil || got.Summary != "[offline] AI findings: 25% reduction." || got.FullText != a.FullText {
+			t.Fatalf("offline summary = %q, err = %v", got.Summary, err)
+		}
 	}
 }

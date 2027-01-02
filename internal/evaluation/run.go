@@ -14,7 +14,7 @@ import (
 	"github.com/emaori/ziba/internal/pipeline"
 )
 
-const policyVersion = "article-policy-v1: relevance eligibility, 30/70 rounded priority, unknown value unranked, 64000 runes"
+const policyVersion = "article-policy-v2: relevance eligibility, 30/70 rounded priority, unknown value unranked, 64000 runes, neutral summaries"
 
 func Run(ctx context.Context, suite Suite, opts Options) (Report, error) {
 	if opts.Mode != "live" {

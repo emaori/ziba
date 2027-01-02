@@ -123,6 +123,31 @@ func TestOfflineExercisesBothProductionAdaptersWithoutNetwork(t *testing.T) {
 	}
 }
 
+func TestOfflineSummaryIndependentOfProfile(t *testing.T) {
+	opts := offlineOptions()
+	opts.Cases = []string{"direct-evidence", "priority-preference"}
+	report, err := Run(t.Context(), suiteForTest(t), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, provider := range opts.Providers {
+		first := findResult(report.Results, provider, opts.Cases[0], 1)
+		second := findResult(report.Results, provider, opts.Cases[1], 1)
+		for _, result := range []*Result{first, second} {
+			if result == nil || result.Status != Pass || len(result.Exchanges) != 2 ||
+				result.Exchanges[0].Stage != "assessment" || result.Exchanges[1].Stage != "summary" {
+				t.Fatalf("%s: expected two successful stages per profile", provider)
+			}
+		}
+		if bytes.Equal(first.Exchanges[0].Request, second.Exchanges[0].Request) {
+			t.Errorf("%s: reordered priorities did not reach assessment", provider)
+		}
+		if !bytes.Equal(first.Exchanges[1].Request, second.Exchanges[1].Request) {
+			t.Errorf("%s: reordered priorities changed summary request", provider)
+		}
+	}
+}
+
 func TestReplayUsesSavedResponsesAndFrozenUnicodeInputs(t *testing.T) {
 	o := offlineOptions()
 	o.Cases = []string{"direct-evidence", "unicode-64001", "malformed", "summary-incomplete"}

@@ -90,7 +90,17 @@ For live results, read the sample article and review checklist, then edit
 `reading_value` rates agreement with the score. Judge the benefit of the
 article assuming its subject interests the reader, even when relevance is zero.
 `worth_reading` separately rates whether the article is worth the reader's time.
-Summary ratings apply only when a summary exists.
+Summary ratings apply only when a summary exists. Check the main findings and
+limitations against the permitted evidence. Flag unsupported claims, advice or
+personal framing, including in limited overviews.
+
+Compare `direct-evidence` with `priority-preference` in the offline report.
+Within each provider, changing priorities changes the assessment request.
+The summary request stays identical for the same evidence and coverage.
+Compare the recorded requests, since independent model replies can differ.
+The prompt fingerprint covers the personal assessment and both neutral
+summary modes together. Keep reports private because they include profiles,
+article inputs and provider replies.
 
 ```sh
 make build-eval
