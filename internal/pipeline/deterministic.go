@@ -46,7 +46,8 @@ func NewDeterministic(interests config.Interests) *Deterministic {
 func (d *Deterministic) Assess(_ context.Context, a domain.Article) (Assessment, error) {
 	// Not lowercased: the patterns fold case themselves, and the short-acronym
 	// ones deliberately do not. Folding here would make "AI" unmatchable.
-	haystack := a.Title + " " + a.FullText
+	body, _ := clipBody(a.FullText)
+	haystack := a.Title + " " + body
 
 	categories := []string{}
 	best := 0

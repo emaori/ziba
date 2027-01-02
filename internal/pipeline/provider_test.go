@@ -295,6 +295,10 @@ func TestProvidersRejectIncompleteAssessments(t *testing.T) {
 	}
 }
 
+const newsletterAddresses = "news.example.org:8443/open?subscriber=private-port " +
+	"news.example.org#subscriber=private-fragment /open?subscriber=private-relative " +
+	"//[2001:db8::1]/private-ip https://example.org/open/\nprivate-path https://example.org/open?subscriber=\r\n  private-wrapped"
+
 func TestSummaryRequestsUseOnlyArticleEvidence(t *testing.T) {
 	const body = "The trial ran in one region. Delays fell by half."
 	for _, provider := range []string{"OpenAI", "Claude"} {
@@ -309,8 +313,9 @@ func TestSummaryRequestsUseOnlyArticleEvidence(t *testing.T) {
 		} {
 			t.Run(provider+"/"+tc.name, func(t *testing.T) {
 				a := domain.Article{URL: tc.url, SourceName: "private-source", Author: "private-sender@example.org",
-					Title: "Trial results https://example.org/private-link", FullText: body + " Contact private-sender@example.org or visit https://example.org/private-footer",
-					Summary: "private-history"}
+					Title:    "Trial results " + newsletterAddresses,
+					FullText: body + " Contact private-sender@example.org or visit " + newsletterAddresses,
+					Summary:  "private-history"}
 				var first string
 				for i, marker := range []string{"profile-alpha", "profile-beta", "profile-gamma"} {
 					profile := config.Interests{Topics: []config.Interest{{
@@ -343,7 +348,7 @@ func TestSummaryRequestsUseOnlyArticleEvidence(t *testing.T) {
 							t.Fatalf("assessment omitted %s", part)
 						}
 					}
-					if got.FullText != a.FullText || got.URL != a.URL || got.ScoreReason != "private-reason" {
+					if got.Title != a.Title || got.FullText != a.FullText || got.URL != a.URL || got.ScoreReason != "private-reason" {
 						t.Fatal("article or assessment changed")
 					}
 					if relevance < 60 {
@@ -369,6 +374,33 @@ func TestSummaryRequestsUseOnlyArticleEvidence(t *testing.T) {
 					} else if summary != first {
 						t.Error("summary payload changed across eligible profiles")
 					}
+				}
+			})
+		}
+	}
+}
+
+func TestProvidersSkipFilteredEvidence(t *testing.T) {
+	for _, name := range []string{"OpenAI", "Claude"} {
+		for _, quality := range []domain.ContentQuality{domain.ContentComplete, domain.ContentMismatched} {
+			t.Run(name+"/"+string(quality), func(t *testing.T) {
+				a := domain.Article{Title: "news.example.org#subscriber=private-id", FullText: newsletterAddresses}
+				calls := 0
+				analyzer := providerForTest(t, name, func(*http.Request) (*http.Response, error) {
+					calls++
+					if calls > 1 {
+						t.Fatal("no permitted evidence for a summary")
+					}
+					stop := "stop"
+					if name == "Claude" {
+						stop = "end_turn"
+					}
+					result := fmt.Sprintf(`{"categories":["AI"],"entities":[],"tone":"analysis","content_quality":%q,"content_reason":"Test","relevance":80,"reading_value":80,"reason":"Match"}`, quality)
+					return providerReply(name, result, stop), nil
+				})
+				got, err := New(analyzer, 60, testLogger()).Analyze(t.Context(), a)
+				if err != nil || calls != 1 || got.Summary != "" || got.InputTokens != 11 || got.OutputTokens != 7 || got.Title != a.Title || got.FullText != a.FullText || got.ScoreReason != "Match" {
+					t.Fatalf("expected only the assessment and its usage, got %+v, %v", got, err)
 				}
 			})
 		}

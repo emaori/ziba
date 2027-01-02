@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/emaori/ziba/internal/config"
@@ -88,5 +89,31 @@ func TestDeterministicDoesNotMisfileGeneralNews(t *testing.T) {
 	}
 	if got.Relevance >= 60 {
 		t.Errorf("Score = %d for unrelated news, want below the threshold", got.Relevance)
+	}
+}
+
+func TestDeterministicAssessmentUsesOnlyCoveredText(t *testing.T) {
+	analyzer := NewDeterministic(config.Interests{Topics: []config.Interest{{Topic: "Quokka", Priority: 1}}})
+	p := New(analyzer, 60, testLogger())
+	prefix := strings.Repeat("界", maxArticleRunes)
+	for _, tc := range []struct {
+		name, body string
+		match      bool
+	}{
+		{"inside cap", "Quokka " + prefix, true},
+		{"outside cap", prefix + " Quokka", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := p.Analyze(t.Context(), domain.Article{Title: "Study", FullText: tc.body})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.FullText != tc.body || got.ContentQuality != domain.ContentLimited || !strings.Contains(got.ContentQualityReason, "64000 of 64007") {
+				t.Fatal("clipping must be reported without changing stored text")
+			}
+			if got.Eligible(60) != tc.match || (got.Summary != "") != tc.match || (len(got.Categories) > 0) != tc.match {
+				t.Fatalf("categories %v, summary present %t, want match %t", got.Categories, got.Summary != "", tc.match)
+			}
+		})
 	}
 }

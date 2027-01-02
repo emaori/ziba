@@ -48,11 +48,24 @@ type SummaryInput struct {
 // Plain text and link labels can themselves contain addresses. Blank whole
 // tokens before clipping so even an address crossing the cap is excluded,
 // without pulling later (unassessed) evidence into the summary.
-var summaryAddress = regexp.MustCompile(`(?i)\S*(?:@|://|mailto:|www\.|//[a-z0-9]|[a-z0-9]\.[a-z]{2,}[/?])\S*`)
+var summaryToken = regexp.MustCompile(`[^\s\p{Z}]+(?:[ \t]*\r?\n)?`)
+
+// Include schemeless hosts with ports or fragments, protocol-relative URLs,
+// and relative paths or queries in visible newsletter link labels.
+var summaryAddress = regexp.MustCompile(`(?i)@|//|mailto:|www\.|[\pL\pN]\.\pL{2,}[:/?#]|[&#].*=|\?.+|^[(<\[]*\.{0,2}/.`)
 
 func summaryText(text string) string {
-	return summaryAddress.ReplaceAllStringFunc(text, func(address string) string {
-		return strings.Repeat(" ", utf8.RuneCountInString(address))
+	continuation := false
+	return summaryToken.ReplaceAllStringFunc(text, func(token string) string {
+		if !continuation && !summaryAddress.MatchString(token) {
+			return token
+		}
+		// Mail clients can wrap a subscriber value onto the next line.
+		// A trailing slash on an ordinary inline URL ends the link.
+		word := strings.TrimSpace(token)
+		continuation = strings.HasSuffix(word, "=") ||
+			(strings.HasSuffix(token, "\n") && strings.HasSuffix(word, "/"))
+		return strings.Repeat(" ", utf8.RuneCountInString(token))
 	})
 }
 

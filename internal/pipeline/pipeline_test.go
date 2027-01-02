@@ -186,13 +186,14 @@ func TestSummaryPromptExcludesMismatchedBody(t *testing.T) {
 func TestSummaryEvidenceBoundaries(t *testing.T) {
 	for _, body := range []string{"private@example.org", "https://example.org/private", "www.example.org/private",
 		"//example.org/private", "example.org/path?subscriber=private", "IMAPS://private/mailbox",
-		strings.Repeat(" ", maxArticleRunes-3) + "private@example.org later evidence"} {
+		strings.Repeat(" ", maxArticleRunes-3) + "private@example.org later evidence",
+		strings.Repeat("\u3000", maxArticleRunes-4) + "news.example.org:443/private-sale later evidence"} {
 		a := domain.Article{Title: "Title", FullText: body}
 		if !summaryInput(a, domain.ContentComplete).empty() {
 			t.Errorf("address-only input reached the summary stage")
 		}
 	}
-	a := domain.Article{Title: "Study", FullText: "AI findings: private@example.org https://example.org/private 25% reduction."}
+	a := domain.Article{Title: "Study", FullText: "AI findings: private@example.org " + newsletterAddresses + " https://news.example.org/ 25% reduction."}
 	for _, topic := range []string{"AI", "Study"} {
 		analyzer := NewDeterministic(config.Interests{Topics: []config.Interest{{Topic: topic, Priority: 1}}})
 		got, err := New(analyzer, 60, testLogger()).Analyze(t.Context(), a)
