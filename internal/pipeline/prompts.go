@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/emaori/ziba/internal/config"
@@ -48,24 +49,30 @@ type SummaryInput struct {
 // Plain text and link labels can themselves contain addresses. Blank whole
 // tokens before clipping so even an address crossing the cap is excluded,
 // without pulling later (unassessed) evidence into the summary.
-var summaryToken = regexp.MustCompile(`[^\s\p{Z}]+(?:[ \t]*\r?\n)?`)
+var summaryToken = regexp.MustCompile(`[\s\v\x{85}\p{Z}]*[^\s\v\x{85}\p{Z}]+`)
 
-// Include schemeless hosts with ports or fragments, protocol-relative URLs,
-// and relative paths or queries in visible newsletter link labels.
-var summaryAddress = regexp.MustCompile(`(?i)@|//|mailto:|www\.|[\pL\pN]\.\pL{2,}[:/?#]|[&#].*=|\?.+|^[(<\[]*\.{0,2}/.`)
+// Links in visible labels may omit the scheme or even the host. Distinguish
+// relative tracking paths from ordinary fractions and terms such as TCP/IP.
+var summaryAddress = regexp.MustCompile(`(?i)@|//|mailto:|www\.|[&#].*=|\?.+|` +
+	`[\pL\pN]\.\pL{2,}[:/?#]|(?:\d+\.){3}\d+[:/#]|\[[\da-f:]+\][:/#]`)
+var summaryPath = regexp.MustCompile(`(?i)^[(<\[]*(?:\.{0,2}/|[\w.-]+/[\w.~-]*[/_%~-]|` +
+	`(?:unsubscribe|subscribe|click|track|redirect|open|view|preferences|account|manage|mail|go|link|r|u)/).`)
+
+// Only continue across a single line break into an identifier-like token.
+// A URL can end with base64 padding or a slash immediately before prose.
+var wrappedID = regexp.MustCompile(`^(?:[a-zA-Z0-9]+[-_~%+=/][a-zA-Z0-9_~%+=/-]+|[a-zA-Z0-9]{16,}|[a-zA-Z0-9]*\d[a-zA-Z0-9]{3,})$`)
 
 func summaryText(text string) string {
-	continuation := false
+	previousAddress := false
 	return summaryToken.ReplaceAllStringFunc(text, func(token string) string {
-		if !continuation && !summaryAddress.MatchString(token) {
+		word := strings.TrimLeftFunc(token, unicode.IsSpace)
+		space := token[:len(token)-len(word)]
+		wrapped := previousAddress && strings.Count(space, "\n") == 1 && wrappedID.MatchString(strings.TrimRight(word, ".,;:)>]"))
+		previousAddress = wrapped || summaryAddress.MatchString(word) || summaryPath.MatchString(word)
+		if !previousAddress {
 			return token
 		}
-		// Mail clients can wrap a subscriber value onto the next line.
-		// A trailing slash on an ordinary inline URL ends the link.
-		word := strings.TrimSpace(token)
-		continuation = strings.HasSuffix(word, "=") ||
-			(strings.HasSuffix(token, "\n") && strings.HasSuffix(word, "/"))
-		return strings.Repeat(" ", utf8.RuneCountInString(token))
+		return space + strings.Repeat(" ", utf8.RuneCountInString(word))
 	})
 }
 

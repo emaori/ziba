@@ -183,6 +183,17 @@ func TestSummaryPromptExcludesMismatchedBody(t *testing.T) {
 	}
 }
 
+func TestSummaryPreservesFindingsNextToLinks(t *testing.T) {
+	for _, separator := range []string{" ", "\n", "\n\n"} {
+		for _, address := range []string{"https://example.org/", "https://example.org/data?id=YWJjZA==", "https://example.org/data?id=YWJjZA="} {
+			const finding = "No effect was found in 1/3 of the TCP/IP trials."
+			if got := strings.TrimSpace(summaryText(address + separator + finding)); got != finding {
+				t.Errorf("after %q: got %q, want %q", address+separator, got, finding)
+			}
+		}
+	}
+}
+
 func TestSummaryEvidenceBoundaries(t *testing.T) {
 	for _, body := range []string{"private@example.org", "https://example.org/private", "www.example.org/private",
 		"//example.org/private", "example.org/path?subscriber=private", "IMAPS://private/mailbox",

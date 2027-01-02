@@ -295,12 +295,15 @@ func TestProvidersRejectIncompleteAssessments(t *testing.T) {
 	}
 }
 
-const newsletterAddresses = "news.example.org:8443/open?subscriber=private-port " +
+const newsletterAddresses = "unsubscribe/private-id click/track/private-id 192.0.2.1:8080/private-id " +
+	"https://example.org/open?subscriber=some\nprivate-id " +
+	"news.example.org:8443/open?subscriber=private-port " +
 	"news.example.org#subscriber=private-fragment /open?subscriber=private-relative " +
 	"//[2001:db8::1]/private-ip https://example.org/open/\nprivate-path https://example.org/open?subscriber=\r\n  private-wrapped"
 
 func TestSummaryRequestsUseOnlyArticleEvidence(t *testing.T) {
 	const body = "The trial ran in one region. Delays fell by half."
+	const finding = "No effect was found."
 	for _, provider := range []string{"OpenAI", "Claude"} {
 		for _, tc := range []struct {
 			name, url string
@@ -313,9 +316,10 @@ func TestSummaryRequestsUseOnlyArticleEvidence(t *testing.T) {
 		} {
 			t.Run(provider+"/"+tc.name, func(t *testing.T) {
 				a := domain.Article{URL: tc.url, SourceName: "private-source", Author: "private-sender@example.org",
-					Title:    "Trial results " + newsletterAddresses,
-					FullText: body + " Contact private-sender@example.org or visit " + newsletterAddresses,
-					Summary:  "private-history"}
+					Title: "Trial results " + newsletterAddresses,
+					FullText: body + " Contact private-sender@example.org or visit " + newsletterAddresses +
+						" Study link: https://example.org/data?id=YWJjZA== " + finding,
+					Summary: "private-history"}
 				var first string
 				for i, marker := range []string{"profile-alpha", "profile-beta", "profile-gamma"} {
 					profile := config.Interests{Topics: []config.Interest{{
@@ -368,6 +372,9 @@ func TestSummaryRequestsUseOnlyArticleEvidence(t *testing.T) {
 					}
 					if !strings.Contains(summary, "Trial results") || strings.Contains(summary, body) != (tc.quality != domain.ContentMismatched) || strings.Contains(summary, "limited overview") != (tc.quality != domain.ContentComplete) {
 						t.Error("wrong evidence or coverage mode")
+					}
+					if strings.Contains(summary, finding) != (tc.quality != domain.ContentMismatched) {
+						t.Error("filter changed the finding or exposed mismatched evidence")
 					}
 					if i == 0 {
 						first = summary

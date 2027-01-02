@@ -156,7 +156,8 @@ in place and offer **Mark unread**.
 Your interests guide the assessment and decide which articles get a summary.
 The second request asks for a neutral account of the findings and limitations.
 It uses the title and permitted text, omits author, URL and source fields, and
-filters visible links and email addresses. The first request still includes
+filters recognizable links and email addresses. This filtering cannot
+guarantee anonymity in free-form text. The first request still includes
 the profile and article metadata. Keep newsletter essays, linked stories and
 their summaries private. Existing summaries may be personalized and stay as saved.
 
