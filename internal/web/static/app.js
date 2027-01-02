@@ -1,114 +1,91 @@
-// Ziba's only JavaScript.
-//
-// Everything here is progressive enhancement: each feature improves something
-// that already works without it. With this file blocked or failing to load, the
-// date picker still has its button and marking read still posts and redirects.
-// Nothing below is required to use the site.
-
 (function () {
   'use strict';
 
-  // Choosing a date navigates, instead of asking for a second click on "Show".
-  var datePicker = document.querySelector('.daypick input[type=date]');
-  if (datePicker) {
-    datePicker.addEventListener('change', function () {
-      this.form.submit();
-    });
-  }
-
-  // Marking read happens in place.
-  //
-  // The plain form posts and redirects back, which reloads the page and returns
-  // the reader to the top of it — so marking the fourth article read means
-  // scrolling back down to reach the fifth. Here the post is sent in the
-  // background and the card is updated where it sits.
-  //
-  // Listening on the document rather than on each form: one listener, and it
-  // keeps working for anything added to the page later.
-  document.addEventListener('submit', function (event) {
-    var form = event.target;
-    if (!form.classList.contains('inline')) {
-      return;
-    }
-    event.preventDefault();
-
-    var button = form.querySelector('button');
-    button.disabled = true;
-
-    fetch(form.action, {
-      method: 'POST',
-      body: new FormData(form),
-      // Tells the handler to answer with a bare 204 rather than the redirect a
-      // browser form needs.
-      headers: { 'X-Ziba-Async': '1' },
-      credentials: 'same-origin'
-    }).then(function (response) {
-      if (!response.ok) {
-        showArchiveError(form, button);
-        return;
-      }
-      button.disabled = false;
-      // Every control for this article, not just the one clicked: the reader
-      // shows the same button at the head and the foot of the page, and one
-      // flipping while the other did not would be worse than a reload.
-      var article = articleOf(form);
-      document.querySelectorAll('form.inline').forEach(function (other) {
-        if (articleOf(other) === article) {
-          toggle(other, other.querySelector('button'));
-        }
-      });
-    }, function () {
-      showArchiveError(form, button);
-    });
+  // A full document navigation resets the browser's focus modality. Carry
+  // only the previous input kind and use it for explicit focus restoration.
+  // Leave native input focus and subsequent keyboard interaction untouched.
+  const key = 'ziba-focus';
+  let modality;
+  try {
+    modality = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+  } catch {}
+  let interacted = false;
+  window.addEventListener('pointerdown', () => { modality = 'pointer'; interacted = true; }, true);
+  window.addEventListener('keydown', () => {
+    modality = 'keyboard';
+    interacted = true;
+    document.activeElement?.removeAttribute('data-pointer-return');
+  }, true);
+  window.addEventListener('wheel', () => { interacted = true; }, {capture:true, passive:true});
+  window.addEventListener('pagehide', () => {
+    try { if (modality) sessionStorage.setItem(key,modality); } catch {}
   });
-
-  // Once the script has intercepted a submission it must never submit the same
-  // form again: the request may have reached the server even when its response
-  // was lost. Retrying automatically could therefore perform the action twice
-  // and, more visibly, bring back the full-page reload this enhancement avoids.
-  function showArchiveError(form, button) {
-    button.disabled = false;
-    var error = form.querySelector('.action-error');
-    if (!error) {
-      error = document.createElement('span');
-      error.className = 'action-error';
-      error.setAttribute('role', 'alert');
-      form.appendChild(error);
-    }
-    error.textContent = 'Could not update. Try again.';
-  }
-
-  // articleOf reads the article's id out of a form's address, which is either
-  // /article/{id}/archive or /article/{id}/unarchive.
-  function articleOf(form) {
-    var parts = form.getAttribute('action').split('/');
-    return parts[2];
-  }
-
-  // toggle swaps the control to its opposite state.
-  //
-  // Both labels come from the template, carried on the button as data
-  // attributes, so the wording lives in one place and this file does not have
-  // to keep a copy of it in step.
-  function toggle(form, button) {
-    var label = button.textContent;
-    var title = button.title;
-    button.textContent = button.dataset.altLabel;
-    button.title = button.dataset.altTitle;
-    button.dataset.altLabel = label;
-    button.dataset.altTitle = title;
-
-    var read = form.getAttribute('action').indexOf('/unarchive') === -1;
-    form.setAttribute('action',
-      form.getAttribute('action').replace(/\/(un)?archive$/, read ? '/unarchive' : '/archive'));
-
-    // Dim the card so a glance down the page shows what has been dealt with.
-    // The reader view has no card, and needs none: the button says it.
-    var card = form.closest('.card');
-    if (card) {
-      card.classList.toggle('read', read);
+  function restoreFocus(target, preventScroll = true) {
+    const options = {preventScroll};
+    if (modality && !target.matches('input,textarea,[contenteditable]')) options.focusVisible = modality === 'keyboard';
+    target.focus(options);
+    // Firefox can retain :focus-visible on an anchor focused by fragment
+    // navigation, even after focusVisible:false. Limit the correction to
+    // this restored link, until blur or the very next keyboard action.
+    if (modality === 'pointer' && target.matches('a[href]') &&
+        document.activeElement === target && !target.hasAttribute('data-pointer-return')) {
+      target.setAttribute('data-pointer-return','');
+      target.addEventListener('blur', () => target.removeAttribute('data-pointer-return'), {once:true});
     }
   }
+
+  // Consume the same one-shot receipt as the inline fallback, outside layout.
+  let toastTimer;
+  function toast(message) {
+    clearTimeout(toastTimer);
+    document.querySelector('#toast')?.remove();
+    const toast = document.createElement('div');
+    toast.id = 'toast';
+    toast.setAttribute('role','status');
+    document.body.append(toast);
+    requestAnimationFrame(() => {
+      if (!toast.isConnected) return;
+      toast.textContent = message;
+      toastTimer = setTimeout(() => toast.remove(),2600);
+    });
+  }
+
+  // A dependent controller starts only when its shared functions are ready.
+  // Leave native forms and links in place if this script did not load.
+  function icon(name) {
+    const icons = document.querySelector('#icons')?.content;
+    return icons?.querySelector('[data-icon="'+name+'"] svg')?.cloneNode(true) || document.createDocumentFragment();
+  }
+  // Deferred scripts can arrive after the first edit. Compare against
+  // the defaults the browser would restore on a native form reset.
+  function edited(field) {
+    if (field.type === 'checkbox' || field.type === 'radio') return field.checked !== field.defaultChecked;
+    if (field.matches('select')) {
+      const index = [...field.options].findIndex(option => option.defaultSelected);
+      return field.selectedIndex !== Math.max(0, index);
+    }
+    return field.matches('input,textarea') && field.value !== field.defaultValue;
+  }
+  window.zibaUI = {icon, toast, restoreFocus, edited};
+
+  const receipt = document.querySelector('.article-notice,[data-saved]');
+  if (receipt) {
+    receipt.remove();
+    window.addEventListener('pageshow',() => toast(receipt.textContent),{once:true});
+  }
+  const historyNavigation = performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+  // Fragment navigation focuses links before pageshow. Supply the pointer
+  // modality now, since focusing an already active link does not change it.
+  document.addEventListener('DOMContentLoaded', () => {
+    if (historyNavigation || interacted || !location.hash || modality !== 'pointer' || document.activeElement !== document.body) return;
+    const target = document.getElementById(location.hash.slice(1));
+    if (target?.matches('a[href],button,[tabindex="-1"]')) restoreFocus(target);
+  }, {once:true});
+  window.addEventListener('pageshow', event => {
+    if (historyNavigation || event.persisted || interacted || location.hash || document.activeElement !== document.body) return;
+    document.querySelector('main')?.focus({preventScroll:true});
+  }, {once:true});
 
   document.addEventListener('change', function (event) {
     if (event.target.matches('[data-source-type]')) {
@@ -118,16 +95,23 @@
 
   document.querySelectorAll('[data-source-card]').forEach(toggleSourceFields);
 
-  var linkwardenAuth = document.querySelector('[data-linkwarden-auth]');
-  if (linkwardenAuth) {
-    linkwardenAuth.addEventListener('change', toggleLinkwardenAuth);
-    toggleLinkwardenAuth();
-  }
-
   document.querySelectorAll('[data-tag-picker]').forEach(function (picker) {
     var input = picker.querySelector('[data-tag-input]');
     var selected = picker.querySelector('[data-selected-tags]');
     var form = picker.closest('form');
+
+    // Measure after wrapping the chips. Do this synchronously so a later
+    // scroll, focus change or navigation can never be undone by this repair.
+    function revealTagInput() {
+      if (document.activeElement !== input) return;
+      const bounds = input.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const top = viewport?.offsetTop || 0;
+      const bottom = top + (viewport?.height || innerHeight);
+      const ring = 6;
+      if (bounds.bottom + ring > bottom) scrollBy(0,Math.ceil(bounds.bottom + ring - bottom));
+      else if (bounds.top - ring < top) scrollBy(0,Math.floor(bounds.top - ring - top));
+    }
 
     function addTag(raw) {
       var name = raw.trim();
@@ -160,6 +144,7 @@
       chip.appendChild(hidden);
       selected.appendChild(chip);
       input.value = '';
+      revealTagInput();
     }
 
     input.addEventListener('keydown', function (event) {
@@ -170,7 +155,9 @@
     });
     input.addEventListener('change', function () { addTag(input.value); });
     selected.addEventListener('click', function (event) {
-      if (event.target.matches('button')) event.target.closest('[data-tag]').remove();
+      if (!event.target.matches('button')) return;
+      event.target.closest('[data-tag]').remove();
+      revealTagInput();
     });
     form.addEventListener('submit', function () { addTag(input.value); });
   });
@@ -195,11 +182,16 @@
         if (!response.ok) throw new Error('unexpected status ' + response.status);
         return response.json();
       }).then(function (status) {
-        var text = status.running ? 'Collecting and preparing your digest…' :
-          (status.disabled ? 'Automatic collection is off.' : status.next_label);
+        var text = status.running ? 'Preparing your digest…' :
+          (status.disabled ? 'Automatic collection is off.' : status.next_label.replace('Next collection today ', 'Next collection '));
         var textNode = collectionStatus.querySelector('[data-collection-status-text]');
-        if (textNode.textContent !== text) textNode.textContent = text;
-        collectionStatus.querySelector('.collection-dot').classList.toggle('running', status.running);
+        if (textNode.textContent !== text) {
+          if (text.startsWith('Next collection ')) {
+            var when = document.createElement('strong');
+            when.textContent = text.slice('Next collection '.length);
+            textNode.replaceChildren('Next collection ', when);
+          } else textNode.textContent = text;
+        }
 
         var finished = (wasRunning && !status.running) || status.completed > completed;
         wasRunning = status.running;
@@ -223,7 +215,18 @@
 
   function toggleSourceFields(card) {
     if (!card) return;
-    var type = card.querySelector('[data-source-type]').value;
+    var type = card.querySelector('[data-source-type]:checked').value;
+    var address = card.elements.url;
+    if (card.activeKind) {
+      card.addresses[card.activeKind] = address.value;
+      address.value = card.addresses[type] || '';
+    } else card.addresses = {};
+    card.activeKind = type;
+    var mail = type === 'newsletter';
+    var suggestions = card.closest('.manage-editor').querySelector('.suggestions');
+    if (suggestions) suggestions.hidden = mail;
+    card.querySelector('[data-address-label]').textContent = mail ? 'Mail server' : 'Feed address';
+    address.placeholder = mail ? 'imaps://mail.example.com' : 'https://example.com/feed.xml';
     card.querySelectorAll('[data-fields]').forEach(function (fields) {
       var hidden = fields.dataset.fields !== type;
       fields.hidden = hidden;
@@ -232,15 +235,4 @@
       });
     });
   }
-
-  function toggleLinkwardenAuth() {
-    document.querySelectorAll('[data-linkwarden-fields]').forEach(function (fields) {
-      var hidden = fields.dataset.linkwardenFields !== linkwardenAuth.value;
-      fields.hidden = hidden;
-      fields.querySelectorAll('input').forEach(function (field) {
-        field.disabled = hidden;
-      });
-    });
-  }
-
 })();

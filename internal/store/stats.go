@@ -67,8 +67,8 @@ func (s *Store) TalliesBySource(ctx context.Context) ([]Tally, error) {
 	rows, err := s.pool.Query(ctx, `WITH `+collectionRecords+`
 		SELECT s.name,`+statsColumns+`
 		FROM collected r JOIN sources s ON s.id = r.source_id
-		GROUP BY s.name
-		ORDER BY count(*) DESC, s.name`)
+		GROUP BY s.id
+		ORDER BY count(*) DESC, s.name, s.id`)
 	if err != nil {
 		return nil, fmt.Errorf("query stats by source: %w", err)
 	}
@@ -111,8 +111,8 @@ func (s *Store) TalliesByDay(ctx context.Context, limit int) ([]DayTally, error)
 		FROM collected r
 		JOIN sources s ON s.id = r.source_id
 		WHERE r.collected_at::date IN (SELECT day FROM recent)
-		GROUP BY 1, 2
-		ORDER BY 1 DESC, count(*) DESC, s.name`, limit)
+		GROUP BY 1, s.id
+		ORDER BY 1 DESC, count(*) DESC, s.name, s.id`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("query stats by day: %w", err)
 	}

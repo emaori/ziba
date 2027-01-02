@@ -159,6 +159,31 @@ func (s *Store) Reports(ctx context.Context, f domain.ReportFilter) ([]domain.Re
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Report, error) { return scanReport(row) })
 }
 
+// SourceCollectionFailures returns only the latest unresolved collection
+// report for each requested source, in the same order used by Reports.
+func (s *Store) SourceCollectionFailures(ctx context.Context, sourceIDs []int64) (map[int64]int64, error) {
+	selected := make(map[int64]int64)
+	if len(sourceIDs) == 0 {
+		return selected, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT ON (source_id) source_id, id
+        FROM reports WHERE source_id = ANY($1) AND stage = 'collection'
+          AND closed_at IS NULL AND recovered_at IS NULL
+        ORDER BY source_id, last_seen DESC, id DESC`, sourceIDs)
+	if err != nil {
+		return nil, fmt.Errorf("read source collection reports: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var sourceID, reportID int64
+		if err := rows.Scan(&sourceID, &reportID); err != nil {
+			return nil, err
+		}
+		selected[sourceID] = reportID
+	}
+	return selected, rows.Err()
+}
+
 func (s *Store) ReportSources(ctx context.Context) ([]domain.ReportSource, error) {
 	rows, err := s.pool.Query(ctx, `SELECT s.id,s.name FROM sources s WHERE EXISTS (SELECT 1 FROM reports r WHERE r.source_id=s.id) ORDER BY s.name,s.id`)
 	if err != nil {

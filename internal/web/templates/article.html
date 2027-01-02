@@ -1,27 +1,51 @@
 {{define "content"}}
 {{with .Article}}
-<article class="reader">
-  <p class="meta">
-    {{range .Categories}}<span class="tag">{{.}}</span>{{end}}
-    <span class="source">{{.SourceName}}</span>
-    <span class="date">{{shortDate .PublishedAt}}</span>
-    {{if .Tone}}<span class="tone">{{.Tone}}</span>{{end}}
-  </p>
-  <h1>{{.Title}}</h1>
-  {{if .Archived}}<p class="read-marker">You marked this read on {{shortDate .ArchivedAt}}</p>{{end}}
-  {{if .Author}}<p class="byline">{{.Author}}</p>{{end}}
-
-  {{/* The same two controls as the foot of the page. A long article should not
-       have to be scrolled to its end to be marked read or opened at source.
-       Both copies stay in step: the script toggles every control for the
-       article, not just the one that was clicked. */}}
-  <div class="actions">
-    {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank">Open original ↗</a>{{end}}
-    {{if $.LinkwardenEnabled}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
-    <a class="button secondary" href="/article/{{.ID}}/report">Report a problem</a>
-    {{template "archiveButton" .}}
+<article class="reader" id="reader-{{.ID}}" tabindex="-1">
+  <div class="story-info">
+    <span class="interests">{{range .Categories}}<span>{{.}}</span>{{end}}</span>
+    <span>{{.SourceName}}</span>
+    {{if not .PublishedAt.IsZero}}<time datetime="{{isoDate .PublishedAt}}">{{template "storyDate" (shortDate .PublishedAt)}}</time>{{end}}
   </div>
-
+  <h1 tabindex="-1">{{.Title}}</h1>
+  {{if .Author}}<p class="byline">By {{.Author}}</p>{{end}}
+  <div class="reading-tools">
+    <details class="assessment">
+      <summary>{{if .LimitedOverview}}Limited overview{{else if .Summary}}Summary{{else}}Assessment{{end}} · {{if .ReadingValue}}Priority {{.Score}}{{else}}Unassessed{{end}} {{template "icon" "down"}}</summary>
+      {{if .Tone}}<p>{{.Tone}}</p>{{end}}
+      {{if .Summary}}
+        <aside class="summary-box{{if .LimitedOverview}} limited-summary{{end}}"{{if .LimitedOverview}} aria-label="Limited overview"{{end}}>
+          <h2{{if .LimitedOverview}} title="This overview uses partial article text or available page details."{{end}}>{{if .LimitedOverview}}<span aria-hidden="true">⚠</span> Limited overview{{else}}Summary{{end}}</h2>
+          <p>{{.Summary}}</p>
+          {{if .LimitedOverview}}<p class="summary-explanation">This overview uses partial article text or available page details.</p>{{end}}
+        </aside>
+      {{end}}
+      {{if .Relevance}}
+        <aside class="summary-box" aria-label="Article assessment">
+          <h2>Reading priority</h2>
+          {{if .ReadingValue}}<p><strong>{{.Score}} / 100</strong></p>{{else}}<p>Not assessed: trustworthy article text is needed to judge reading value.</p>{{end}}
+          <p>Relevance: {{.Relevance}} / 100 · Reading value: {{if .ReadingValue}}{{.ReadingValue}} / 100{{else}}not assessed{{end}}</p>
+          <p class="help">Priority combines 70% reading value and 30% relevance. The digest uses total priority at or above the minimum score. Interest pages and summaries use the relevance component.</p>
+          {{if .ScoreReason}}<p class="why">{{.ScoreReason}}</p>{{end}}
+        </aside>
+      {{end}}
+    </details>
+    <details class="digest-tools extras" data-menu="{{.Title}}">
+      <summary class="menu-trigger" aria-label="More actions for {{.Title}}">{{template "icon" "more"}}</summary>
+      <div>
+        <p class="score-detail">Reading priority <strong>{{if .ReadingValue}}{{.Score}}/100{{else}}Unassessed{{end}}</strong></p>
+        {{if and $.LinkwardenEnabled .HasOriginal}}<a href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">{{template "icon" "bookmark"}}Save to Linkwarden</a>{{end}}
+        <a href="/article/{{.ID}}/report">{{template "icon" "flag"}}Report a problem</a>
+      </div>
+    </details>
+  </div>
+  {{if and (eq $.NoticeID .ID) (not $.NoticeBottom)}}{{template "articleNotice" $.Notice}}{{end}}
+  {{if .Archived}}
+    <form class="inline" method="post" action="/article/{{.ID}}/unarchive">
+      {{template "csrf" $}}
+      <p class="read-marker">Marked read on {{shortDate .ArchivedAt}} · <button type="submit"
+        data-alt-label="Mark read">Mark unread</button></p>
+    </form>
+  {{end}}
   {{with analysisTextLimit .FullText}}
     <aside class="summary-box limited-summary" role="note" aria-label="AI text limit exceeded">
       <h2>AI text limit exceeded</h2>
@@ -29,22 +53,6 @@
     </aside>
   {{end}}
 
-  {{if .Summary}}
-    <aside class="summary-box{{if .LimitedOverview}} limited-summary{{end}}"{{if .LimitedOverview}} aria-label="Limited overview"{{end}}>
-      <h2{{if .LimitedOverview}} title="This overview uses partial article text or available page details."{{end}}>{{if .LimitedOverview}}<span aria-hidden="true">⚠</span> Limited overview{{else}}Summary{{end}}</h2>
-      <p>{{.Summary}}</p>
-      {{if .LimitedOverview}}<p class="summary-explanation">This overview uses partial article text or available page details.</p>{{end}}
-    </aside>
-  {{end}}
-  {{if .Relevance}}
-    <aside class="summary-box" aria-label="Article assessment">
-      <h2>Reading priority</h2>
-      {{if .ReadingValue}}<p><strong>{{.Score}} / 100</strong></p>{{else}}<p>Not assessed: trustworthy article text is needed to judge reading value.</p>{{end}}
-      <p>Relevance: {{.Relevance}} / 100 · Reading value: {{if .ReadingValue}}{{.ReadingValue}} / 100{{else}}not assessed{{end}}</p>
-      <p class="help">Priority combines 70% reading value and 30% relevance. The digest uses total priority at or above the minimum score. Interest pages and summaries use the relevance component.</p>
-      {{if .ScoreReason}}<p class="why">{{.ScoreReason}}</p>{{end}}
-    </aside>
-  {{end}}
   <div class="body">
     {{if .HasReadableText}}{{range paragraphs .FullText}}<p>{{.}}</p>{{end}}{{end}}
     {{if not .HasReadableText}}
@@ -52,7 +60,7 @@
         {{if .HasOriginal}}
         Reliable article text could not be retrieved — the page may be behind
         a paywall, may have refused the request, or may have returned a different page. Use
-        <a href="{{.URL}}" rel="noreferrer noopener" target="_blank">Open original ↗</a>
+        <a href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>
         to read it at the source.
         {{else}}
         Readable text is unavailable for this article.
@@ -63,12 +71,13 @@
   {{if .Entities}}
     <p class="entities">Mentions: {{join .Entities ", "}}</p>
   {{end}}
-  <div class="actions">
-    {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank">Open original ↗</a>{{end}}
-    {{if $.LinkwardenEnabled}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
-    <a class="button secondary" href="/article/{{.ID}}/report">Report a problem</a>
-    {{template "archiveButton" .}}
+  <div class="finish">{{template "archiveButton" (card . $)}}</div>
+  <div class="reader-links">
+    {{if .HasOriginal}}<a href="{{.URL}}" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>{{end}}
+    {{if and $.LinkwardenEnabled .HasOriginal}}<a href="/article/{{.ID}}/linkwarden?origin=bottom&amp;return_to={{urlquery $.ReturnTo}}">Save to Linkwarden</a>{{end}}
+    <a href="/article/{{.ID}}/report">Report a problem</a>
   </div>
+  {{if and (eq $.NoticeID .ID) $.NoticeBottom}}{{template "articleNotice" $.Notice}}{{end}}
 </article>
 {{end}}
 {{end}}

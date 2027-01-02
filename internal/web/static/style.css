@@ -1,28 +1,6 @@
-/* Ziba — one stylesheet, no framework, no build step.
-   Sized for reading: a single column that stays comfortable on a phone and
-   does not sprawl on a desktop. */
+@import url("theme.css");
 
-:root {
-  --ink: #1b1b1a;
-  --ink-soft: #5f5f5c;
-  --rule: #dedcd6;
-  --paper: #fbfaf7;
-  --card: #ffffff;
-  --accent: #8a4b2a;
-  --measure: 42rem;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ink: #e9e7e2;
-    --ink-soft: #a3a099;
-    --rule: #33322f;
-    --paper: #17171a;
-    --card: #1e1e21;
-    --accent: #d99873;
-  }
-}
-
+/* Ziba page and component styles. All the common design settings live in theme.css. */
 * { box-sizing: border-box; }
 
 body {
@@ -30,7 +8,7 @@ body {
   padding: 0 1rem 4rem;
   background: var(--paper);
   color: var(--ink);
-  font: 1rem/1.6 Georgia, "Iowan Old Style", "Times New Roman", serif;
+  font: var(--text-size)/var(--line-height) var(--body-font);
 }
 
 main, .masthead, .tabs, footer { max-width: var(--measure); margin: 0 auto; }
@@ -195,29 +173,6 @@ form.inline { display: flex; margin: 0; }
   color: var(--ink-soft);
 }
 
-/* Article card ------------------------------------------------------------ */
-
-.card {
-  margin: 0 0 1.25rem;
-  padding: 1.25rem;
-  background: var(--card);
-  border: 1px solid var(--rule);
-  border-radius: 3px;
-}
-
-/* Marked read without leaving the page. The card stays where it is — removing
-   it would shift everything below out from under the cursor — but recedes, so
-   a glance down the page shows what has been dealt with. It disappears from
-   the reading lists on the next load, and until then the button undoes it. */
-.card.read { opacity: 0.45; }
-.card.read:hover, .card.read:focus-within { opacity: 1; }
-
-.card h2 { margin: 0.4rem 0 0.6rem; font-size: 1.25rem; line-height: 1.25; }
-.card h2 a { color: var(--ink); text-decoration: none; }
-.card h2 a:hover { color: var(--accent); }
-.card .summary { margin: 0 0 1rem; color: var(--ink-soft); }
-.card .limited-summary { padding-left: 0.75rem; border-left: 3px solid #9a6b16; }
-.card .limited-summary p { margin: 0; }
 .summary-status {
   font-family: system-ui, sans-serif;
   font-size: 0.78rem;
@@ -275,7 +230,8 @@ form.inline { display: flex; margin: 0; }
   background: var(--accent);
   color: var(--paper);
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--button-radius);
+  min-height: var(--button-height);
   font-family: system-ui, sans-serif;
   font-size: 0.85rem;
   line-height: 1.2;
@@ -338,7 +294,7 @@ form.inline { display: flex; margin: 0; }
 .summary-box .summary-explanation { font-size: 0.85rem; color: var(--ink-soft); }
 
 /* The reading column itself: slightly larger type, generous line height. */
-.body { font-size: 1.08rem; line-height: 1.75; }
+.body { font-size: 1.08em; line-height: calc(var(--line-height) + .15); }
 .body p { margin: 0 0 1.15rem; }
 
 .entities, .note, .pager {
@@ -599,3 +555,150 @@ code {
 .statistics-date a { display: flex; width: fit-content; }
 .statistics-date a[aria-expanded] { font-size: 0.75rem; font-weight: 400; }
 .figures-table .day-source td:first-child { white-space: normal; min-width: 10rem; max-width: 18rem; overflow-wrap: anywhere; }
+
+.wordmark, main > .page-title, .reader h1 { font-family: var(--heading-font); }
+
+/* Shared controls and narrow screens */
+:root {
+  color-scheme: light dark;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+#app {
+  overflow-wrap: anywhere;
+}
+.masthead nav {
+  white-space: nowrap;
+}
+.config-table td,
+.config-table th,
+.report-filters select,
+.report-filters label,
+.settings-form fieldset,
+.settings-form input,
+.preset-card > div,
+.figures {
+  min-width: 0;
+}
+.config-table td > *,
+.config-table th > * {
+  min-width: 0;
+}
+.daypick .field,
+.daypick input {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 700px) {
+  .masthead {
+    align-items: flex-start;
+  }
+  .masthead nav {
+    display: flex;
+    max-width: 70%;
+    overflow-x: auto;
+  }
+  .masthead nav a {
+    flex: none;
+  }
+}
+@media (max-width: 385px) {
+  .daypick {
+    gap: 0.35rem;
+  }
+  .daypick input {
+    padding: 0.3rem;
+  }
+  .daypick .field span {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .daypick .button {
+    padding: 0.4rem;
+  }
+  .setup-steps span {
+    padding: 0.65rem 0.15rem;
+    font-size: 0.88rem;
+  }
+  .settings-form .duration-control {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .config-table th,
+  .config-table td {
+    grid-template-columns: 5.7rem minmax(0, 1fr);
+  }
+  .status-badge {
+    white-space: normal;
+  }
+}
+#toast {
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  color: var(--ink);
+}
+#toast {
+  position: fixed;
+  z-index: 5;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  right: 16px;
+  padding: 10px 15px;
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 24px;
+  box-shadow: 0 3px 14px #0001;
+  font-weight: 600;
+}
+button {
+  cursor: pointer;
+}
+#toast {
+  right: 50%;
+  transform: translateX(50%);
+  width: max-content;
+  max-width: 90vw;
+  background: var(--ink);
+  color: var(--paper);
+  pointer-events: none;
+}
+@media print { #toast { display: none !important; } }
+main[tabindex="-1"]:focus {
+  outline: none;
+}
+@media (max-width: 1080px) {
+  .masthead {
+    gap: 8px;
+  }
+  .masthead nav {
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .setup-masthead {
+    position: relative;
+  }
+}
+.wordmark {
+  white-space: nowrap;
+  flex: none;
+}
+.masthead nav {
+  overflow-x: auto;
+  min-width: 0;
+}
+#app .masthead nav a {
+  white-space: nowrap;
+}
+#app .masthead {
+  align-items: baseline;
+}
+@media (max-width: 700px) {
+  #app .masthead {
+    align-items: flex-start;
+  }
+}

@@ -85,6 +85,20 @@ successfully without skips and each listed identity must pass exactly once.
 - `TestTokenTallies`
 - `TestNewsletterOriginsSurviveDeduplication`
 - `TestInterestThresholdPersistence`
+- `TestFinishSetupQueuesFirstCollectionOnce`
+- `TestSourceCollectionFailures`
+- `TestSourceCollectionFailures/selection`
+- `TestSourceCollectionFailures/lifecycle`
+- `TestReadingActivity`
+- `TestReadingActivity/inactive`
+- `TestReadingActivity/mark_dates`
+- `TestReadingActivity/calendar_boundaries`
+- `TestReadingActivity/overlap_and_visibility`
+- `TestDraftAndDigestState`
+- `TestDraftAndDigestState/draft_identity`
+- `TestDraftAndDigestState/browser_source_conversion`
+- `TestDraftAndDigestState/paused_and_completed`
+- `TestDraftAndDigestState/snapshot_progress`
 - `TestEligibilityUsesRelevanceAndOrderingUsesReadingValue`
 - `TestInterestTotalIgnoresPagination`
 - `TestDigestMembershipHasNoPageLimit`
@@ -167,6 +181,13 @@ Each `TestDatabaseIsolation` or `TestStartupDatabaseIsolation` parent requires
   IDs/ordinals before loading a saved digest. High-scoring read or unprocessed
   articles stay out. Test both ends of `(end - 24h, end]` and one microsecond
   after each. Removing either predicate or including the lower edge must fail.
+  Check the saved digest denominator across mark, reload and regeneration.
+  Exercise an empty draft, stable interest and unused source identities,
+  retained timing while paused and exactly one requested first collection.
+- **Reading activity.** Verify inactive dates, older marks and unread reversals,
+  distinct publication dates, renamed sources, overlapping topics, ten-row
+  pages and zero denominators. Unmatched publications appear in Statistics
+  source details and remain absent from ordinary lists.
 
 When changing SQL coverage, update the list, guard and
 [guard regressions](../.github/scripts/check-evidence.test.mjs) together.
@@ -210,23 +231,86 @@ Require one PASS per project for **each** journey in a fresh Playwright JSON
 report. The [runner](../.github/scripts/browser-smoke.mjs) owns a unique temporary
 report outside Go test selection. Verify these outcomes.
 
-1. Complete setup without collecting.
-2. Read escaped content and persist read state with keyboard navigation.
-   Check digest and interest totals above 50, pages of 50/50/1 cards and reload
-   after marking read. Check middle and last pages at 320px with normal and
-   doubled text, including the status row's Schedule link.
-3. Check empty digest, configuration and Statistics. Verify independent
+1. Read the introduction, toggle a suggestion back to an empty draft,
+   add a topic and source, then complete setup without collecting.
+2. Check direct original links, expandable summaries, inline mark and Undo,
+   escaped reader content and persisted read state with keyboard navigation.
+   Reload after marking read. From an expanded story or newsletter, check
+   the More actions trigger and offset after Cancel and a confirmed save.
+3. Check the empty digest, Settings navigation, quick edits and Discard
+   as detailed below. At 390px return from Integrations to the Settings
+   index and Tab to By day and Archive. Check both focus rings fit.
+4. Explore Statistics and independent histories. Verify seven daily totals,
+   six five-day groups, date selection, ten-article paging and the System
+   health and AI usage display defaults and switches. Verify independent
    five-date paging in both directions across 30 dates, 20 distinct sources
    per collection date, selected-day labels and figures, interest-token rows,
-   stable totals, keyboard fragment focus and Back. Repeat narrow and enlarged.
-4. Confirm prompt errors for missing articles and unavailable storage,
-   including Statistics (404/500).
+   stable totals, keyboard fragment focus and Back. Require a readable
+   Interests panel and unbroken sample labels on its list and detail pages.
+   After two **Show 10 more** actions, follow a third-batch reader link and
+   check that Back restores the expansion, focus and scroll position. Only
+   one adjacent batch of ten summaries is needed to restore this position.
+   Repeat narrow and enlarged.
+5. Confirm prompt errors for missing articles and unavailable storage,
+   including Statistics (404/500). Check the default magazine’s type, masthead
+   divider, accent, progress, interest labels and story rules. Switch styles
+   through the desktop menu or phone sheet. Verify the headline and paper
+   colors of all four styles and the Pixel-only credit. Confirm hover on the
+   desktop style picker before opening and after Escape.
+   Reject a valid score write in the error fixture, then discard the attempted
+   value and confirm the saved score returns. Block individual scripts and
+   all scripts to check read toggles, native selectors, preference Undo and
+   appearance submission. Verify each toggle sends one correct POST.
+6. Check digest and interest totals above 50, pages of 50/50/1 cards and
+   the empty page beyond the last result. Check middle and last pages at
+   320px with normal and doubled text, including the Schedule link.
+7. Check browsing feedback and reflow. With scripts, test tag entry and
+   reject a read request on By day and Archive. Verify the error without
+   success feedback, then retry and check both messages and toggle focus.
+   On the scripted phone, mark read and resize without intervening input.
+   Check the same focus target and its bounds before another click can
+   scroll it into view.
+   Repeat after a deliberate scroll. On phones also verify sparse dates
+   and, without scripts, stable article anchors after read changes, report
+   cancellation and Linkwarden cancellation.
+8. Hold the first deferred script while editing native fields, then let
+   initialization finish. Check Digest Save and Discard, paused timing,
+   Integrations, source and priority changes, By day, Statistics and
+   Appearance. Verify keyboard focus survives enhancement of the Reports
+   origin and Statistics date controls and sorting of the interest list.
+   Check one explicit submission per write. Wait for the redirected page
+   to load and check its saved defaults before reloading to verify persistence.
+   Exercise the same fields with JavaScript disabled.
 
-At 390 and 320px, every Settings link must fit its navigation and viewport,
-stand at least 44px tall and contain its entire label. Compare both scroll
-dimensions to the link's client dimensions. Verify Interests URL, selection and
-content, traverse all four links with Tab/Shift+Tab, then press Enter on Sources
-and verify all three changed. Document client width must match the configured
+All eight journeys are mandatory in each of the three profiles. Require
+24 distinct passes. Each project must configure zero retries and 20,000ms.
+Each test must retain that timeout and report one result with retry index
+zero and a duration between 0 and 20,000ms inclusive.
+
+On desktop and at 390 and 320px, check six distinct Settings labels and URLs
+(Interests, Sources, Digest, Schedule, Appearance and Integrations). Check both
+link and summary dimensions, each expected value and the text range of every
+line against the viewport and all clipping ancestors after scrolling that
+link into view. Require a 44px minimum link height. Traverse all six with
+Tab and Shift+Tab. Enter must open each matching pane, update its current
+selection and show the expected heading and usable controls. Check the
+filter choices and matching counts after a source edit or cancellation.
+With scripts active on phones check word-wise source search, disabled
+empty results, chip focus,
+Reset and Discard focus on the three explicit-save preferences. After
+Discard, verify the label, first control and both focus outlines fit before
+pressing Tab. Tab must reach the first control without moving the page. Follow
+Settings back to the same visible, focused index link with and without scripts. Check the
+Digest minimum and explanation and return to Sources for the capture.
+In isolated controls, duplicate a destination, substitute a label, clip a
+summary inside a nested wrapper, hide a heading or form, or block Enter. Each must fail its matching assertion and pass when
+restored. Also collapse the Statistics Interests panel to zero width on the
+list and detail pages. The explicit width assertion must catch the defect
+even if the viewport itself has no horizontal overflow. Challenge the
+magazine assertions by changing the default wordmark weight or removing
+the progress rule. Restore each controlled change before retesting.
+
+Document client width must match the configured
 viewport and contain the scroll width. Mobile `innerWidth` can grow around
 overflow. Check linked CSS rules and applied body/main styles.
 
@@ -238,7 +322,10 @@ overflow. Check linked CSS rules and applied body/main styles.
   Reject missing annotations, duplicated profiles under different names and
   project or test overrides that change effective settings.
 - Reject missing profiles, journeys or attempts, skips, expected failures,
-  failures, interruptions, duplicates and retries. Try `GOFLAGS=-skip=TestBrowserSmoke`,
+  failures, interruptions, duplicates and retries. Keep only a passing
+  second attempt, then separately try a longer project or test timeout,
+  a 25-second pass and a project with retries enabled. Reject each altered
+  report and verify the restored one. Try `GOFLAGS=-skip=TestBrowserSmoke`,
   a skipped Go wrapper and a renamed wrapper with clean and stale reports.
 - Break wrapping, crop labels horizontally or vertically, block Enter or remove
   the stylesheet in isolation. Each defect must fail the intended check.

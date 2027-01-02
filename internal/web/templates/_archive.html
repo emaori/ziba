@@ -1,0 +1,13 @@
+{{define "archiveButton"}}
+<form class="inline" method="post" action="/article/{{.ID}}/{{if .Archived}}unarchive{{else}}archive{{end}}">
+  <input type="hidden" name="csrf_token" value="{{csrfToken}}">
+  {{if .StayOnPage}}<input type="hidden" name="return_to" value="{{.ReturnTo}}">{{end}}
+  {{if .Archived}}
+    <button class="{{if eq pageName "article"}}choice primary{{else}}mark-link{{end}}" type="submit"
+            data-alt-label="Mark read">{{if ne pageName "article"}}{{template "icon" "restore"}} {{end}}Mark unread</button>
+  {{else}}
+    <button class="{{if eq pageName "article"}}choice primary{{else}}mark-link{{end}}" type="submit"
+            data-alt-label="Mark unread">{{if ne pageName "article"}}{{template "icon" "check"}} {{end}}Mark read</button>
+  {{end}}
+</form>
+{{end}}

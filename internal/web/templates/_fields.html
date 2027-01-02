@@ -1,0 +1,48 @@
+{{define "subtopics"}}
+<label>Subtopics <span>(optional)</span><input name="subtopics" value="{{join .InterestForm.Subtopics ", "}}" {{if not .SetupMode}}placeholder="Motion planning, tactile sensing"{{end}}></label>
+<p class="help">Separate subtopics with commas.{{if .SetupMode}} For example, “eclipses, planets, telescopes”.{{end}}</p>
+{{end}}
+{{define "notes"}}
+<label>Notes <span>(optional)</span><textarea name="note" rows="3" {{if not .SetupMode}}placeholder="What should Ziba look for?"{{end}}>{{.InterestForm.Note}}</textarea></label>
+{{if .SetupMode}}<p class="help">Tell Ziba what to look for. For example, “I like observing guides for beginners.”</p>{{end}}
+{{end}}
+{{define "priority"}}
+<label>{{if .SetupMode}}Interest priority{{else}}Priority{{end}}<input type="number" id="priority" min="1" name="priority" required value="{{.InterestForm.Priority}}"></label>
+<p class="help">1 is highest. Use the same number for equally important interests.</p>
+{{end}}
+{{define "sourceFields"}}
+{{$mail:=eq .Source.Type "newsletter"}}
+<fieldset class="source-kinds">
+  <legend class="visually-hidden">Source type</legend>
+  <label><input type="radio" name="type" data-source-type id="source-type" value="rss" {{if not $mail}}checked{{end}}>RSS feed</label>
+  <label><input type="radio" name="type" data-source-type value="newsletter" {{if $mail}}checked{{end}}>Newsletter mailbox</label>
+</fieldset>
+<label>Name<input id="source-name" name="name" required value="{{.Source.Name}}" placeholder="Science Weekly"></label>
+<label><span data-address-label>Feed or mail server address</span><input type="url" id="source-address" name="url" value="{{.Source.URL}}" placeholder="https://example.com/feed.xml or imaps://mail.example.com" required></label>
+<div data-fields="rss">
+  <details class="management-options" {{if .Error}}open{{end}}>
+    <summary>Advanced settings{{template "icon" "down"}}</summary>
+    <label>Collect history<input id="collect-from" name="collect_from" value="{{.Source.CollectFrom}}" placeholder="7d"></label>
+    <p class="help">How far back to look on first collection. Enter 7d, 48h, a date or all.</p>
+    <label class="check"><input type="checkbox" name="roundup" {{if .Source.Roundup}}checked{{end}}>RSS entries are link roundups</label>
+    <label class="check"><input type="checkbox" name="browser_fetch" {{if .Source.BrowserFetch}}checked{{end}}>Fetch this feed with Firefox</label>
+    <p class="help">Only for feeds that block ordinary readers. Requires the optional browser service.</p>
+  </details>
+</div>
+<div data-fields="newsletter">
+  <p class="help">Use an IMAP or IMAPS address without credentials.</p>
+  <label>Folder<input name="folder" value="{{or .Source.Folder "INBOX"}}"></label>
+  <p class="help" id="mail-privacy">Stored credentials are never displayed again.{{if and .EditingSource $mail}} Leave both blank to keep stored credentials.{{end}}</p>
+  <label>Username<input id="mail-user" name="username" autocomplete="off" aria-describedby="mail-privacy"></label>
+  <label>Password<input type="password" name="password" autocomplete="new-password" aria-describedby="mail-privacy"></label>
+  <details class="management-options" {{if .Error}}open{{end}}>
+    <summary>Advanced settings{{template "icon" "down"}}</summary>
+    <label>Look-back days<input type="number" id="mail-days" min="0" name="days" value="{{.Source.Days}}"></label>
+    <p class="help">Previously collected messages are skipped automatically.</p>
+    <label>Maximum messages per run<input type="number" id="mail-limit" min="0" name="max_messages" value="{{.Source.MaxMessages}}"></label>
+    <p class="help">Use 0 for the default of 50.</p>
+  </details>
+</div>
+<label class="check"><input type="checkbox" name="enabled" {{if .Source.Enabled}}checked{{end}}>Enable collection from this source</label>
+<p class="help">Earlier articles stay in the archive when this source is disabled.</p>
+{{end}}

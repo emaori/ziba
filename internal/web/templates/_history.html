@@ -1,0 +1,239 @@
+{{define "library-figures"}}
+  <section class="figures">
+    <p><strong>{{.Library.Total}}</strong><span>articles stored</span></p>
+    <p><strong>{{.Library.Shown}}</strong><span>matching interests</span></p>
+    <p><strong>{{.Library.Hidden}}</strong><span>outside your interests</span></p>
+    <p><strong>{{.Library.AboveScore}}</strong><span>relevance ≥ {{.Threshold}}</span></p>
+    <p><strong>{{.Library.Archived}}</strong><span>marked read</span></p>
+    <p><strong>{{.Library.NoText}}</strong><span>without full text</span></p>
+  </section>
+
+{{end}}
+
+{{define "health-tables"}}
+  <p class="note">Current queues and lifetime library totals.</p>
+  <nav class="stat-jumps" aria-label="Jump to section"><a class="text-action" href="#queues">Queues</a><a class="text-action" href="#sources">By source</a><a class="text-action" href="#collection-days">Collection history</a></nav>
+  {{template "library-figures" .}}
+  <h2 class="section" id="queues" tabindex="-1">Processing queues</h2>
+
+  <div class="scroller" data-report="queues" role="region" aria-label="Processing queues" tabindex="0">
+    <table class="figures-table" aria-label="Processing queues">
+      <thead>
+        <tr>
+          <th scope="col">Stage</th>
+          <th scope="col" class="n">Pending</th>
+          <th scope="col" class="n" title="Stopped after repeated failures">Failed</th>
+          <th scope="col" class="n">Oldest pending</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Backlogs}}
+          <tr>
+            <td>{{.Stage}}</td>
+            <td data-label="Pending" class="n">{{.Pending}}</td>
+            <td data-label="Failed" class="n {{if .Failed}}note-cell{{end}}">{{.Failed}}</td>
+            <td data-label="Oldest pending" class="n">{{age .Oldest}}</td>
+          </tr>
+        {{else}}
+          <tr><td colspan="4">No processing queues yet.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="section" id="sources" tabindex="-1">By source</h2>
+
+  <div class="scroller" data-report="source" role="region" aria-label="By source" tabindex="0">
+    <table class="figures-table" aria-label="By source">
+      <thead>
+        <tr>
+          <th scope="col">Source</th>
+          <th scope="col" class="n" title="Everything that reached the database from this source">Collected</th>
+          <th scope="col" class="n" title="Items meant to become an article">Links</th>
+          <th scope="col" class="n" title="Became an article that did not exist before">Stored</th>
+          <th scope="col" class="n" title="The same address was already stored, often from another source">Duplicate</th>
+          <th scope="col" class="n" title="Led somewhere deliberately not stored, such as a video">Skipped</th>
+          <th scope="col" class="n" title="Retained newsletter messages (including essays) and roundup issues">Messages / issues</th>
+          <th scope="col" class="n" title="Collected but not yet processed">Pending</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $i, $source := .BySource}}
+          <tr>
+            <td data-row="source-{{$i}}">{{.Source}}</td>
+            <td data-label="Collected" class="n">{{.Collected}}</td>
+            <td data-label="Links" class="n">{{.Links}}</td>
+            <td data-label="Stored" class="n">{{.Stored}}</td>
+            <td data-label="Duplicate" class="n {{if .Duplicate}}note-cell{{end}}">{{.Duplicate}}</td>
+            <td data-label="Skipped" class="n {{if .Skipped}}note-cell{{end}}">{{.Skipped}}</td>
+            <td data-label="Messages / issues" class="n">{{add .Messages .Roundups}}</td>
+            <td data-label="Pending" class="n">{{.Pending}}</td>
+          </tr>
+        {{else}}
+          <tr><td colspan="8">Nothing collected yet.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="section" id="collection-days" tabindex="-1">Collection history</h2>
+  <p class="note" data-collection-help>Last 30 active dates. Select a date to see articles published that day. Publication and collection dates can differ.</p>
+  {{template "statistics-pagination" .CollectionDays}}
+
+  <div class="scroller" data-report="collection" role="region" aria-label="By day collected, and by source within it" tabindex="0">
+    <table class="figures-table" aria-label="By day collected, and by source within it">
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col" class="n">Collected</th>
+          <th scope="col" class="n">Links</th>
+          <th scope="col" class="n">Stored</th>
+          <th scope="col" class="n">Duplicate</th>
+          <th scope="col" class="n">Skipped</th>
+          <th scope="col" class="n">Messages / issues</th>
+          <th scope="col" class="n">Pending</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .ByDay}}
+          <tr class="day-total">
+            <td class="statistics-date" data-row="collection-{{isoDate .Day}}">
+              <a href="{{dayLink .Day ""}}" aria-label="Articles published on {{.Day.Format "2 January 2006"}}">{{calendarDate .Day}}</a>
+              {{if .Sources}}<a id="sources-{{.Day.Format "2006-01-02"}}" href="{{.ToggleURL}}" aria-expanded="{{.Expanded}}" aria-label="{{if .Expanded}}Hide{{else}}Show{{end}} sources for {{.Day.Format "2 January 2006"}}">{{if .Expanded}}Hide sources{{else}}Show sources ({{len .Sources}}){{end}}</a>{{end}}
+            </td>
+            <td data-label="Collected" class="n">{{.Collected}}</td>
+            <td data-label="Links" class="n">{{.Links}}</td>
+            <td data-label="Stored" class="n">{{.Stored}}</td>
+            <td data-label="Duplicate" class="n {{if .Duplicate}}note-cell{{end}}">{{.Duplicate}}</td>
+            <td data-label="Skipped" class="n {{if .Skipped}}note-cell{{end}}">{{.Skipped}}</td>
+            <td data-label="Messages / issues" class="n">{{add .Messages .Roundups}}</td>
+            <td data-label="Pending" class="n">{{.Pending}}</td>
+          </tr>
+          {{if .Expanded}}{{$day:=isoDate .Day}}{{range $i,$source:=.Sources}}
+            <tr class="day-source">
+              <td data-row="source-{{$day}}-{{$i}}">{{.Source}}</td>
+              <td data-label="Collected" class="n">{{.Collected}}</td>
+              <td data-label="Links" class="n">{{.Links}}</td>
+              <td data-label="Stored" class="n">{{.Stored}}</td>
+              <td data-label="Duplicate" class="n {{if .Duplicate}}note-cell{{end}}">{{.Duplicate}}</td>
+              <td data-label="Skipped" class="n {{if .Skipped}}note-cell{{end}}">{{.Skipped}}</td>
+              <td data-label="Messages / issues" class="n">{{add .Messages .Roundups}}</td>
+              <td data-label="Pending" class="n">{{.Pending}}</td>
+            </tr>
+          {{end}}{{end}}
+        {{else}}
+          <tr><td colspan="8">Nothing collected yet.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  {{template "collection-explanation" .}}
+{{end}}
+
+{{define "usage-tables"}}
+  <p class="note">Library totals and history by analysis date. Providers report token usage.</p>
+  <nav class="stat-jumps" aria-label="Jump to section"><a class="text-action" href="#tokens">Tokens</a><a class="text-action" href="#analysis-days">By day analyzed</a></nav>
+  <h2 class="section" id="tokens" tabindex="-1">Tokens</h2>
+
+  <section class="figures token-figures">
+    <p><strong>{{thousands .Tokens.Total}}</strong><span>total tokens</span></p>
+    <p><strong>{{thousands .Tokens.Input}}</strong><span>input</span></p>
+    <p><strong>{{thousands .Tokens.Output}}</strong><span>output</span></p>
+    <p><strong>{{thousands (.PerArticle .Tokens)}}</strong><span>per article</span></p>
+  </section>
+
+  <h3 class="subsection">By interest</h3>
+  <p class="help" data-token-help hidden>Bars compare token totals within each list. Open a row for input and output.</p>
+
+  <div class="scroller" data-report="interest" role="region" aria-label="Tokens by interest" tabindex="0">
+    <table class="figures-table" aria-label="Tokens by interest">
+      <thead>
+        <tr>
+          <th scope="col">Interest</th>
+          <th scope="col" class="n">Articles</th>
+          <th scope="col" class="n" title="Tokens sent: the article text and the instructions">In</th>
+          <th scope="col" class="n" title="Tokens produced, including any the model spent reasoning">Out</th>
+          <th scope="col" class="n">Total</th>
+          <th scope="col" class="n">Per article</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $i,$interest:=.TokensByInterest}}
+          <tr>
+            <td data-row="interest-{{$i}}"><a href="/interest/{{pathEscape .Label}}">{{.Label}}</a></td>
+            <td data-label="Articles" class="n">{{.Articles}}</td>
+            <td data-label="In" class="n">{{thousands .Input}}</td>
+            <td data-label="Out" class="n">{{thousands .Output}}</td>
+            <td data-label="Total" class="n">{{thousands .Total}}</td>
+            <td data-label="Per article" class="n">{{thousands ($.PerArticle .)}}</td>
+          </tr>
+        {{else}}
+          <tr><td colspan="6">Nothing analyzed by a model yet.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="subsection" id="analysis-days" tabindex="-1">By day analyzed</h3>
+  <p class="note">Latest 30 active analysis dates, independently of collection dates.</p>
+  {{template "statistics-pagination" .AnalysisDays}}
+
+  <div class="scroller" data-report="analysis" role="region" aria-label="By day analyzed" tabindex="0">
+    <table class="figures-table" aria-label="By day analyzed">
+      <thead>
+        <tr>
+          <th scope="col">Day</th>
+          <th scope="col" class="n">Articles</th>
+          <th scope="col" class="n">In</th>
+          <th scope="col" class="n">Out</th>
+          <th scope="col" class="n">Total</th>
+          <th scope="col" class="n">Per article</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .TokensByDay}}
+          <tr>
+            <td data-row="analysis-{{isoDate .Day}}">{{calendarDate .Day}}</td>
+            <td data-label="Articles" class="n">{{.Articles}}</td>
+            <td data-label="In" class="n">{{thousands .Input}}</td>
+            <td data-label="Out" class="n">{{thousands .Output}}</td>
+            <td data-label="Total" class="n">{{thousands .Total}}</td>
+            <td data-label="Per article" class="n">{{thousands ($.PerArticle .)}}</td>
+          </tr>
+        {{else}}
+          <tr><td colspan="6">Nothing analyzed by a model yet.</td></tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  {{template "usage-explanation" .}}
+{{end}}
+
+{{define "usage-explanation"}}
+  <details class="stats-notes">
+    <summary>How tokens are counted</summary>
+    <p class="note">Each interest includes all the tokens for its articles. An article can appear under several interests, so those rows can add up to more than the total. Analysis can happen on a later day than collection.</p>
+    <p class="note">Per article divides the provider-reported token total by {{.Number .Tokens.Articles}} analyzed articles. Offline analysis counts as zero tokens.</p>
+  </details>
+{{end}}
+
+{{define "collection-explanation"}}
+  <details class="stats-notes">
+    <summary>How collection is counted</summary>
+    <p class="note">Collected includes retained links, newsletter messages and roundup issues. Links filtered out before collection are excluded. Earlier items may have no recorded outcome.</p>
+    <p class="note">{{.Number .Library.Analyzed}} articles analyzed. Stored counts new articles. Skipped and duplicate links don’t add articles to the library.</p>
+    {{if .Unknown}}<p class="note">Some items finished before outcomes were recorded and are counted only under Collected.</p>{{end}}
+  </details>
+{{end}}
+
+{{define "statistics-pagination"}}
+  {{if or .Newer .Older}}
+    <nav class="statistics-pagination" aria-label="{{.Label}}">
+      <span>Days {{.Start}}–{{.End}} of {{.Total}}</span>
+      {{if .Newer}}<a href="{{.Newer}}">← Newer</a>{{end}}
+      {{if .Older}}<a href="{{.Older}}">Older →</a>{{end}}
+    </nav>
+  {{end}}
+{{end}}

@@ -41,7 +41,7 @@ func TestInterestThresholdPersistence(t *testing.T) {
 		t.Fatalf("fresh setup = %+v, want unconfigured with threshold 60", cfg.Interests)
 	}
 	cfg.Interests.Topics = []config.Interest{{Topic: "AI", Priority: 1}}
-	if err := db.FinishSetup(ctx, cfg.Interests, nil, false); err != nil {
+	if err := db.FinishSetup(ctx, cfg.Interests, draftSources(), false); err != nil {
 		t.Fatal(err)
 	}
 	cfg = load()
@@ -222,7 +222,7 @@ func TestFinishSetupQueuesFirstCollectionOnce(t *testing.T) {
 	db := testStore(t)
 	ctx := context.Background()
 	interests := config.Interests{Threshold: 60, Topics: []config.Interest{{Topic: "AI", Priority: 1}}}
-	if err := db.FinishSetup(ctx, interests, nil, true); err != nil {
+	if err := db.FinishSetup(ctx, interests, draftSources(), true); err != nil {
 		t.Fatalf("FinishSetup: %v", err)
 	}
 	running, _, err := db.CollectionState(ctx)
@@ -249,3 +249,7 @@ func TestFinishSetupQueuesFirstCollectionOnce(t *testing.T) {
 }
 
 func now() time.Time { return time.Now() }
+
+func draftSources() []domain.Source {
+	return []domain.Source{{Name: "Draft", Type: domain.SourceTypeRSS, URL: "https://example.invalid/feed", Enabled: true}}
+}

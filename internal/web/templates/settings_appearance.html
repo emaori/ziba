@@ -1,0 +1,26 @@
+{{define "content"}}{{template "preferences" .}}{{end}}
+{{define "preference"}}
+<section class="settings-page individual">
+  <h1>Appearance</h1>
+  <p class="note">Changes apply immediately in this browser.</p>
+  <form id="apply-appearance" method="post" action="/appearance">
+  {{template "csrf" .}}
+  <fieldset class="preference-options specimens"><legend>Reading style</legend>
+    <div class="style-choices">{{range styles}}<label>
+      <span class="type-specimen" aria-hidden="true" data-specimen="{{if eq . "Pixel M0"}}Pixel{{else}}{{.}}{{end}}">
+        <span>Astronomy</span><strong>The quiet side of the Moon</strong>
+        <span>Why astronomers are looking beyond Earth for a clearer signal.</span>
+      </span>
+      <span class="style-name"><input type="radio" name="style" value="{{.}}" {{if eq $.Style .}}checked{{end}}>{{.}}</span>
+    </label>{{end}}</div>
+  </fieldset>
+  <fieldset class="preference-options"><legend>Theme</legend>
+    <div class="theme-choices">{{range themes}}<label>
+      <input type="radio" class="visually-hidden" name="theme" value="{{.}}" {{if eq $.Theme .}}checked{{end}}>{{template "icon" (lower .)}}{{.}}
+    </label>{{end}}</div>
+    <p class="help">System follows your device’s light or dark setting.</p>
+  </fieldset>
+  <button class="button" type="submit">Apply appearance</button>
+  </form>
+</section>
+{{end}}

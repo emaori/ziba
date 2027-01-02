@@ -159,8 +159,8 @@ func TestEligibilityUsesRelevanceAndOrderingUsesReadingValue(t *testing.T) {
 	if err != nil || len(archive) != 1 {
 		t.Fatalf("archive = %+v, %v", archive, err)
 	}
-	// All reading views share the same metadata. Only the reader loads the body,
-	// and the archive reflects the read action above.
+	// A public article loads its body only in the reader. Both views fetched
+	// after the mark must now reflect the same saved read state.
 	checkArticle := func(view string, a domain.Article, body string, archived bool) {
 		t.Helper()
 		if a.ID != valuable || a.SourceID != second || a.SourceName != "second" ||
@@ -183,7 +183,7 @@ func TestEligibilityUsesRelevanceAndOrderingUsesReadingValue(t *testing.T) {
 	}
 	checkArticle("interest", got[0], "", false)
 	checkArticle("digest", digest.Articles[0], "", false)
-	checkArticle("reader", reader, "Some words.", false)
+	checkArticle("reader", reader, "Some words.", true)
 	checkArticle("archive", archive[0], "", true)
 }
 

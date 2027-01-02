@@ -12,12 +12,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/emaori/ziba/internal/config"
 	"github.com/emaori/ziba/internal/domain"
+	"github.com/emaori/ziba/internal/linkwarden"
 	"github.com/emaori/ziba/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -29,23 +31,38 @@ type browserSmokeStore struct {
 }
 
 func (s *browserSmokeStore) Article(_ context.Context, id int64) (domain.Article, error) {
+	for _, article := range s.articles {
+		if article.ID == id {
+			return article, nil
+		}
+	}
 	if id != s.article.ID {
 		return domain.Article{}, pgx.ErrNoRows
 	}
 	return s.article, nil
 }
 
-func (s *browserSmokeStore) SetArchived(_ context.Context, _ int64, archived bool) error {
-	s.article.ArchivedAt = time.Time{}
-	if archived {
-		s.article.ArchivedAt = time.Now()
+func (s *browserSmokeStore) SaveConfiguration(ctx context.Context, interests config.Interests, sources []domain.Source) error {
+	if s.fail {
+		return fmt.Errorf("synthetic unavailable configuration write")
 	}
+	return s.configurableFakeStore.SaveConfiguration(ctx, interests, sources)
+}
+
+func (s *browserSmokeStore) SetArchived(_ context.Context, id int64, archived bool) error {
 	for i := range s.articles {
-		if s.articles[i].ID == s.article.ID {
-			s.articles[i].ArchivedAt = s.article.ArchivedAt
+		if s.articles[i].ID != id {
+			continue
 		}
+		if archived && !s.articles[i].Archived() {
+			s.articles[i].ArchivedAt = date(2026, 12, 20)
+		}
+		if !archived {
+			s.articles[i].ArchivedAt = time.Time{}
+		}
+		return nil
 	}
-	return nil
+	return pgx.ErrNoRows
 }
 
 func (s *browserSmokeStore) ArticlesByInterest(_ context.Context, interest string, _ domain.RelevanceScore, limit, offset int) ([]domain.Article, error) {
@@ -62,6 +79,11 @@ func (s *browserSmokeStore) ArticlesByInterest(_ context.Context, interest strin
 	return eligible[start:min(start+limit, len(eligible))], nil
 }
 
+func (s *browserSmokeStore) Archive(_ context.Context, limit, offset int, _ []string) ([]domain.Article, error) {
+	start := min(offset, len(s.articles))
+	return s.articles[start:min(start+limit, len(s.articles))], nil
+}
+
 func (s *browserSmokeStore) CountArticlesByInterest(ctx context.Context, interest string, threshold domain.RelevanceScore) (int, error) {
 	articles, err := s.ArticlesByInterest(ctx, interest, threshold, len(s.articles), 0)
 	return len(articles), err
@@ -76,6 +98,8 @@ func (s *browserSmokeStore) LatestDigest(ctx context.Context) (domain.Digest, er
 	for _, article := range s.articles {
 		if article.ArchivedAt.IsZero() {
 			digest.Articles = append(digest.Articles, article)
+		} else {
+			digest.Read++
 		}
 	}
 	return digest, err
@@ -93,6 +117,9 @@ func TestBrowserSmoke(t *testing.T) {
 		reset := func() error {
 			article := sampleArticle()
 			article.Title = "A safe synthetic article"
+			article.SourceID, article.SourceName = 1, "Synthetic feed"
+			value := domain.RelevanceScore(82)
+			article.Relevance, article.ReadingValue = &value, &value
 			article.URL = "https://example.invalid/article"
 			article.FullText = "First paragraph.\n<script>window.__zibaInjected = true</script>\nLast paragraph."
 			configuration := store.Configuration{
@@ -102,6 +129,7 @@ func TestBrowserSmoke(t *testing.T) {
 			}
 			if kind == "setup" {
 				configuration.Interests = config.Interests{Threshold: 60}
+				configuration.Schedule, _ = config.ParseCollectionSchedule("", "")
 				configuration.Sources = nil
 			}
 			fixture := &browserSmokeStore{configurableFakeStore: &configurableFakeStore{
@@ -110,12 +138,37 @@ func TestBrowserSmoke(t *testing.T) {
 			}, fail: kind == "error"}
 			if kind == "populated" {
 				fixture.digest = domain.Digest{Date: time.Now()}
+				fixture.configuration.Linkwarden = linkwarden.Configuration{Enabled: true, URL: "https://links.example.invalid", Auth: linkwarden.AuthToken, Token: "synthetic"}
+				for i := range 10 {
+					fixture.configuration.Interests.Topics = append(fixture.configuration.Interests.Topics, config.Interest{Topic: fmt.Sprintf("Systems %02d", i+1), Priority: 3})
+				}
 				for i := range 101 {
 					item := article
 					item.ID += int64(i)
+					if i == 1 {
+						item.Summary = strings.Repeat("A long Unicode summary with whole words and context. ", 55) + "\nSecond paragraph."
+					}
+					if i == 2 {
+						item.URL = "imap://example.invalid/essay"
+						item.FullText = "Stored newsletter text.\nA second paragraph."
+					}
 					if i > 0 {
 						item.Title = fmt.Sprintf("Synthetic count article %03d", i+1)
 					}
+					if i == 3 {
+						item.Title = "Ingestion at scale · " + strings.Repeat("地球🌍", 36)
+					}
+					if i == 4 {
+						item.ContentQuality = domain.ContentMismatched
+						item.ReadingValue = nil
+						item.Score = 0
+						item.FullText = "MISMATCHED"
+					}
+					if i == 5 {
+						item.URL = "imap://example.invalid/long"
+						item.FullText = strings.Repeat("Long newsletter text. ", 200)
+					}
+					item.PublishedAt = date(2026, 12, 20).AddDate(0, 0, -(i % 30))
 					fixture.articles = append(fixture.articles, item)
 				}
 			}
@@ -130,7 +183,8 @@ func TestBrowserSmoke(t *testing.T) {
 			if kind == "error" {
 				statistics.failure = "sources"
 			}
-			s.statistics = statistics
+			s.statistics = &smokeStatistics{statisticsFixtureStore: statistics, library: fixture}
+			s.linkwarden = &fakeLinkwardenClient{collections: []linkwarden.Collection{{ID: 1, Name: "Reading list"}}, tags: []linkwarden.Tag{{ID: 3, Name: "Robotics"}}}
 			handler = s.Handler()
 			return nil
 		}
@@ -197,4 +251,63 @@ func TestBrowserSmoke(t *testing.T) {
 	if err := guard.Run(); err != nil {
 		t.Fatalf("browser smoke evidence: %v", err)
 	}
+}
+
+// The browser fixture models publication and read dates independently.
+// SQL coverage verifies database filtering against controlled rows.
+type smokeStatistics struct {
+	*statisticsFixtureStore
+	library *browserSmokeStore
+}
+
+func (s *smokeStatistics) ReadingActivity(ctx context.Context, period, minimum int, interests []string) (store.Activity, error) {
+	a, _ := s.fakeStore.ReadingActivity(ctx, period, minimum, interests)
+	for i := range a.Days {
+		for _, article := range s.library.articles {
+			if article.PublishedAt.Equal(a.Days[i].Date) {
+				a.Days[i].Published++
+				a.Published++
+				if article.ReadingValue != nil && int(article.Score) >= minimum {
+					a.Days[i].High++
+					a.High++
+				}
+			}
+			if article.Archived() && i == period-1 {
+				a.Days[i].Read++
+				a.Read++
+				a.Active = 1
+			}
+		}
+	}
+	row := a.ReadingCount
+	row.ID = 1
+	row.Name = "Synthetic feed"
+	a.Sources = []store.ReadingCount{row}
+	row.Name = "Robotics"
+	a.Interests = []store.ReadingCount{row}
+	return a, nil
+}
+func (s *smokeStatistics) ActivityArticles(ctx context.Context, q store.ActivityQuery) ([]domain.Article, error) {
+	var rows []domain.Article
+	for _, a := range s.library.articles {
+		if q.Metric == "read" {
+			if !a.Archived() {
+				continue
+			}
+		} else if a.PublishedAt.Before(date(2026, 12, 20).AddDate(0, 0, 1-q.Period)) || (q.Metric == "high" && (a.ReadingValue == nil || int(a.Score) < q.Minimum)) {
+			continue
+		}
+		a.FullText = ""
+		rows = append(rows, a)
+	}
+	slices.SortStableFunc(rows, func(a, b domain.Article) int {
+		if q.Metric == "read" {
+			return b.ArchivedAt.Compare(a.ArchivedAt)
+		}
+		if q.Metric == "high" && a.Score != b.Score {
+			return int(b.Score) - int(a.Score)
+		}
+		return b.PublishedAt.Compare(a.PublishedAt)
+	})
+	return rows[min(len(rows), q.Offset):min(len(rows), q.Offset+10)], nil
 }

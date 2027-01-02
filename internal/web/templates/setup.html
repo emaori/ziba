@@ -1,0 +1,35 @@
+{{define "content"}}
+<section class="setup-guide">
+    <header>
+      <h1>How Ziba works</h1>
+      <p>A daily magazine shaped by your interests and the sources you follow.</p>
+    </header>
+    <ol class="guide-scenes">
+      <li>{{template "interests-art" .}}<div><h2>Your interests</h2><p>Choose the topics you care about. Ziba uses AI to rank articles by reading value and relevance to you.</p></div></li>
+<li>{{template "sources-art" .}}<div><h2>Your sources</h2><p>Choose the RSS feeds and newsletters you want Ziba to check for new articles.</p></div></li>
+<li>{{template "digest-art" .}}<div><h2>Your digest</h2><p>Set your schedule, then skim summaries of unread matches from the last 24 hours, highest priority first.</p></div></li>
+    </ol>
+    <div class="guide-archive">{{template "icon" "archive"}}
+      <p>Mark an article as read to clear it from your digest. You can find it again in the <strong>archive</strong>.</p>
+    </div>
+    <details class="guide-ranking">
+      <summary>How does reading priority work? {{template "icon" "down"}}</summary>
+      <div class="guide-weights">
+        <p><strong>70% reading value</strong>What will you gain from reading it?</p>
+        <p><strong>30% relevance</strong>How closely does it match your interests?</p>
+      </div>
+      <p>Say you follow astronomy. A field test can outrank a product announcement even when the announcement is a closer match.</p>
+      <ol class="guide-example" aria-label="Example articles by reading priority">
+        <li><div>Testing a telescope under city lights<small>Reading value 90 · Relevance 60</small></div>
+          <strong><span class="visually-hidden">Priority </span>81</strong></li>
+        <li><div>New telescope release date<small>Reading value 50 · Relevance 100</small></div>
+          <strong><span class="visually-hidden">Priority </span>65</strong></li>
+      </ol>
+      <p>The default minimum priority is 60 out of 100. You can change it in Settings. Lower-scoring matches stay in the archive.</p>
+    </details>
+    <div class="guide-start">
+      <span>Three steps · Change your choices later in Settings</span>
+      <a class="button" href="/setup/interests">{{if or .Settings.Interests.Topics .Settings.Sources}}Continue setup{{else}}Set up Ziba{{end}} {{template "icon" "next"}}</a>
+    </div>
+  </section>
+{{end}}

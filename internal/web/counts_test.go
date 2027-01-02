@@ -54,18 +54,18 @@ func TestInterestTotalAndPagination(t *testing.T) {
 				}
 				f := &interestCountStore{fakeStore: &fakeStore{articles: articles}, total: total, wantOffset: offset, t: t}
 				code, body := get(t, newTestServer(t, f), fmt.Sprintf("/interest/Robotics?offset=%d", offset))
-				if code != http.StatusOK || !strings.Contains(body, fmt.Sprintf("%d unread, most relevant first", total)) {
+				if code != http.StatusOK || !strings.Contains(body, fmt.Sprintf(`data-unread="%[1]d">%[1]d unread · By reading priority`, total)) {
 					t.Fatalf("status=%d; missing total %d", code, total)
 				}
 				if got := strings.Count(body, `class="card`); got != shown {
 					t.Errorf("cards=%d; want %d", got, shown)
 				}
 				for text, want := range map[string]bool{
-					"More →":                         total > offset+shown,
-					"← First page":                   offset > 0,
-					"Back to top":                    shown > 0,
-					"Nothing unread here.":           total == 0,
-					"No more articles on this page.": total > 0 && shown == 0,
+					"More <svg":                             total > offset+shown,
+					"> First page</a>":                      offset > 0,
+					"Back to top":                           shown > 0,
+					"Nothing unread for this interest.":     total == 0,
+					"No more unread articles on this page.": total > 0 && shown == 0,
 				} {
 					if strings.Contains(body, text) != want {
 						t.Errorf("%q present=%v; want %v", text, !want, want)
@@ -104,7 +104,7 @@ func TestDigestCountIncludesEveryVisibleCard(t *testing.T) {
 			}
 			f := &fakeStore{digest: domain.Digest{Articles: articles}}
 			code, body := get(t, newTestServer(t, f), "/")
-			if code != http.StatusOK || !strings.Contains(body, fmt.Sprintf("%d articles, highest reading priority first", total)) || strings.Count(body, `class="card`) != total {
+			if code != http.StatusOK || !strings.Contains(body, fmt.Sprintf("of %d read", total)) || strings.Count(body, `class="card`) != total {
 				t.Fatalf("digest did not render all %d cards/count: status=%d", total, code)
 			}
 		})

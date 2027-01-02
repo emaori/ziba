@@ -1,13 +1,18 @@
-{{define "content"}}
-<section class="settings-page">
-  <h1 class="page-title">{{if .EditingSource}}Edit source{{else}}Add source{{end}}</h1>
-  {{if not .SetupMode}}{{template "settingsNav" .}}{{end}}
-  <p class="note">A source is an RSS feed or a mailbox containing newsletters.</p>
-  {{if .Error}}<p class="form-error">{{.Error}}</p>{{end}}
-  <form method="post" class="settings-form">
-    <input type="hidden" name="csrf_token" value="{{csrfToken}}">
+{{define "content"}}{{template "editor" .}}{{end}}
+{{define "preference"}}
+<section class="settings-page manage-editor">
+  {{if .SetupMode}}<header class="setup-heading"><h1>{{if .EditingSource}}Edit source{{else}}Add source{{end}}</h1>{{template "sources-art" .}}</header>
+  {{else}}<h1>{{if .EditingSource}}Edit source{{else}}Add source{{end}}</h1>{{if not .EditingSource}}{{template "suggestions" .}}{{end}}{{end}}
+  {{template "formError" .}}
+  <form method="post" class="settings-form" autocomplete="off" data-dirty data-source-card>
+    {{template "csrf" .}}
+    <input type="hidden" name="return_item" value="1">
+    <input type="hidden" name="version" value="{{.Version}}">
     {{template "sourceFields" .}}
-    <div class="actions"><button class="button" type="submit">Save source</button><a class="button secondary" href="{{.CancelURL}}">Cancel</a></div>
+    <div class="actions">
+      <button type="submit" class="button">Save source</button>
+      <a class="button secondary" href="{{.CancelURL}}">Cancel</a>
+    </div>
   </form>
 </section>
 {{end}}

@@ -23,6 +23,20 @@ const required = [
     'TestTokenTallies',
     'TestNewsletterOriginsSurviveDeduplication',
     'TestInterestThresholdPersistence',
+    'TestFinishSetupQueuesFirstCollectionOnce',
+    'TestSourceCollectionFailures',
+    'TestSourceCollectionFailures/selection',
+    'TestSourceCollectionFailures/lifecycle',
+    'TestReadingActivity',
+    'TestReadingActivity/inactive',
+    'TestReadingActivity/mark_dates',
+    'TestReadingActivity/calendar_boundaries',
+    'TestReadingActivity/overlap_and_visibility',
+    'TestDraftAndDigestState',
+    'TestDraftAndDigestState/draft_identity',
+    'TestDraftAndDigestState/browser_source_conversion',
+    'TestDraftAndDigestState/paused_and_completed',
+    'TestDraftAndDigestState/snapshot_progress',
     'TestEligibilityUsesRelevanceAndOrderingUsesReadingValue',
     'TestInterestTotalIgnoresPagination',
     'TestDigestMembershipHasNoPageLimit',
@@ -324,10 +338,15 @@ const journeys = [
   'read escaped content and persist read state with keyboard navigation',
   'empty digest and configuration remain usable',
   'missing article and unavailable storage show errors promptly',
+  'page through article counts and keep reading controls visible after reflow',
+  'keep reading focus and feedback across browsing and narrow reflow',
+  'explore reading statistics and independent histories',
+  'preserve edits made before scripts initialize or without scripting',
 ];
 
 test('browser guard requires every profile/journey PASS and rejects omissions, skips, failures and duplicate substitutions', () => {
   const control = browserReport();
+  assert.deepEqual(control.suites[0].specs.map(spec => spec.title), journeys);
   checkBrowserEvidence(JSON.stringify(control));
   for (let journey = 0; journey < journeys.length; journey++) {
     for (let profile = 0; profile < 3; profile++) {
@@ -343,6 +362,15 @@ test('browser guard requires every profile/journey PASS and rejects omissions, s
       }
       probe((spec, n) => { spec.tests[n].results = []; });
       probe((spec, n) => { spec.tests[n].results.push({ status: 'passed' }); });
+      for (const retry of [1, '0', undefined]) {
+        probe((spec, n) => { spec.tests[n].results[0].retry = retry; });
+      }
+      for (const duration of [20_001, -1, '100', undefined]) {
+        probe((spec, n) => { spec.tests[n].results[0].duration = duration; });
+      }
+      probe((spec, n) => { spec.tests[n].timeout = 35_000; });
+      probe((spec, n) => { spec.tests[n].timeout = 35_000; spec.tests[n].results[0].duration = 25_000; });
+      probe((spec, n) => { spec.tests.push(spec.tests[n]); });
       probe((spec, n) => { spec.tests[n] = spec.tests[(n + 1) % 3]; });
       // An expected failure is not passing smoke evidence.
       probe((spec, n) => { spec.tests[n].expectedStatus = 'failed'; spec.tests[n].results[0].status = 'failed'; });
@@ -362,6 +390,22 @@ test('browser guard requires every profile/journey PASS and rejects omissions, s
   checkBrowserEvidence(JSON.stringify(control));
 });
 
+
+test('browser guard requires the fixed project budget even when every reported attempt was fast', () => {
+  for (const project of [0, 1, 2]) {
+    for (const override of [{ retries: 1 }, { retries: undefined }, { timeout: 0 }, { timeout: 35_000 },
+      { timeout: undefined }, { name: 'other' }]) {
+      const report = browserReport();
+      Object.assign(report.config.projects[project], override);
+      assert.throws(() => checkBrowserEvidence(JSON.stringify(report)), /browser projects/);
+    }
+  }
+  const report = browserReport();
+  report.suites[0].specs[0].tests[0].results[0].duration = 20_000;
+  checkBrowserEvidence(JSON.stringify(report));
+  delete report.config;
+  assert.throws(() => checkBrowserEvidence(JSON.stringify(report)), /browser projects/);
+});
 
 test('browser guard requires effective profile evidence, not only project names', () => {
   const control = browserReport();
@@ -450,4 +494,33 @@ test('namespace identity, ownership and ACL evidence cannot be replaced by a gre
   }
   reject(passing.filter(event => event.Package !== Package || event.Test === parent || !event.Test));
   reject(passing.filter(event => event.Package !== Package));
+});
+
+test('source reports, reading activity and setup SQL cases retain both parent and child evidence', () => {
+  const groups = {
+    TestSourceCollectionFailures: ['selection', 'lifecycle'],
+    TestReadingActivity: ['inactive', 'mark_dates', 'calendar_boundaries', 'overlap_and_visibility'],
+    TestDraftAndDigestState: ['draft_identity', 'browser_source_conversion', 'paused_and_completed', 'snapshot_progress'],
+  };
+  const names = ['TestInterestThresholdPersistence', 'TestFinishSetupQueuesFirstCollectionOnce'];
+  for (const [parent, children] of Object.entries(groups)) {
+    names.push(parent, ...children.map(child => parent + '/' + child));
+  }
+  const Package = packages[0];
+  const reject = events => {
+    assert.ok(events.some(e => e.Package === Package && !e.Test && e.Action === 'pass'));
+    assert.throws(() => checkGoEvidence(encode(events)), /required SQL/);
+    checkGoEvidence(encode(passing));
+  };
+  for (const Test of names) {
+    const rest = passing.filter(e => e.Package !== Package || e.Test !== Test);
+    if (Test.includes('/')) assert.ok(rest.some(e => e.Test === Test.split('/')[0] && e.Action === 'pass'));
+    reject(rest);
+    for (const Action of ['skip', 'fail', 'NOT RUN']) reject([...rest, {Package, Test, Action}]);
+    reject([...passing, {Package, Test, Action:'pass'}]);
+    reject([...rest, {Package, Test:'TestUnrelatedReading', Action:'pass'}]);
+  }
+  for (const parent of Object.keys(groups)) {
+    reject(passing.filter(e => !e.Test?.startsWith(parent + '/')));
+  }
 });

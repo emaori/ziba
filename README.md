@@ -58,7 +58,10 @@ reclassify completed mail or reconstruct historical email links.
 
 ## First run
 
-Complete the wizard before collecting. Settings lets you change these later.
+The illustrated introduction explains how Ziba chooses stories. Continue setup
+to resume a draft. Add suggestions with one tap and tap again to remove them.
+Edited suggestions and explicit removals ask for confirmation. Both draft lists
+can return to zero. Add at least one entry on each step to finish.
 
 1. **Interests** — add your own topics or edit a preset. Include priorities,
    subtopics and notes to guide new assessments.
@@ -67,8 +70,32 @@ Complete the wizard before collecting. Settings lets you change these later.
    an App Password without spaces. Stored usernames and passwords never appear
    on the form. Leave replacements blank to keep them.
 3. **Schedule** — the default interval of `6h` starting at `04:00` runs at
-   04:00, 10:00, 16:00 and 22:00 local time. Set the interval to `0` to disable
-   periodic runs. Clear **Start the first collection** to skip the immediate run.
+   04:00, 10:00, 16:00 and 22:00 server time. Turn **Automatic collection**
+   off to pause future runs while retaining the interval and start time.
+   Clear **Collect when I finish setup** to skip the immediate run.
+
+Settings opens a grouped index on phones and Interests beside the navigation
+on wider screens. With JavaScript, Interests and Sources match each search
+word in any order and offer quick changes with Undo. Without scripts, browse
+the full lists and use the ordinary add, edit, priority and collection forms.
+Remove is available for drafts during first-run setup.
+Source search includes the name, type, server origin and mailbox folder.
+Private feed paths and query strings stay out of the index. If a switch
+changes a source so it no longer matches the current filters,
+its row stays visible until you undo, dismiss or change the filters. Counts
+include only matching sources. Saving or cancelling an edit preserves your
+filters and reveals the returned entry. Use Digest for the next minimum score,
+Schedule for upcoming runs, Appearance for reading style and theme, and
+Integrations for Linkwarden. **Collection failed · View report** under a
+source opens its latest unresolved collection report, even when the source
+is disabled. Closing or recovering a report removes it from consideration.
+The existing `/settings/linkwarden` address still works.
+
+**Discard changes** restores saved preferences. After a rejected save it
+loads a fresh copy of the section without sending any form values.
+If you edit a field while scripts load, the page keeps your edit.
+Use the visible Save, Show or Apply button to submit a pending choice.
+Loading a script never saves the change for you.
 
 Each manual or scheduled run copies saved sources when it builds its runner.
 Disabling a source preserves its articles and origins. A running job can still
@@ -78,8 +105,9 @@ run picks up edits without a restart.
 Web pages use one configuration read per GET or HEAD request, shared by
 setup checks, filters and navigation. Static assets bypass it. Later requests
 reload settings, POST handlers read fresh values and collection status stays
-live. Only a POST with a valid CSRF token can remove a setup draft. Linkwarden
-errors show local guidance, omit remote diagnostics and leave secret inputs blank.
+live. Only a POST with a valid CSRF token can remove a setup draft. Changes to a saved mailbox, including a credential change, invalidate
+older forms for that source. Reload an open form after restarting Ziba.
+Linkwarden errors show local guidance, omit remote diagnostics and leave secret inputs blank.
 
 ### Things worth knowing
 
@@ -110,10 +138,20 @@ to all sources, but different views use different scores.
 | Summary | Matches that meet the minimum **relevance**, subject to the text checks below |
 | Archive and publication day | All matches for current interests, including read and below-threshold articles. Other articles stay stored |
 
-The digest keeps its ranking. On load it omits read articles, missing assessments
-and totals below its saved minimum. Changing the minimum affects the next digest.
-Counts refresh on load and include all visible digest articles and all eligible
-interest matches, even when a page holds only 50 cards.
+The digest keeps its saved order. Progress counts assessed members at or
+above the saved minimum, including those marked read. A new generation
+starts from the qualifying unread articles. Changing the minimum affects
+the next digest. Interest totals include all eligible unread matches,
+even when a page holds only 50 articles.
+
+Choose Ziba, Studio, Classic or Pixel M0 from the masthead or Appearance.
+System, Light and Dark are independent choices stored in this browser.
+The headline and **Open original** open a publisher in a new tab. Newsletter
+essays without a public link expand inline with **Show newsletter**. Use
+**Hide newsletter** above or below the text to close it. Older
+`/article/{id}` links still open the stored reader. **Mark read** removes a story from the digest or
+interest queue and offers inline Undo. Archive and By day keep the story
+in place and offer **Mark unread**.
 
 Both AI stages use up to 64,000 Unicode characters. The reader shows the limit
 and stored length when text is clipped. Stored text stays intact. Provider
@@ -123,9 +161,29 @@ support an overview. Empty or unavailable text gets no summary. Missing or
 mismatched text leaves value and priority unknown, so it cannot enter the digest.
 Only web articles offer **Open original**.
 
+## Statistics
+
+Compare the last 7 or 30 days. Published counts use publication dates.
+High priority counts published articles matching current interests at the
+current minimum total score. Marked read uses the date you marked each
+article, including older stories. Marking it unread removes that count.
+An article can appear under multiple interests while counting once overall.
+Source details include all publications, even those outside current interests.
+Explore ten summaries at a time. Open the original or use the stored reader
+when no public link is available. Report and save actions remain in the
+reader and browsing lists. System health and AI usage retain lifetime totals
+and independent histories under Administration.
+
 ## Reports
 
-Choose **Report a problem** in the reader for text, summary, assigned interests
+When a report or Linkwarden save takes you back to an article, a brief
+confirmation appears at the bottom of the screen. Without JavaScript, the
+confirmation appears beside the article actions. Settings saves use the
+same feedback. A signed temporary cookie carries the action and, when needed,
+an item reference across the redirect. It expires after one minute or when
+the destination page reads it. It contains no article text or credentials.
+
+Choose **Report a problem** from the article menu or reader for text, summary, assigned interests
 or another issue. Add an explanation if useful. In **Reports**, filter by status,
 origin or source and inspect retained input, article text, summary and interests.
 Diagnostic reasons omit addresses and credentials. Treat the underlying material

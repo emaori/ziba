@@ -219,3 +219,64 @@ func TestUserReportsSnapshotArticleWithoutChangingIt(t *testing.T) {
 		t.Fatalf("stages grouped: %v %v", rows, err)
 	}
 }
+
+func TestSourceCollectionFailures(t *testing.T) {
+	ctx := t.Context()
+	db := testStore(t)
+	feed := seedSource(t, db, "feed")
+	other := seedSource(t, db, "other")
+	newer := domain.ProcessingProblem{Stage: "collection", SourceID: feed, InputKey: "newer"}
+	older := domain.ProcessingProblem{Stage: "collection", SourceID: feed, InputKey: "older"}
+	problem := func(p domain.ProcessingProblem) int64 {
+		t.Helper()
+		id, err := db.RecordProblem(ctx, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	id := problem(newer)
+	fallback := problem(older)
+	unrelated := problem(domain.ProcessingProblem{Stage: "collection", SourceID: other})
+	problem(domain.ProcessingProblem{Stage: "full_text", SourceID: feed})
+	check := func(t *testing.T, ids []int64, want map[int64]int64) {
+		t.Helper()
+		got, err := db.SourceCollectionFailures(ctx, ids)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("source reports %v, %v; want %v", got, err, want)
+		}
+	}
+	t.Run("selection", func(t *testing.T) {
+		if _, err := db.pool.Exec(ctx, `UPDATE reports SET last_seen='2027-01-01' WHERE source_id=$1`, feed); err != nil {
+			t.Fatal(err)
+		}
+		check(t, []int64{feed}, map[int64]int64{feed: fallback})
+		check(t, nil, map[int64]int64{})
+		if _, err := db.pool.Exec(ctx, `UPDATE reports SET last_seen='2027-01-02' WHERE id=$1`, id); err != nil {
+			t.Fatal(err)
+		}
+		check(t, []int64{feed, other}, map[int64]int64{feed: id, other: unrelated})
+	})
+	t.Run("lifecycle", func(t *testing.T) {
+		if _, err := db.pool.Exec(ctx, `UPDATE reports SET last_seen=now()+interval '1 hour' WHERE id=$1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.pool.Exec(ctx, `UPDATE sources SET enabled=false,name='renamed' WHERE id=$1`, feed); err != nil {
+			t.Fatal(err)
+		}
+		replacement := seedSource(t, db, "feed-replacement")
+		check(t, []int64{feed, replacement}, map[int64]int64{feed: id})
+		if err := db.CloseReport(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+		check(t, []int64{feed}, map[int64]int64{feed: fallback})
+		if err := db.RecoverProblem(ctx, older); err != nil {
+			t.Fatal(err)
+		}
+		check(t, []int64{feed}, map[int64]int64{})
+		detail, err := db.Report(ctx, fallback)
+		if err != nil || len(detail.Events) != 2 || detail.RecoveredAt == nil || detail.ClosedAt != nil {
+			t.Fatalf("history changed: %+v %v", detail, err)
+		}
+	})
+}

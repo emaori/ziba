@@ -1,0 +1,27 @@
+{{define "content"}}{{template "preferences" .}}{{end}}
+{{define "preference"}}
+<section class="settings-page individual">
+    <h1>Digest</h1>
+    <p class="note">The minimum reading priority applies from the next digest.</p>
+    {{template "formError" .}}
+    <form data-preference="digest" method="post" data-dirty action="/settings/interests/threshold" autocomplete="off">
+      {{template "csrf" .}}
+      <div class="minimum-score">
+        <label for="threshold">Minimum score</label>
+        <span><input id="threshold" type="number" inputmode="numeric" name="threshold" min="0" max="100" required
+          value="{{.ThresholdInput}}" aria-describedby="score-effect"> / 100</span>
+      </div>
+      <input type="range" hidden min="0" max="100" value="{{.ThresholdInput}}" aria-label="Adjust minimum reading priority" aria-describedby="score-effect">
+      <div class="range-ends" aria-hidden="true"><span>More articles</span><span>More selective</span></div>
+      <div class="preference-preview">
+        <strong>Preview · Last 24 hours</strong>
+        <p id="score-effect" role="status" data-counts="{{.Counts}}">{{index .Counts .Settings.Interests.Threshold}} of {{index .Counts 0}} unread articles would qualify.</p>
+      </div>
+      <p class="help">For interest pages and summaries, the minimum applies to relevance alone.</p>
+      {{template "save" .}}
+    </form>
+    <details class="score-explainer"><summary>How is reading priority calculated? {{template "icon" "down"}}</summary>
+      <p class="help">Reading value contributes 70% and relevance to your interests contributes 30%. An article that matches an interest and meets or exceeds the minimum qualifies. Changing the minimum keeps existing scores intact.</p>
+    </details>
+  </section>
+{{end}}

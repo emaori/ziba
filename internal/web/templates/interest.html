@@ -1,28 +1,22 @@
 {{define "content"}}
-  <h1 class="page-title">
-    {{.Interest}}
-    <span class="subtitle">{{.Total}} unread, most relevant first</span>
-  </h1>
-
-  {{if .Articles}}
-    {{range .Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
-  {{else if .Total}}
-    <p class="note">No more articles on this page. Return to the first page to see unread articles.</p>
-  {{else}}
-    <p class="note">
-      Nothing unread here. Look in the
-      <a href="/day?interest={{urlquery .Interest}}">day view</a> for what you
-      have already read, and for articles below the threshold.
-    </p>
+<header class="browse-heading">
+  <div><h1>{{.Interest}}</h1><p class="note subtitle" data-unread="{{.Total}}">{{.Total}} unread · By reading priority</p></div>
+  <a class="quiet-action" href="/day?interest={{urlquery .Interest}}">{{template "icon" "calendar"}} Browse by day</a>
+</header>
+<section class="edition" aria-label="Articles" data-queue data-offset="{{.Offset}}">
+  {{range $i, $article := .Articles}}{{template "card" (card $article $ $i)}}{{else}}
+    <div class="blank-list">{{if .Total}}<p>No more unread articles on this page.</p>{{else}}
+      <p>Nothing unread for this interest.</p>
+      <a href="/day?interest={{urlquery .Interest}}">Include read articles in By day</a>
+    {{end}}</div>
   {{end}}
-
-  <p class="pager">
-    {{if gt .Offset 0}}
-      <a class="button secondary" href="/interest/{{pathEscape .Interest}}">← First page</a>
-    {{end}}
-    {{if .HasMore}}
-      <a class="button" href="/interest/{{pathEscape .Interest}}?offset={{add .Offset .PageSize}}">More →</a>
-    {{end}}
-  </p>
-  {{if .Articles}}{{template "backToTop" .}}{{end}}
+  <div class="blank-list" data-completed hidden>Nothing unread on this page.</div>
+</section>
+{{if or .Offset .HasMore}}
+<nav class="list-pages" aria-label="Article pages">
+  {{if .Offset}}<a href="/interest/{{pathEscape .Interest}}">{{template "icon" "back"}} First page</a>{{end}}
+  {{if .Articles}}<span data-range>{{add .Offset 1}}–{{add .Offset (len .Articles)}} of {{.Total}}</span>{{end}}
+  {{if .HasMore}}<a data-more href="/interest/{{pathEscape .Interest}}?offset={{add .Offset .PageSize}}">More {{template "icon" "next"}}</a>{{end}}
+</nav>
+{{end}}
 {{end}}

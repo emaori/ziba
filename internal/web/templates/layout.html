@@ -1,147 +1,102 @@
 {{define "layout"}}<!doctype html>
-<html lang="en">
+<html lang="en" data-style="{{.Style}}" {{if eq .Style "Pixel M0"}}data-pixel{{end}} data-color="{{.Theme}}" {{if ne .Theme "System"}}data-theme="{{lower .Theme}}"{{end}}>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{{.Title}} — Ziba</title>
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/ranked.css">
+  <link rel="stylesheet" href="/static/magazine.css">
+  <link rel="stylesheet" href="/static/sections.css">
+  <link rel="stylesheet" href="/static/presets.css">
+  <link rel="stylesheet" href="/static/forms.css">
+  <link rel="stylesheet" href="/static/settings.css">
+  <link rel="stylesheet" href="/static/activity.css">
+  <script src="/static/appearance.js"></script>
 </head>
-<body id="top">
-  {{if not .SetupMode}}
+<body id="top" tabindex="-1">
+<div id="app" class="magazine ranked direct sections interest-led journal compact{{if ne pageName "digest"}} inside{{end}}{{if .SetupMode}} onboarding{{end}}" data-page="{{pageName}}">
   <header class="masthead">
-    <a class="wordmark" href="/">Ziba</a>
-    <nav>
-      <a href="/">Last 24 hours</a>
-      <a href="/day">By day</a>
-      <a href="/archive">Everything</a>
-      <a href="/stats">Stats</a>
-      <a href="/reports">Reports</a>
-      <a href="/settings">Settings</a>
+    {{if .SetupMode}}<span class="wordmark">Ziba<span aria-hidden="true">.</span></span>{{else}}
+    <a class="wordmark" aria-label="Ziba digest" href="/">Ziba<span aria-hidden="true">.</span></a>
+    {{if or .ScheduleDisabled .CollectionRunning (not .NextCollection.IsZero)}}
+    <a class="next-collection" href="/settings/schedule" title="Collection schedule" data-collection-status data-running="{{.CollectionRunning}}" data-completed="{{.CollectionCompleted}}">
+      {{template "icon" "clock"}}<span role="status" aria-live="polite" aria-atomic="true" data-collection-status-text>{{if .CollectionRunning}}Preparing your digest…{{else if .ScheduleDisabled}}Automatic collection is off.{{else}}Next collection <strong>{{collectionTime .NextCollection}}</strong>{{end}}</span>
+    </a>{{end}}{{end}}
+    <nav aria-label="{{if .SetupMode}}Appearance{{else}}Main{{end}}">
+      {{if not .SetupMode}}
+      <a href="/day" class="nav-wide" {{if eq pageName "day"}}aria-current="page"{{end}}>By day</a>
+      <a href="/archive" class="nav-wide" {{if eq pageName "list"}}aria-current="page"{{end}}>Archive</a>
+      {{end}}
+      <details class="digest-tools style-picker" data-menu="Reading style">
+        <summary class="menu-trigger" title="Reading style" aria-label="Choose reading style"><span aria-hidden="true">Aa</span></summary>
+        <form method="post" action="/appearance">{{template "csrf" .}}
+          {{range styles}}<button name="style" value="{{.}}" data-reading-style="{{if eq . "Pixel M0"}}Pixel{{else}}{{.}}{{end}}" aria-pressed="{{eq . $.Style}}"><span aria-hidden="true">Aa</span>{{.}}{{template "icon" "tick"}}</button>{{end}}
+        </form>
+      </details>
+      <button form="cycle" class="theme-switch" name="theme" value="{{nextTheme .Theme}}" aria-label="Theme · {{.Theme}}. Switch to {{nextTheme .Theme}}">{{template "icon" (lower .Theme)}}</button>
+      {{if not .SetupMode}}
+      <details class="digest-tools navigation" data-menu="Menu">
+        <summary class="menu-trigger" aria-label="Menu">{{template "icon" "menu"}}</summary>
+        <div>
+          <div class="reading-links">
+            <a href="/" {{if eq pageName "digest"}}aria-current="page"{{end}}>{{template "icon" "digest"}}Digest{{if eq pageName "digest"}}{{template "icon" "tick"}}{{end}}</a>
+            <a href="/day" {{if eq pageName "day"}}aria-current="page"{{end}}>{{template "icon" "calendar"}}By day{{if eq pageName "day"}}{{template "icon" "tick"}}{{end}}</a>
+            <a href="/archive" {{if eq pageName "list"}}aria-current="page"{{end}}>{{template "icon" "archive"}}Archive{{if eq pageName "list"}}{{template "icon" "tick"}}{{end}}</a>
+          </div>
+          <a href="/stats" {{if eq pageName "activity"}}aria-current="page"{{end}}>{{template "icon" "chart"}}Statistics{{if eq pageName "activity"}}{{template "icon" "tick"}}{{end}}</a>
+          {{$reports:=or (eq pageName "reports") (eq pageName "article_report") (eq pageName "report")}}
+          <a href="/reports" {{if $reports}}aria-current="page"{{end}}>{{template "icon" "flag"}}Reports{{if $reports}}{{template "icon" "tick"}}{{end}}</a>
+          <a href="/settings" {{if .SettingsArea}}aria-current="page"{{end}}>{{template "icon" "settings"}}Settings{{if .SettingsArea}}{{template "icon" "tick"}}{{end}}</a>
+        </div>
+      </details>
+      {{end}}
     </nav>
   </header>
-
-  <div class="collection-status" role="status" aria-live="polite" aria-atomic="true"
-       data-collection-status data-running="{{.CollectionRunning}}" data-completed="{{.CollectionCompleted}}">
-    <span class="collection-dot {{if .CollectionRunning}}running{{end}}" aria-hidden="true"></span>
-    <span data-collection-status-text>{{if .CollectionRunning}}Collecting and preparing your digest…{{else if .ScheduleDisabled}}Automatic collection is off.{{else}}{{nextCollectionLabel .NextCollection}}{{end}}</span>
-    <a href="/settings/schedule">Schedule</a>
-  </div>
-
-  {{if .Interests}}
-  <nav class="tabs">
-    {{range .Interests}}
-      <a class="{{if eq . $.Active}}on{{end}}" href="/interest/{{pathEscape .}}">{{.}}</a>
-    {{end}}
+  {{if and .Browse .Interests}}
+  <nav class="section-menu" data-type="regular" aria-label="Interests">
+    <div class="section-links">{{range .Interests}}<a {{if eq . $.Active}}aria-current="page"{{end}} href="/interest/{{pathEscape .}}">{{.}}</a>{{end}}</div>
+    <details class="digest-tools directory" data-menu="All interests" hidden>
+      <summary class="menu-trigger" aria-label="All interests ({{len .Interests}})">All ({{len .Interests}}) {{template "icon" "down"}}</summary>
+      <div>{{if gt (len .Directory) 10}}<input type="search" aria-label="Find an interest" placeholder="Find an interest" autocomplete="off">{{end}}
+        <div class="directory-links">{{range .Directory}}<a href="/interest/{{pathEscape .}}" {{if eq . $.Active}}aria-current="page"{{end}}>{{.}}{{if eq . $.Active}}{{template "icon" "tick"}}{{end}}</a>{{end}}</div>
+        <p role="status" hidden>No matching interests.</p>
+      </div>
+    </details>
   </nav>
   {{end}}
-  {{else}}
-  <header class="masthead setup-masthead"><span class="wordmark">Ziba</span></header>
-  {{end}}
-
-  <main>
-    {{template "content" .}}
-  </main>
-
-  <footer>
-    <p>Ziba — personal content aggregator</p>
-  </footer>
-
-  {{/* Deferred, and purely an enhancement: every page works without it. */}}
-  <script src="/static/app.js" defer></script>
-</body>
-</html>
-{{end}}
-
-{{define "interestTable"}}<section class="config-list"><div class="list-heading"><h2 class="list-title">Your interests <span>{{len .Settings.Interests.Topics}}</span></h2>{{if .Settings.Interests.Topics}}<a class="button secondary list-add" href="{{if .SetupMode}}/setup{{else}}/settings{{end}}/interest/new">＋ Add interest</a>{{end}}</div><div class="table-wrap"><table class="config-table"><caption class="visually-hidden">Configured interests</caption><thead><tr><th scope="col">Interest</th><th scope="col">Priority</th><th scope="col">Subtopics</th><th scope="col">Actions</th></tr></thead><tbody>{{range $i,$v:=.Settings.Interests.Topics}}<tr><th scope="row" data-label="Interest">{{$v.Topic}}</th><td data-label="Priority">{{$v.Priority}}</td><td data-label="Subtopics">{{if $v.Subtopics}}{{join $v.Subtopics ", "}}{{else}}—{{end}}</td><td class="row-actions"><a class="button secondary" href="{{if $.SetupMode}}/setup{{else}}/settings{{end}}/interest/{{$i}}">Edit</a>{{if $.SetupMode}}<a class="text-action danger-text" href="/setup/interest/{{$i}}/remove">Remove</a>{{end}}</td></tr>{{else}}<tr class="empty-row"><td colspan="4"><p>No interests yet. Add your own or choose a starting point below.</p><a class="button button-large" href="{{if $.SetupMode}}/setup{{else}}/settings{{end}}/interest/new">＋ Add interest</a></td></tr>{{end}}</tbody></table></div></section>{{end}}
-{{define "sourceTable"}}<section class="config-list"><div class="list-heading"><h2 class="list-title">Your sources <span>{{len .Settings.Sources}}</span></h2>{{if .Settings.Sources}}<a class="button secondary list-add" href="{{if .SetupMode}}/setup{{else}}/settings{{end}}/source/new">＋ Add source</a>{{end}}</div><div class="table-wrap"><table class="config-table"><caption class="visually-hidden">Configured sources</caption><thead><tr><th scope="col">Source</th><th scope="col">Type</th><th scope="col">Address</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>{{range .Settings.Sources}}<tr><th scope="row" data-label="Source">{{.Name}}</th><td data-label="Type">{{.Type}}</td><td data-label="Address" class="breakable">{{.URL}}</td><td data-label="Status"><span class="status-badge {{if .Enabled}}active{{end}}">{{if .Enabled}}Collecting{{else}}Not collecting{{end}}</span></td><td class="row-actions"><a class="button secondary" href="{{if $.SetupMode}}/setup{{else}}/settings{{end}}/source/{{.ID}}">Edit</a>{{if $.SetupMode}}<a class="text-action danger-text" href="/setup/source/{{.ID}}/remove">Remove</a>{{end}}</td></tr>{{else}}<tr class="empty-row"><td colspan="5"><p>No sources yet. Add your own or choose a starting point below.</p><a class="button button-large" href="{{if $.SetupMode}}/setup{{else}}/settings{{end}}/source/new">＋ Add source</a></td></tr>{{end}}</tbody></table></div></section>{{end}}
-{{define "interestPresets"}}<section class="preset-box"><h2>Or start with…</h2><p class="help">Add a preconfigured interest, then adjust it to your taste.</p><div class="preset-grid">{{range .InterestPresets}}<article class="preset-card"><div><h3>{{.Label}}</h3><p>{{join .Value.Subtopics ", "}}</p></div><form method="post" action="{{if $.SetupMode}}/setup{{else}}/settings{{end}}/interests/preset/{{.ID}}"><input type="hidden" name="csrf_token" value="{{csrfToken}}"><button class="button secondary" type="submit">Add</button></form></article>{{end}}</div></section>{{end}}
-{{define "sourcePresets"}}<section class="preset-box"><h2>Or start with…</h2><p class="help">Add a known RSS feed, then adjust it if needed.</p><div class="preset-grid">{{range .SourcePresets}}<article class="preset-card"><div><h3>{{.Label}}</h3><p>{{.Value.URL}}</p></div><form method="post" action="{{if $.SetupMode}}/setup{{else}}/settings{{end}}/sources/preset/{{.ID}}"><input type="hidden" name="csrf_token" value="{{csrfToken}}"><button class="button secondary" type="submit">Add</button></form></article>{{end}}</div></section>{{end}}
-
-{{define "settingsNav"}}<nav class="settings-nav"><a class="{{if eq .SettingsSection "interests"}}on{{end}}" href="/settings/interests">Interests</a><a class="{{if eq .SettingsSection "sources"}}on{{end}}" href="/settings/sources">Sources</a><a class="{{if eq .SettingsSection "schedule"}}on{{end}}" href="/settings/schedule">Schedule</a><a class="{{if eq .SettingsSection "linkwarden"}}on{{end}}" href="/settings/linkwarden">Linkwarden</a></nav>{{end}}
-
-{{define "setupSteps"}}<nav class="setup-steps" aria-label="Setup progress"><span class="{{if eq . "interests"}}current{{end}}" {{if eq . "interests"}}aria-current="step"{{end}}><b>1</b> Interests</span><span class="{{if eq . "sources"}}current{{end}}" {{if eq . "sources"}}aria-current="step"{{end}}><b>2</b> Sources</span><span class="{{if eq . "schedule"}}current{{end}}" {{if eq . "schedule"}}aria-current="step"{{end}}><b>3</b> Schedule</span></nav>{{end}}
-
-{{define "backToTop"}}<nav class="back-to-top" aria-label="Page navigation"><a class="button secondary back-to-top-link" href="#top"><span aria-hidden="true">↑</span> Back to top</a></nav>{{end}}
-
-{{define "sourceFields"}}
-<label>Name <input name="name" value="{{.Source.Name}}" placeholder="Hacker News" required></label>
-<p class="help">A friendly name shown in Statistics and article metadata.</p>
-<div data-source-card><label>Type <select name="type" data-source-type><option value="rss" {{if eq .Source.Type "rss"}}selected{{end}}>RSS feed</option><option value="newsletter" {{if eq .Source.Type "newsletter"}}selected{{end}}>Newsletter mailbox</option></select></label>
-<p class="help">RSS reads a feed address. Newsletter reads messages from one mailbox folder.</p>
-<label>Address <input type="url" name="url" value="{{.Source.URL}}" placeholder="https://example.com/feed.xml or imaps://imap.example.com" required></label>
-<p class="help">Use an HTTP address for RSS or an IMAP/IMAPS server address for newsletters. Do not put credentials in the address.</p>
-<fieldset class="status-fieldset"><legend>Collection status</legend><label class="check"><input type="checkbox" name="enabled" {{if .Source.Enabled}}checked{{end}}> Enable collection from this source</label>
-<p class="help">Turn this off to stop future collection. Previously collected articles are kept.</p></fieldset>
-<div data-fields="rss" {{if eq .Source.Type "newsletter"}}hidden{{end}}><label>Collect history <input name="collect_from" value="{{.Source.CollectFrom}}" placeholder="7d"></label>
-<p class="help">How far back to read on first contact: for example 7d, 48h, a date, or all.</p>
-<label class="check"><input type="checkbox" name="roundup" {{if .Source.Roundup}}checked{{end}}> RSS entries are link roundups</label>
-<label class="check"><input type="checkbox" name="browser_fetch" {{if .Source.BrowserFetch}}checked{{end}}> Fetch this feed with Firefox</label>
-<p class="help">Use this only when the publisher rejects ordinary feed readers. It is slower and requires the optional browser service.</p>
-</div><div class="newsletter-fields" data-fields="newsletter" {{if ne .Source.Type "newsletter"}}hidden{{end}}>
-  <h3>Newsletter mailbox</h3>
-  <p class="help">Fill these fields only for a newsletter source.</p>
-  <label>Folder <input name="folder" value="{{.Source.Folder}}" placeholder="INBOX"></label>
-  <label>Username <input name="username" autocomplete="off" placeholder="{{if .EditingSource}}Leave blank to keep the stored username{{else}}Mailbox username{{end}}"></label>
-  <label>Password <input type="password" name="password" autocomplete="new-password" placeholder="{{if .EditingSource}}Leave blank to keep the stored password{{else}}Mailbox password{{end}}"></label>
-  <p class="help">Stored credentials are never displayed again. Enter a new value only when you want to change it.</p>
-  <label>Look-back days <input type="number" name="days" min="0" value="{{.Source.Days}}"></label>
-  <p class="help">How many recent days of mail to inspect on every run. Previously collected messages are ignored automatically.</p>
-  <label>Maximum messages per run <input type="number" name="max_messages" min="0" value="{{.Source.MaxMessages}}"></label>
-  <p class="help">A safety limit for one collection. Use 0 for the default of 50.</p>
-</div>
-</div>
-{{end}}
-
-{{/* The article card from the functional wireframe: category, source and date,
-     then the title, the summary, and the two ways to read it. */}}
-{{define "card"}}
-<article class="card">
-  <p class="meta">
-    {{range .Categories}}<span class="tag">{{.}}</span>{{end}}
-    <span class="source">{{.SourceName}}</span>
-    <span class="date">{{shortDate .PublishedAt}}</span>
-    {{if .ReadingValue}}<span class="score" title="Reading priority: {{.Score}} — {{.ScoreReason}}">{{.Score}}</span>{{else if .Relevance}}<span class="score" title="Reading value could not be assessed">Unassessed</span>{{end}}
-  </p>
-
-  <h2><a href="/article/{{.ID}}">{{.Title}}</a></h2>
-
-  {{if .Summary}}
-    {{if .LimitedOverview}}
-      <div class="summary limited-summary" role="note" aria-label="Limited overview">
-        <p class="summary-status" title="This overview uses partial article text or available page details."><span aria-hidden="true">⚠</span> Limited overview</p>
-        <p>{{.Summary}}</p>
-      </div>
-    {{else}}
-      <p class="summary">{{.Summary}}</p>
+  {{if eq pageName "digest"}}{{template "progress" .}}{{end}}
+  <main tabindex="-1">{{template "content" .}}</main>
+  <footer class="{{if .SetupMode}}setup-footer{{else}}digest-footer{{end}}">
+    {{if not .SetupMode}}
+    <div class="footer-brand"><span class="wordmark">Ziba<span aria-hidden="true">.</span></span></div>
+    <nav aria-label="Browse articles"><a href="/day">By day</a><a href="/archive">Archive</a></nav>
+    {{if .HasStories}}{{template "backToTop" .}}{{end}}
     {{end}}
-  {{end}}
+    <small class="pixel-credit"><span>Pixel M0 is inspired by</span><a href="https://macchinazero.com/" target="_blank" rel="noopener noreferrer" aria-label="Macchina Zero (opens in a new tab)">Macchina Zero {{template "icon" "external"}}</a></small>
+  </footer>
+</div>
+<form id="cycle" hidden method="post" action="/appearance">{{template "csrf" .}}</form>
+<dialog id="choices" class="digest-menu" aria-label="Menu"><header class="sheet-heading"><strong id="menu-heading"></strong><button type="button" aria-label="Close menu">{{template "icon" "close"}}</button></header><div class="options"></div></dialog>
+<template id="icons">{{range themes}}<span data-icon="{{.}}">{{template "icon" (lower .)}}</span>{{end}}
+  {{range icons}}<span data-icon="{{.}}">{{template "icon" .}}</span>{{end}}
+</template>
+<script src="/static/app.js" defer></script>
+<script src="/static/menus.js" defer></script>
+<script src="/static/reading.js" defer></script>
+<script src="/static/preferences.js" defer></script>
+<script src="/static/activity.js" defer></script>
+</body></html>{{end}}
 
-  <div class="actions">
-    <a class="button" href="/article/{{.ID}}">Read in Ziba</a>
-    {{if .HasOriginal}}<a class="button secondary" href="{{.URL}}" rel="noreferrer noopener" target="_blank">Open original ↗</a>{{end}}
-    {{if .LinkwardenEnabled}}<a class="button secondary" href="/article/{{.ID}}/linkwarden?return_to={{urlquery .ReturnTo}}">Save to Linkwarden</a>{{end}}
-    {{template "archiveButton" .}}
-  </div>
-</article>
-{{end}}
+{{define "csrf"}}<input type="hidden" name="csrf_token" value="{{csrfToken}}">{{end}}
+{{define "backToTop"}}<a class="back-to-top-link" href="#top">Back to top {{template "icon" "toTop"}}</a>{{end}}
 
-{{/* Marking read is a state change, so it posts rather than links. Where to
-     return to is taken from the request's own referer rather than passed down
-     through every template — the card is rendered with an article as its dot,
-     so the page it sits on is not reachable from in here. */}}
-{{define "archiveButton"}}
-<form class="inline" method="post" action="/article/{{.ID}}/{{if .Archived}}unarchive{{else}}archive{{end}}">
-  <input type="hidden" name="csrf_token" value="{{csrfToken}}">
-  {{if .Archived}}
-    <button class="button secondary" type="submit"
-            title="Put this back in the reading list"
-            data-alt-label="✓ Mark read"
-            data-alt-title="Take this out of the reading list">↩ Unread</button>
-  {{else}}
-    <button class="button secondary" type="submit"
-            title="Take this out of the reading list"
-            data-alt-label="↩ Unread"
-            data-alt-title="Put this back in the reading list">✓ Mark read</button>
-  {{end}}
-</form>
+{{define "progress"}}
+  {{$total:=add .Digest.Read (len .Digest.Articles)}}
+  <div class="issue-strip" data-style="paper"><div>
+    <div class="issue-period"><h1>Last 24 hours</h1><span>By reading priority</span></div>
+    {{if not .Digest.Date.IsZero}}<time datetime="{{isoDate .Digest.Date}}">{{calendarDate .Digest.Date}}</time>{{end}}
+    {{if $total}}<div class="remaining"><span aria-live="polite"><strong data-read>{{.Digest.Read}}</strong> of {{$total}} read</span>
+      <progress aria-label="Articles marked read" value="{{.Digest.Read}}" max="{{$total}}"></progress></div>{{end}}
+  </div></div>
 {{end}}

@@ -16,6 +16,7 @@ import (
 )
 
 type reportStore interface {
+	SourceCollectionFailures(context.Context, []int64) (map[int64]int64, error)
 	Reports(context.Context, domain.ReportFilter) ([]domain.Report, error)
 	ReportSources(context.Context) ([]domain.ReportSource, error)
 	Report(context.Context, int64) (domain.ReportDetail, error)
@@ -105,23 +106,23 @@ func (s *Server) handleReports(w http.ResponseWriter, r *http.Request) {
 	s.render(w, r, "reports.html", page)
 }
 
-func reportID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (s *Server) reportID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id < 1 {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return 0, false
 	}
 	return id, true
 }
 
 func (s *Server) handleReport(w http.ResponseWriter, r *http.Request) {
-	id, ok := reportID(w, r)
+	id, ok := s.reportID(w, r)
 	if !ok {
 		return
 	}
 	report, err := s.reports.Report(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	if err != nil {
@@ -145,13 +146,13 @@ func (s *Server) reportPost(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func (s *Server) handleCloseReport(w http.ResponseWriter, r *http.Request) {
-	id, ok := reportID(w, r)
+	id, ok := s.reportID(w, r)
 	if !ok || !s.reportPost(w, r) {
 		return
 	}
 	err := s.reports.CloseReport(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	if err != nil {
@@ -162,24 +163,26 @@ func (s *Server) handleCloseReport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleArticleReport(w http.ResponseWriter, r *http.Request) {
-	id, ok := reportID(w, r)
+	id, ok := s.reportID(w, r)
 	if !ok {
 		return
 	}
 	article, err := s.reading.Article(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		http.NotFound(w, r)
+		s.pageError(w, r, http.StatusNotFound, "404 page not found")
 		return
 	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	page := &reportsPage{layoutData: layoutData{Title: "Report an article problem"}, Article: article}
+	fallback := fmt.Sprintf("/article/%d", id)
+	page := &reportsPage{layoutData: layoutData{ReturnTo: articleReturnTo(r.URL.Query().Get("return_to"), fallback, id), Title: "Report an article problem"}, Article: article}
 	if r.Method == http.MethodPost {
 		if !s.reportPost(w, r) {
 			return
 		}
+		page.ReturnTo = articleReturnTo(r.PostForm.Get("return_to"), fallback, id)
 		page.ProblemType = r.Form.Get("problem_type")
 		page.Explanation = strings.TrimSpace(r.Form.Get("explanation"))
 		switch {
@@ -193,7 +196,11 @@ func (s *Server) handleArticleReport(w http.ResponseWriter, r *http.Request) {
 				s.fail(w, r, err)
 				return
 			}
-			http.Redirect(w, r, fmt.Sprintf("/reports/%d", reportID), http.StatusSeeOther)
+			if page.ReturnTo != fallback {
+				articleSuccess(w, r, page.ReturnTo, id, "report")
+			} else {
+				http.Redirect(w, r, fmt.Sprintf("/reports/%d", reportID), http.StatusSeeOther)
+			}
 			return
 		}
 		w.WriteHeader(http.StatusBadRequest)

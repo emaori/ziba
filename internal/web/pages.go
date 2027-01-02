@@ -13,17 +13,24 @@ import (
 // keeps the existing template field names while allowing each handler to use a
 // page model that describes only its own content.
 type layoutData struct {
-	Title               string
-	Interests           []string
-	Active              string
-	Threshold           domain.RelevanceScore
-	SetupMode           bool
-	CollectionRunning   bool
-	CollectionCompleted uint64
-	NextCollection      time.Time
-	ScheduleDisabled    bool
-	LinkwardenEnabled   bool
-	ReturnTo            string
+	Browse, SettingsArea, HasStories bool
+	Style, Theme                     string
+	Directory                        []string
+	AllDisabled                      bool
+	Title                            string
+	Interests                        []string
+	Active                           string
+	Threshold                        domain.RelevanceScore
+	SetupMode                        bool
+	CollectionRunning                bool
+	CollectionCompleted              uint64
+	NextCollection                   time.Time
+	ScheduleDisabled                 bool
+	LinkwardenEnabled                bool
+	ReturnTo                         string
+	NoticeID                         int64
+	Notice                           string
+	NoticeBottom                     bool
 }
 
 type templateData interface {
@@ -75,6 +82,16 @@ type statisticsPagination struct {
 func (p *statisticsPage) layout() *layoutData { return &p.layoutData }
 
 type settingsPage struct {
+	InvalidField                           string
+	LegacyConnection                       bool
+	Preview                                *collectionPreview
+	Version, ThresholdInput, ServerTime    string
+	Counts                                 [101]int
+	Automatic, CollectNow, Root, SetupList bool
+	Saved                                  string
+	Enabled                                int
+	Suggestions                            []suggestion
+	CollectionReports                      map[int64]int64
 	layoutData
 	Settings        store.Configuration
 	Source          store.SourceInput
@@ -101,6 +118,7 @@ type settingsPage struct {
 func (p *settingsPage) layout() *layoutData { return &p.layoutData }
 
 type linkwardenPageData struct {
+	ReaderBottom bool
 	layoutData
 	Article                domain.Article
 	Error                  string

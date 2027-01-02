@@ -153,3 +153,19 @@ func TestSourceOnlyReportShowsRecoveryAndClassificationEvidence(t *testing.T) {
 		t.Fatal("message-only report fabricated an article")
 	}
 }
+
+func (f *fakeStore) SourceCollectionFailures(_ context.Context, ids []int64) (map[int64]int64, error) {
+	selected := map[int64]int64{}
+	for _, source := range ids {
+		for _, r := range f.reports {
+			if r.SourceID != source || r.Stage != "collection" || r.ClosedAt != nil || r.RecoveredAt != nil {
+				continue
+			}
+			old := f.reports[selected[source]]
+			if old.ID == 0 || r.LastSeen.After(old.LastSeen) || r.LastSeen.Equal(old.LastSeen) && r.ID > old.ID {
+				selected[source] = r.ID
+			}
+		}
+	}
+	return selected, nil
+}

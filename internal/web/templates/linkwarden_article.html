@@ -1,6 +1,6 @@
 {{define "content"}}
 <section class="settings-page linkwarden-save">
-  <p><a href="{{.ReturnTo}}">← Back</a></p>
+  <a class="back-link" href="{{.ReturnTo}}">← Back</a>
   <header class="config-header">
     <h1>Save to Linkwarden</h1>
     <p class="note">Review how “{{.Article.Title}}” will appear in your library.</p>
@@ -9,6 +9,7 @@
   {{if .Success}}<p class="form-success" role="status">{{.Success}}</p>{{end}}
   <form method="post" action="/article/{{.Article.ID}}/linkwarden" class="settings-form integration-form">
     <input type="hidden" name="csrf_token" value="{{csrfToken}}">
+    {{if .ReaderBottom}}<input type="hidden" name="origin" value="bottom">{{end}}
     <input type="hidden" name="return_to" value="{{.ReturnTo}}">
     <fieldset>
       <legend>Link details</legend>

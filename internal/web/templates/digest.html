@@ -1,24 +1,19 @@
 {{define "content"}}
-  {{if .Digest.Articles}}
-    <h1 class="page-title">
-      Last 24 hours
-      <span class="subtitle">{{len .Digest.Articles}} articles, highest reading priority first</span>
-    </h1>
-    {{range .Digest.Articles}}{{template "card" (card . $.LinkwardenEnabled $.ReturnTo)}}{{end}}
-    <p class="note">
-      Browse by subject with the tabs above, or look at
-      <a href="/day">any day</a> — including what you have already read.
-    </p>
-    {{template "backToTop" .}}
+  {{$total:=add .Digest.Read (len .Digest.Articles)}}
+  <section class="edition" data-queue>
+  {{range $i, $article := .Digest.Articles}}{{template "card" (card $article $ $i)}}{{end}}
+  {{if $total}}
+    <section class="caught-up" data-completed {{if .Digest.Articles}}hidden{{end}}><h2>You’re all caught up.</h2><p>You’ve marked every story in this digest as read.</p></section>
   {{else}}
-    <section class="empty-digest" data-empty-digest>
-    <h1 class="page-title">Nothing new to show yet</h1>
-    <p class="note">No unread articles from the last 24 hours meet the digest criteria yet.</p>
-    <p class="note">
-      The tabs above browse by subject, and <a href="/archive">everything</a>
-      lists all of it.
-    </p>
-    <p class="note"><a href="/">Refresh this page</a></p>
+    <section class="caught-up empty-digest" data-empty-digest>
+    {{if .CollectionRunning}}<h2>Preparing your digest…</h2>
+    {{else if .AllDisabled}}<h2>All sources are disabled</h2><p><a href="/settings/sources">Enable a source</a> to collect articles.</p>
+    {{else if .Digest.Date.IsZero}}<h2>Waiting for the first collection</h2>
+      <p>{{if .ScheduleDisabled}}Automatic collection is off. Start a manual run or <a href="/settings/schedule">set a schedule</a>.{{else}}{{nextCollectionLabel .NextCollection}}.{{end}}</p>
+    {{else}}<h2>Nothing new yet.</h2>
+      <p>No articles meet your digest criteria yet.</p>{{end}}
+    {{if or .CollectionRunning .AllDisabled .Digest.Date.IsZero}}<p><a href="/archive">Browse the archive</a> · <a href="/">Refresh this page</a></p>{{end}}
     </section>
   {{end}}
+  </section>
 {{end}}

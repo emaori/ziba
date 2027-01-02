@@ -288,11 +288,11 @@ func TestEachPageRendersItsOwnContent(t *testing.T) {
 		path   string
 		expect string // markup unique to that page
 	}{
-		{"home is the latest selection", "/", `class="card"`},
+		{"home is the latest selection", "/", `class="card story featured"`},
 		{"article reader", "/article/42", `class="reader"`},
-		{"interest", "/interest/Robotics", `class="card"`},
+		{"interest", "/interest/Robotics", `class="card story featured"`},
 		{"day", "/day", `class="daypick"`},
-		{"archive", "/archive", `class="pager"`},
+		{"archive", "/archive", `<h1>Archive</h1>`},
 	}
 
 	for _, tt := range tests {
@@ -457,7 +457,7 @@ func TestEmptyDigestRenders(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
-	if !strings.Contains(body, "Nothing new to show yet") || strings.Contains(body, "ziba run") {
+	if !strings.Contains(body, "Waiting for the first collection") || strings.Contains(body, "ziba run") {
 		t.Error("empty digest page does not use the reader-facing empty state")
 	}
 	if strings.Contains(body, "Back to top") {
@@ -475,7 +475,7 @@ func TestBackToTopAppearsOnlyOnNonEmptyReadingLists(t *testing.T) {
 
 	for _, path := range []string{"/", "/interest/Robotics"} {
 		_, body := get(t, handler, path)
-		for _, want := range []string{`<body id="top">`, `href="#top"`, `Back to top`, `aria-hidden="true">↑`} {
+		for _, want := range []string{`<body id="top" tabindex="-1">`, `href="#top"`, `Back to top`, `d="M12 20V4m-7 7 7-7 7 7"`} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s is missing %q", path, want)
 			}
@@ -488,7 +488,7 @@ func TestBackToTopAppearsOnlyOnNonEmptyReadingLists(t *testing.T) {
 	}
 
 	_, laterPage := get(t, handler, "/interest/Robotics?offset=50")
-	if !strings.Contains(laterPage, "← First page") || strings.Contains(laterPage, "← Top") {
+	if !strings.Contains(laterPage, "> First page</a>") || strings.Contains(laterPage, "← Top") {
 		t.Error("interest pagination is ambiguous with the back-to-top control")
 	}
 }
@@ -504,7 +504,7 @@ func TestCollectionStatusShowsRunningAndNextSchedule(t *testing.T) {
 		t.Fatalf("newServer: %v", err)
 	}
 	code, body := get(t, server.Handler(), "/")
-	if code != http.StatusOK || !strings.Contains(body, "Collecting and preparing your digest") {
+	if code != http.StatusOK || !strings.Contains(body, "Preparing your digest…") {
 		t.Fatalf("running status = %d body=%s", code, body)
 	}
 	db.running = false
@@ -528,7 +528,7 @@ func TestFirstRunIsGatedBySetupWizard(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/setup/interests" {
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/setup" {
 		t.Fatalf("home response = %d %q, want setup redirect", rec.Code, rec.Header().Get("Location"))
 	}
 	req = httptest.NewRequest(http.MethodGet, "/setup/interests", nil)
@@ -538,7 +538,7 @@ func TestFirstRunIsGatedBySetupWizard(t *testing.T) {
 	if strings.Contains(body, `href="/stats"`) || strings.Contains(body, `href="/archive"`) {
 		t.Fatal("normal navigation is visible during setup")
 	}
-	if !strings.Contains(body, "Or start with") {
+	if !strings.Contains(body, "Suggestions") {
 		t.Fatal("setup does not offer preconfigured interests")
 	}
 	req = httptest.NewRequest(http.MethodGet, "/setup/interest/new", nil)
@@ -580,7 +580,7 @@ func TestFirstRunIsGatedBySetupWizard(t *testing.T) {
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	body = rec.Body.String()
-	if !strings.Contains(body, `name="collect_every_amount" min="0" step="1" value="6"`) || !strings.Contains(body, `value="hours" selected`) || !strings.Contains(body, `value="04:00"`) || !strings.Contains(body, `name="collect_now" checked`) {
+	if !strings.Contains(body, `name="collect_every_amount" min="1" step="1" value="6"`) || !strings.Contains(body, `value="hours" selected`) || !strings.Contains(body, `value="04:00"`) || !strings.Contains(body, `name="collect_now" aria-describedby="first-effect" role="switch" checked`) {
 		t.Fatalf("schedule defaults were not proposed: %s", body)
 	}
 	form = url.Values{"csrf_token": {"setup-token"}, "collect_every_amount": {"6"}, "collect_every_unit": {"hours"}, "collect_at": {"04:00"}, "collect_now": {"on"}}
@@ -592,7 +592,7 @@ func TestFirstRunIsGatedBySetupWizard(t *testing.T) {
 		t.Fatalf("schedule step = %d %q body=%s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
 	}
 	code, body := get(t, handler, "/")
-	if code != http.StatusOK || !strings.Contains(body, "Collecting and preparing your digest") {
+	if code != http.StatusOK || !strings.Contains(body, "Preparing your digest…") {
 		t.Fatalf("post-setup landing status = %d body=%s", code, body)
 	}
 	if !db.saved.Configured || len(db.saved.Sources) != 1 || db.saved.Interests.Topics[0].Topic != "AI" {
@@ -625,6 +625,7 @@ func TestInterestChangesPreserveThreshold(t *testing.T) {
 				db.configuration.Interests.Threshold = threshold
 				handler := newTestServer(t, db)
 				tc.form.Set("csrf_token", testCSRFToken)
+				tc.form.Set("version", itemVersion(db.configuration.Interests.Topics[0]))
 				req := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(tc.form.Encode()))
 				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 				rec := httptest.NewRecorder()
@@ -686,6 +687,7 @@ func TestWizardCanRemoveDraftSource(t *testing.T) {
 		t.Fatalf("confirmation = %d %q", code, body)
 	}
 	form := url.Values{"csrf_token": {"token"}}
+	form.Set("version", itemVersion(db.configuration.Sources[0]))
 	req := httptest.NewRequest(http.MethodPost, "/setup/source/7/remove", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -739,7 +741,7 @@ func TestRSSBrowserFetchSettingRoundTrips(t *testing.T) {
 	}
 
 	form := url.Values{
-		"csrf_token": {"token"}, "name": {"Protected feed"}, "type": {"rss"},
+		"csrf_token": {"token"}, "version": {itemVersion(db.configuration.Sources[0])}, "name": {"Protected feed"}, "type": {"rss"},
 		"url": {"https://example.com/feed"}, "enabled": {"on"},
 		"browser_fetch": {"on"}, "collect_from": {"7d"},
 	}
@@ -763,7 +765,7 @@ func TestScheduleSettingsSaveToConfiguration(t *testing.T) {
 		t.Fatalf("newServer: %v", err)
 	}
 	code, body := get(t, server.Handler(), "/settings/schedule")
-	if code != http.StatusOK || !strings.Contains(body, "Enter 0 to stop scheduled collection") {
+	if code != http.StatusOK || !strings.Contains(body, "Automatic collection") {
 		t.Fatalf("schedule page = %d body=%s", code, body)
 	}
 	form := url.Values{"csrf_token": {"token"}, "collect_every_amount": {"8"}, "collect_every_unit": {"hours"}, "collect_at": {"05:15"}}
@@ -1159,7 +1161,7 @@ func TestDayPicker(t *testing.T) {
 		`min="2026-07-01"`,
 		`max="2026-08-08"`,
 		// The filter has to survive submitting the form.
-		`type="hidden" name="interest" value="AI"`,
+		`<option selected>AI</option>`,
 		// The arrows step to the nearest populated day, carrying the interest.
 		`/day?date=2026-08-06&amp;interest=AI`,
 		`/day?date=2026-08-08&amp;interest=AI`,
@@ -1198,7 +1200,7 @@ func TestEmptyDayPointsSomewhere(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
-	if !strings.Contains(body, "Nothing published on this day") {
+	if !strings.Contains(body, "No articles published on this day") {
 		t.Error("an empty day does not say it is empty")
 	}
 	if !strings.Contains(body, `/day?date=2026-08-06`) {
@@ -1283,13 +1285,8 @@ func TestArchiveButtonCarriesBothLabels(t *testing.T) {
 
 	for _, path := range []string{"/interest/Robotics", "/article/42"} {
 		_, body := get(t, handler, path)
-		for _, want := range []string{
-			`data-alt-label="↩ Unread"`,
-			`data-alt-title="Put this back in the reading list"`,
-		} {
-			if !strings.Contains(body, want) {
-				t.Errorf("%s: button is missing %s", path, want)
-			}
+		if !strings.Contains(body, `data-alt-label="Mark unread"`) || strings.Contains(body, `data-alt-title=`) {
+			t.Errorf("%s: expected the alternate label without an extra tooltip", path)
 		}
 	}
 
@@ -1299,12 +1296,12 @@ func TestArchiveButtonCarriesBothLabels(t *testing.T) {
 	handler = newTestServer(t, &fakeStore{article: read})
 
 	_, body := get(t, handler, "/article/42")
-	if !strings.Contains(body, `data-alt-label="✓ Mark read"`) {
+	if !strings.Contains(body, `data-alt-label="Mark read"`) {
 		t.Error("an archived article's button does not offer the way back")
 	}
 }
 
-// The enhancement is loaded on every page, and is the only script.
+// Scripts use local assets. Only the appearance bootstrap must run before paint.
 func TestScriptIsLoadedAndDeferred(t *testing.T) {
 	handler := newTestServer(t, &fakeStore{article: sampleArticle()})
 
@@ -1313,49 +1310,59 @@ func TestScriptIsLoadedAndDeferred(t *testing.T) {
 	if !strings.Contains(body, `<script src="/static/app.js" defer></script>`) {
 		t.Error("app.js is not loaded, or not deferred")
 	}
-	// Inline script would defeat the point of having one file, and is the thing
-	// that quietly accumulates.
-	if strings.Count(body, "<script") != 1 {
-		t.Error("page carries more than one script")
+	if strings.Count(body, "<script") != strings.Count(body, `<script src="/static/`) {
+		t.Error("page carries inline or external scripts")
+	}
+	for _, name := range []string{"menus", "reading", "preferences", "activity"} {
+		if !strings.Contains(body, `<script src="/static/`+name+`.js" defer></script>`) {
+			t.Errorf("missing deferred %s script", name)
+		}
+		if strings.Index(body, "/static/app.js") > strings.Index(body, "/static/"+name+".js") {
+			t.Errorf("shared app helpers must load before %s", name)
+		}
 	}
 }
 
 func TestStaticAssetsAreRevalidatedAfterAnUpgrade(t *testing.T) {
 	handler := newTestServer(t, &fakeStore{})
-	req := httptest.NewRequest(http.MethodGet, "/static/app.js", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
+	for _, name := range []string{"appearance", "app", "menus", "reading", "preferences", "activity"} {
+		req := httptest.NewRequest(http.MethodGet, "/static/"+name+".js", nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
-	}
-	if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
-		t.Errorf("Cache-Control = %q, want no-cache", got)
-	}
-	if got := strings.Count(rec.Body.String(), "form.submit()"); got != 1 {
-		t.Errorf("form.submit() count = %d, want only the date-picker submission", got)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200", name, rec.Code)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+			t.Errorf("%s Cache-Control = %q, want no-cache", name, got)
+		}
+		want := 0
+		if name == "menus" {
+			want = 1 // Only the date picker submits directly.
+		}
+		if got := strings.Count(rec.Body.String(), "form.submit()"); got != want {
+			t.Errorf("%s form.submit() count = %d, want %d", name, got, want)
+		}
 	}
 }
 
-// The reader repeats both controls at the head of the page, so a long article
-// need not be scrolled to its end to be marked read or opened at source.
-func TestReaderRepeatsActionsAtTop(t *testing.T) {
-	article := sampleArticle()
-	handler := newTestServer(t, &fakeStore{article: article})
-
+// The reader keeps the assessment and secondary actions near the headline.
+// The explicit finish action and the external link follow the body.
+func TestReaderActions(t *testing.T) {
+	handler := newTestServer(t, &fakeStore{article: sampleArticle()})
 	_, body := get(t, handler, "/article/42")
-
-	if got := strings.Count(body, `action="/article/42/archive"`); got != 2 {
-		t.Errorf("mark-read control appears %d times, want 2 (head and foot)", got)
+	for _, control := range []string{`action="/article/42/archive"`, `>Open original`, `class="assessment"`, `class="digest-tools extras"`} {
+		if got := strings.Count(body, control); got != 1 {
+			t.Errorf("%s appears %d times, want 1", control, got)
+		}
 	}
-	if got := strings.Count(body, `Open original`); got != 2 {
-		t.Errorf("open-original link appears %d times, want 2 (head and foot)", got)
-	}
-
-	// Above the body, or it is not the point. The first copy must come before
-	// the article text starts.
-	if strings.Index(body, `action="/article/42/archive"`) > strings.Index(body, `class="body"`) {
-		t.Error("the first mark-read control is below the article text")
+	last := -1
+	for _, part := range []string{`class="assessment"`, `class="digest-tools extras"`, `class="body"`, `action="/article/42/archive"`, `>Open original`} {
+		pos := strings.Index(body, part)
+		if pos <= last {
+			t.Errorf("unexpected reader position of %q", part)
+		}
+		last = pos
 	}
 }
 
@@ -1390,11 +1397,11 @@ func TestActionsRowActuallyContainsTheForm(t *testing.T) {
 				if n.Data == "form" && hasClass(n, "inline") {
 					forms++
 					if !inActions {
-						t.Errorf("%s: the mark-read form is not inside .actions "+
+						t.Errorf("%s: the mark-read form is not inside the action group "+
 							"— an invalid nesting the browser will rearrange", path)
 					}
 				}
-				if hasClass(n, "actions") {
+				if hasClass(n, "story-actions") || hasClass(n, "finish") {
 					inActions = true
 				}
 			}
@@ -1423,10 +1430,8 @@ func hasClass(n *nethtml.Node, want string) bool {
 	return false
 }
 
-// Marking read is last in its row and pushed to the right edge, on every page
-// that shows it. It is a different kind of act from the ways of opening an
-// article, and sits apart from them. This is a choice, not an accident of
-// template order, so both halves of it are asserted.
+// Opening a story is separate from marking it. On lists the extra
+// actions stay at the end, after Mark read.
 func TestMarkReadSitsWhereItShould(t *testing.T) {
 	article := sampleArticle()
 	handler := newTestServer(t, &fakeStore{
@@ -1443,19 +1448,20 @@ func TestMarkReadSitsWhereItShould(t *testing.T) {
 		if form < 0 || link < 0 {
 			t.Fatalf("%s: expected both controls, got form=%d link=%d", path, form, link)
 		}
-		if form < link {
-			t.Errorf("%s: mark-read comes before the open-original link, want it last", path)
+		if path == "/article/42" {
+			if form > link {
+				t.Errorf("reader finish action must precede the original link")
+			}
+		} else if form < link {
+			t.Errorf("%s: mark-read comes before the open-original link, want it after the link", path)
 		}
 	}
 
-	// Last in the markup only puts it at the right edge because of this rule.
-	css, err := assets.ReadFile("static/style.css")
-	if err != nil {
-		t.Fatalf("reading the stylesheet: %v", err)
+	_, body := get(t, handler, "/")
+	if strings.Index(body, `class="digest-tools extras"`) < strings.Index(body, `<form class="inline"`) {
+		t.Fatal("article menu should follow Mark read")
 	}
-	if !strings.Contains(string(css), ".actions form.inline { margin-left: auto; }") {
-		t.Error("the rule pushing the control to the right edge is gone")
-	}
+
 }
 
 func TestReaderExplainsMissingText(t *testing.T) {
@@ -1510,7 +1516,7 @@ func TestReaderExplainsMissingText(t *testing.T) {
 						if !strings.Contains(body, webNotice) {
 							t.Error("missing web article text has no retrieval explanation")
 						}
-						link := fmt.Sprintf(`<a href="%s" rel="noreferrer noopener" target="_blank">Open original ↗</a>`, original.url)
+						link := fmt.Sprintf(`<a href="%s" rel="noreferrer noopener" target="_blank" aria-label="Open original (opens in a new tab)">Open original ↗</a>`, original.url)
 						if !strings.Contains(body, link) {
 							t.Error("missing-text fallback does not link to the publisher in a new tab")
 						}
@@ -1536,7 +1542,7 @@ func TestReaderExplainsMissingText(t *testing.T) {
 func TestStatsPage(t *testing.T) {
 	handler := newTestServer(t, &fakeStore{})
 
-	code, body := get(t, handler, "/stats")
+	code, body := get(t, handler, "/stats?section=health")
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
@@ -1583,7 +1589,7 @@ func TestStatsPage(t *testing.T) {
 func TestStatsPageShowsTokens(t *testing.T) {
 	handler := newTestServer(t, &fakeStore{})
 
-	code, body := get(t, handler, "/stats")
+	code, body := get(t, handler, "/stats?section=usage&display=tables")
 	if code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
@@ -1662,5 +1668,71 @@ func TestArticleShowsZeroAndUnknownReadingValue(t *testing.T) {
 				t.Error("weight explanation missing")
 			}
 		})
+	}
+}
+
+func (f *fakeStore) CountArchive(context.Context, []string) (int, error) { return len(f.articles), nil }
+func (f *fakeStore) DigestPreview(context.Context, []string) ([101]int, error) {
+	return [101]int{}, nil
+}
+func (f *fakeStore) ReadingActivity(_ context.Context, period, minimum int, _ []string) (store.Activity, error) {
+	var a store.Activity
+	for i := range period {
+		a.Days = append(a.Days, store.ReadingCount{Date: date(2026, 12, 20).AddDate(0, 0, i+1-period)})
+	}
+	return a, nil
+}
+func (f *fakeStore) ActivityArticles(context.Context, store.ActivityQuery) ([]domain.Article, error) {
+	return nil, nil
+}
+
+func TestCalendarDateUsesBritishShortMonth(t *testing.T) {
+	for _, m := range []struct {
+		month time.Month
+		label string
+	}{{time.August, "Aug"}, {time.September, "Sept"}, {time.October, "Oct"}} {
+		day := time.Date(2026, m.month, 1, 0, 0, 0, 0, time.FixedZone("east", 3600))
+		if got := calendarDate(day); got != "1 "+m.label+" 2026" {
+			t.Errorf("%v label = %q", day, got)
+		}
+	}
+}
+
+func TestSourceCollectionReportLink(t *testing.T) {
+	db := &configurableFakeStore{fakeStore: &fakeStore{reports: map[int64]domain.ReportDetail{
+		42: {Report: domain.Report{ID: 42, Stage: "collection", SourceID: 11}},
+	}}, configuration: store.Configuration{Configured: true, Interests: testInterests(), Sources: []domain.Source{
+		{ID: 11, Name: "Renamed feed", URL: "https://example.invalid/first", Type: domain.SourceTypeRSS},
+		{ID: 12, Name: "Replacement", URL: "https://example.invalid/second", Type: domain.SourceTypeRSS, Enabled: true},
+	}}}
+	server, err := newServer(db, testInterests(), "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body := get(t, server.Handler(), "/settings/sources")
+	link := `href="/reports/42">Collection failed · View report</a>`
+	if strings.Count(body, link) != 1 || strings.Index(body, link) < strings.Index(body, `id="source-11"`) || strings.Index(body, link) > strings.Index(body, `id="source-12"`) {
+		t.Fatal("missing or misplaced collection failure")
+	}
+	if err := db.CloseReport(t.Context(), 42); err != nil {
+		t.Fatal(err)
+	}
+	_, body = get(t, server.Handler(), "/settings/sources")
+	if strings.Contains(body, link) {
+		t.Fatal("closed report still linked")
+	}
+}
+
+func TestSourceSearchOmitsPrivateAddressParts(t *testing.T) {
+	for _, test := range []struct {
+		url, want string
+	}{
+		{"https://user:password@example.invalid:8443/private-feed?token=secret#fragment", "https://example.invalid:8443"},
+		{"imaps://mail.example.invalid/secret", "imaps://mail.example.invalid"},
+		{"https://example.invalid/%zz", ""},
+	} {
+		if got := sourceSearchOrigin(test.url); got != test.want {
+			t.Errorf("search origin = %q, want %q", got, test.want)
+		}
 	}
 }

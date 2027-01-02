@@ -19,6 +19,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -32,10 +33,44 @@ var assets embed.FS
 
 // templateFuncs are the helpers available inside every template.
 var templateFuncs = template.FuncMap{
-	"paragraphs":        paragraphs,
-	"reportLabel":       reportLabel,
-	"dateTime":          func(t time.Time) string { return t.Local().Format("2 Jan 2006 15:04:05 MST") },
-	"shortDate":         shortDate,
+	"lower": strings.ToLower,
+	"icons": func() []string {
+		return []string{"tick", "down", "up", "close", "check", "restore", "search", "filter", "chevron"}
+	},
+	"collectionTime": func(next time.Time) string {
+		return strings.TrimPrefix(strings.TrimPrefix(nextCollectionLabel(next), "Next collection "), "today ")
+	},
+	"version":  itemVersion,
+	"statuses": func() []string { return []string{"All", "Enabled", "Disabled"} },
+	"removal": func(kind string, id any, name string, v any) suggestion {
+		return suggestion{Action: fmt.Sprintf("/setup/%s/%v/remove", kind, id), Name: name, Version: itemVersion(v)}
+	},
+	"nextTheme": func(theme string) string {
+		return map[string]string{"System": "Light", "Light": "Dark", "Dark": "System"}[theme]
+	},
+	"themeIcon": func(theme string) string {
+		return map[string]string{"System": "◐", "Light": "☀", "Dark": "☾"}[theme]
+	},
+	"sourceDetail":       sourceDetail,
+	"sourceSearchOrigin": sourceSearchOrigin,
+	"priorities":         priorities,
+	"styles":             func() []string { return []string{"Ziba", "Studio", "Classic", "Pixel M0"} },
+	"themes":             func() []string { return []string{"System", "Light", "Dark"} },
+	"formatInterval": func(s config.CollectionSchedule) string {
+		n, u := scheduleParts(preferredInterval(s))
+		return fmt.Sprintf("%d %s", n, u)
+	},
+	"paragraphs":  paragraphs,
+	"reportLabel": reportLabel,
+	"dateTime":    func(t time.Time) string { return t.Local().Format("2 Jan 2006 15:04:05 MST") },
+	"shortDate":   shortDate,
+	"dateParts": func(date string) [2]string {
+		if i := strings.LastIndexByte(date, ' '); i >= 0 {
+			return [2]string{date[:i], date[i:]}
+		}
+		return [2]string{date, ""}
+	},
+	"calendarDate":      calendarDate,
 	"join":              strings.Join,
 	"add":               func(a, b int) int { return a + b },
 	"card":              articleCard,
@@ -76,13 +111,33 @@ func analysisTextLimit(text string) *textLimitNotice {
 }
 
 type cardView struct {
+	Featured bool
 	domain.Article
 	LinkwardenEnabled bool
 	ReturnTo          string
+	StayOnPage        bool
+	PublicationDate   string
+	Notice            string
 }
 
-func articleCard(article domain.Article, linkwardenEnabled bool, returnTo string) cardView {
-	return cardView{Article: article, LinkwardenEnabled: linkwardenEnabled, ReturnTo: returnTo}
+func articleCard(article domain.Article, page *readingPage, position ...int) cardView {
+	card := cardView{Article: article, LinkwardenEnabled: page.LinkwardenEnabled, ReturnTo: page.ReturnTo, PublicationDate: shortDate(article.PublishedAt)}
+	if len(position) > 0 {
+		card.Featured = position[0] < 2
+	}
+	if !page.Day.IsZero() {
+		card.PublicationDate = calendarDate(page.Day)
+	}
+	if page.NoticeID == article.ID {
+		card.Notice = page.Notice
+	}
+	// Only these two lists keep a story in place when its read state changes.
+	path, _, _ := strings.Cut(card.ReturnTo, "?")
+	if path == "/archive" || path == "/day" {
+		card.StayOnPage = true
+		card.ReturnTo += fmt.Sprintf("#article-%d", article.ID)
+	}
+	return card
 }
 
 func age(t time.Time) string {
@@ -130,15 +185,19 @@ func paragraphs(text string) []string {
 	return out
 }
 
-func shortDate(t time.Time) string {
+func shortDate(t time.Time) string { return calendarDate(t.Local()) }
+
+// Calendar days already have a date. Converting them to local time can shift it.
+func calendarDate(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.Local().Format("2 Jan 2006")
+	return strings.Replace(t.Format("2 Jan 2006"), " Sep ", " Sept ", 1)
 }
 
 // Server holds everything the handlers need.
 type Server struct {
+	settingsWrite   sync.Mutex // Serialize web configuration read-modify-write cycles.
 	reports         reportStore
 	reading         readingStore
 	statistics      statisticsStore
@@ -188,7 +247,7 @@ func newServer(store Store, interests config.Interests, csrfToken string) (*Serv
 	pages := make(map[string]*template.Template, len(files))
 	for _, file := range files {
 		name := path.Base(file)
-		if name == layoutFile {
+		if name == layoutFile || strings.HasPrefix(name, "_") {
 			continue // the frame, not a page
 		}
 
@@ -196,10 +255,11 @@ func newServer(store Store, interests config.Interests, csrfToken string) (*Serv
 		for name, fn := range templateFuncs {
 			funcs[name] = fn
 		}
+		funcs["pageName"] = func() string { return strings.TrimSuffix(name, ".html") }
 		funcs["csrfToken"] = func() string { return csrfToken }
 
 		set, err := template.New(name).Funcs(funcs).
-			ParseFS(assets, "templates/"+layoutFile, file)
+			ParseFS(assets, "templates/"+layoutFile, "templates/_*.html", file)
 		if err != nil {
 			return nil, fmt.Errorf("parse template %s: %w", name, err)
 		}
@@ -246,6 +306,7 @@ const layoutFile = "layout.html"
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 
+	mux.HandleFunc("POST /appearance", s.handleAppearance)
 	mux.HandleFunc("GET /{$}", s.handleDigest)
 	mux.HandleFunc("GET /interest/{name}", s.handleInterest)
 	mux.HandleFunc("GET /day", s.handleDay)
@@ -258,7 +319,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /article/{id}/linkwarden", s.handleLinkwardenArticle)
 	mux.HandleFunc("POST /article/{id}/linkwarden", s.handleLinkwardenArticle)
 	mux.HandleFunc("GET /archive", s.handleArchiveAll)
-	mux.HandleFunc("GET /stats", s.handleStats)
+	mux.HandleFunc("GET /stats", s.handleActivity)
 	mux.HandleFunc("GET /status", s.handleCollectionStatus)
 	mux.HandleFunc("GET /setup", s.handleSetup)
 	mux.HandleFunc("GET /setup/interests", s.handleSetupInterests)
@@ -280,6 +341,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /setup/sources/preset/{id}", s.handleSourcePreset)
 	mux.HandleFunc("POST /setup/source/{id}/remove", s.handleSetupSourceRemove)
 	mux.HandleFunc("GET /setup/source/{id}/remove", s.handleSetupSourceRemove)
+	mux.HandleFunc("GET /setup/schedule/preview", s.handleSchedulePreview)
+	mux.HandleFunc("GET /settings/schedule/preview", s.handleSchedulePreview)
+	mux.HandleFunc("GET /settings/appearance", s.handleSettings)
+	mux.HandleFunc("GET /settings/digest", s.handleSettings)
+	mux.HandleFunc("GET /settings/integrations", s.handleSettings)
+	mux.HandleFunc("POST /settings/interest/{id}/priority", s.handleQuickEdit)
+	mux.HandleFunc("POST /settings/source/{id}/enabled", s.handleQuickEdit)
 	mux.HandleFunc("GET /settings", s.handleSettings)
 	mux.HandleFunc("GET /settings/interests", s.handleSettings)
 	mux.HandleFunc("GET /settings/sources", s.handleSettings)
@@ -319,14 +387,8 @@ func noCache(next http.Handler) http.Handler {
 	})
 }
 
-// thousands groups a number with thin spaces, so seven figures can be read
-// without counting digits. A space rather than a comma or a full stop: the
-// reader is Italian and English, and those two disagree about which of them
-// means the decimal point.
-// thousandsSeparator is a thin space (U+2009). Named rather than written
-// inline because it is invisible in source: a test asserting on it with a
-// literal would be a string nobody can read or retype correctly.
-const thousandsSeparator = "\u2009"
+// Use a single English grouping convention in tables and chart labels.
+const thousandsSeparator = ","
 
 func thousands(n int64) string {
 	digits := strconv.FormatInt(n, 10)

@@ -1,0 +1,8 @@
+/* GET forms supply the native fallback without adding boxes around pickers. */
+.stat-select:has(select[hidden]) { display: contents; }
+.stat-select:has(select[hidden]) > form,
+.stat-page .manage-tools:has(select[hidden]) > [data-apply] { display: none; }
+
+/* Fragments never reach the server. An old bookmark exposes its one
+   destination, even when the sidebar is hidden and scripts are disabled. */
+.history-bookmarks:not(:has(:target)), .history-bookmarks a:not(:target) { display: none; }
