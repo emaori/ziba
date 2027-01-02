@@ -72,9 +72,9 @@ func (a progressAnalyzer) Assess(ctx context.Context, article domain.Article) (p
 	return assessment, err
 }
 
-func (a progressAnalyzer) Summarize(ctx context.Context, article domain.Article, assessment pipeline.Assessment) (string, pipeline.Usage, error) {
+func (a progressAnalyzer) Summarize(ctx context.Context, input pipeline.SummaryInput) (string, pipeline.Usage, error) {
 	a.notify(ProgressSummarizing)
-	summary, usage, err := a.Analyzer.Summarize(ctx, article, assessment)
+	summary, usage, err := a.Analyzer.Summarize(ctx, input)
 	a.notify(ProgressSummarized)
 	return summary, usage, err
 }

@@ -165,7 +165,7 @@ func (a *retryAnalyzer) Assess(context.Context, domain.Article) (pipeline.Assess
 	v := domain.RelevanceScore(80)
 	return pipeline.Assessment{Categories: []string{"AI"}, Entities: []string{}, ContentQuality: domain.ContentComplete, Relevance: 80, ReadingValue: &v}, nil
 }
-func (a *retryAnalyzer) Summarize(context.Context, domain.Article, pipeline.Assessment) (string, pipeline.Usage, error) {
+func (a *retryAnalyzer) Summarize(context.Context, pipeline.SummaryInput) (string, pipeline.Usage, error) {
 	return "Controlled summary", pipeline.Usage{}, nil
 }
 

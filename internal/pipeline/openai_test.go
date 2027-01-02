@@ -203,7 +203,7 @@ func TestGPT6RequestsUseStageModelsAndEfforts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := analyzer.Summarize(context.Background(), article, assessment); err != nil {
+	if _, _, err := analyzer.Summarize(context.Background(), summaryInput(article, assessment.ContentQuality)); err != nil {
 		t.Fatal(err)
 	}
 	if calls != len(requests) {

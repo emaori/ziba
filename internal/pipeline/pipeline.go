@@ -1,6 +1,6 @@
 // Package pipeline turns a stored article into a curated one: what it is
 // about, how relevant it is, and — only when it clears the threshold — a
-// summary written for this reader.
+// neutral summary of the article.
 //
 // The two stages are separate interfaces on purpose. They are the seam that
 // lets tests run without a network and without cost, and lets the expensive
@@ -51,9 +51,9 @@ type Assessor interface {
 	Assess(ctx context.Context, a domain.Article) (Assessment, error)
 }
 
-// Summarizer writes a summary aimed at this reader, and reports what it cost.
+// Summarizer summarizes only the permitted evidence, and reports what it cost.
 type Summarizer interface {
-	Summarize(ctx context.Context, a domain.Article, as Assessment) (string, Usage, error)
+	Summarize(ctx context.Context, input SummaryInput) (string, Usage, error)
 }
 
 // Analyzer is everything the pipeline needs from a model provider. Keeping the
@@ -96,7 +96,7 @@ func New(analyzer Analyzer, threshold int, log *slog.Logger) *Pipeline {
 }
 
 // Analyze returns the article enriched with independent assessments and, when
-// eligible and usable input exists, a personalized summary.
+// eligible and usable input exists, a neutral summary.
 func (p *Pipeline) Analyze(ctx context.Context, a domain.Article) (domain.Article, error) {
 	assessment, err := p.analyzer.Assess(ctx, a)
 	if err != nil {
@@ -155,7 +155,12 @@ func (p *Pipeline) Analyze(ctx context.Context, a domain.Article) (domain.Articl
 		return a, nil
 	}
 
-	summary, summaryUsage, err := p.analyzer.Summarize(ctx, a, assessment)
+	input := summaryInput(a, a.ContentQuality)
+	if input.empty() {
+		a.InputTokens, a.OutputTokens = spent.Input, spent.Output
+		return a, nil
+	}
+	summary, summaryUsage, err := p.analyzer.Summarize(ctx, input)
 	spent = spent.Plus(summaryUsage)
 	a.InputTokens, a.OutputTokens = spent.Input, spent.Output
 	if err != nil {

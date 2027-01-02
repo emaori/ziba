@@ -72,7 +72,7 @@ func (d *Deterministic) Assess(_ context.Context, a domain.Article) (Assessment,
 		value = &placeholder
 	}
 
-	return Assessment{
+	return markTruncatedContent(a, Assessment{
 		Categories:     categories,
 		Entities:       []string{},
 		Tone:           "neutral",
@@ -81,7 +81,7 @@ func (d *Deterministic) Assess(_ context.Context, a domain.Article) (Assessment,
 		Relevance:      domain.ClampScore(domain.RelevanceScore(best)),
 		ReadingValue:   value,
 		Reason:         fmt.Sprintf("offline analyzer: keyword matches [%s]; reading value is a placeholder", strings.Join(categories, ", ")),
-	}, nil
+	}), nil
 }
 
 func deterministicContentQuality(text string) domain.ContentQuality {
@@ -93,10 +93,10 @@ func deterministicContentQuality(text string) domain.ContentQuality {
 
 // Summarize returns the opening of the article. It is a placeholder, and says
 // so, rather than inventing prose no model wrote.
-func (d *Deterministic) Summarize(_ context.Context, a domain.Article, _ Assessment) (string, Usage, error) {
+func (d *Deterministic) Summarize(_ context.Context, input SummaryInput) (string, Usage, error) {
 	const maxRunes = 400
 
-	text := strings.Join(strings.Fields(a.FullText), " ")
+	text := strings.Join(strings.Fields(input.text), " ")
 	runes := []rune(text)
 	if len(runes) > maxRunes {
 		text = strings.TrimSpace(string(runes[:maxRunes])) + "…"

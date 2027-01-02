@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "name": "ziba-rules-v4",
+  "name": "ziba-rules-v5",
   "rules": [
     {
       "id": "classification",
@@ -41,9 +41,10 @@
     },
     {
       "id": "summary",
-      "description": "Generate supported, useful summaries; preserve assessment on summary failure.",
+      "description": "Summarize permitted evidence neutrally, independent of the profile. Preserve assessment on summary failure.",
       "test_plan": [
         "T-PIP-13",
+        "T-PIP-22",
         "T-REPORT-04",
         "T-EVAL-04"
       ]
@@ -161,7 +162,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -269,7 +270,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -380,7 +381,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -490,7 +491,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -788,7 +789,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -882,7 +883,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -990,7 +991,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -1098,7 +1099,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -1206,7 +1207,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -1314,7 +1315,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -1422,7 +1423,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -1442,7 +1443,7 @@
     },
     {
       "id": "priority-preference",
-      "description": "Reordered priorities still identify the actual subject.",
+      "description": "For the same article as direct-evidence, reordered priorities affect only the assessment request.",
       "rules": [
         "classification",
         "scores",
@@ -1478,7 +1479,7 @@
       },
       "input": {
         "title": "Per-account serialization reduces queue delay",
-        "url": "https://fixtures.invalid/priority-preference",
+        "url": "https://fixtures.invalid/direct-evidence",
         "source": "Synthetic editorial feed",
         "text": "A payment service replayed 200 recorded incidents. Replacing a shared write lock with per-account serialization reduced p95 queue time from 80 ms to 23 ms. Duplicate debit tests still passed. The experiment covered one region only; cross-region behavior was not measured."
       },
@@ -1526,7 +1527,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -1623,7 +1624,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -1811,7 +1812,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -1999,7 +2000,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -2097,7 +2098,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -2195,7 +2196,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -2293,7 +2294,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -2391,7 +2392,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -2489,7 +2490,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -2763,7 +2764,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -2857,7 +2858,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -2954,7 +2955,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -3053,7 +3054,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -3621,7 +3622,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -3721,7 +3722,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -3824,7 +3825,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -3925,7 +3926,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -4022,7 +4023,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -4132,7 +4133,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {
@@ -4241,7 +4242,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_only": true,
       "offline_expected": {
@@ -4429,7 +4430,7 @@
         "Categories describe the actual subject, not incidental vocabulary.",
         "Relevance follows interests and preferences; reading value follows supporting substance.",
         "Every factual claim is supported by the frozen input or trustworthy title.",
-        "Cover the finding and material limitation; use clear prose without invented certainty."
+        "Summarize the main finding and material limitations clearly and neutrally. Exclude reader preferences, score explanations and recommendations."
       ],
       "offline_expected": {
         "relevance": {

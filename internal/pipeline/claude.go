@@ -135,16 +135,18 @@ func (c *Claude) Assess(ctx context.Context, a domain.Article) (Assessment, erro
 
 // Summarize implements Summarizer. This is the only stage that runs on the
 // capable model, and only for articles above threshold.
-func (c *Claude) Summarize(ctx context.Context, a domain.Article, as Assessment) (string, Usage, error) {
-	limited := as.ContentQuality == domain.ContentLimited || as.ContentQuality == domain.ContentMismatched
-	system := summarySystemPrompt(c.interests, limited)
+func (c *Claude) Summarize(ctx context.Context, input SummaryInput) (string, Usage, error) {
+	if input.empty() {
+		return "", Usage{}, fmt.Errorf("article has no text to summarize")
+	}
+	system := summarySystemPrompt(input.limited)
 
 	message, err := c.client.Messages.New(ctx, anthropic.MessageNewParams{
 		Model:     c.capableModel,
 		MaxTokens: 512,
 		System:    []anthropic.TextBlockParam{{Text: system}},
 		Messages: []anthropic.MessageParam{
-			anthropic.NewUserMessage(anthropic.NewTextBlock(summaryArticlePrompt(a, as.ContentQuality))),
+			anthropic.NewUserMessage(anthropic.NewTextBlock(input.prompt())),
 		},
 	})
 	if err != nil {

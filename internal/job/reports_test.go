@@ -145,7 +145,7 @@ type reportingAnalyzer struct {
 func (a *reportingAnalyzer) Assess(context.Context, domain.Article) (pipeline.Assessment, error) {
 	return pipeline.Assessment{Categories: []string{"AI"}, Entities: []string{}, Relevance: 90, ReadingValue: reportingValue(), ContentQuality: a.quality, ContentReason: "Detected content state"}, a.assessmentError
 }
-func (a *reportingAnalyzer) Summarize(context.Context, domain.Article, pipeline.Assessment) (string, pipeline.Usage, error) {
+func (a *reportingAnalyzer) Summarize(context.Context, pipeline.SummaryInput) (string, pipeline.Usage, error) {
 	return "A summary", pipeline.Usage{}, a.summaryError
 }
 

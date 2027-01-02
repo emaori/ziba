@@ -131,17 +131,16 @@ func (o *OpenAI) Assess(ctx context.Context, a domain.Article) (Assessment, erro
 }
 
 // Summarize implements Summarizer, on the more capable model.
-func (o *OpenAI) Summarize(ctx context.Context, a domain.Article, as Assessment) (string, Usage, error) {
-	if strings.TrimSpace(a.FullText) == "" {
+func (o *OpenAI) Summarize(ctx context.Context, input SummaryInput) (string, Usage, error) {
+	if input.empty() {
 		return "", Usage{}, fmt.Errorf("article has no text to summarize")
 	}
 
 	params := openai.ChatCompletionNewParams{
 		Model: o.capableModel,
 		Messages: []openai.ChatCompletionMessageParamUnion{
-			openai.SystemMessage(summarySystemPrompt(o.interests,
-				as.ContentQuality == domain.ContentLimited || as.ContentQuality == domain.ContentMismatched)),
-			openai.UserMessage(summaryArticlePrompt(a, as.ContentQuality)),
+			openai.SystemMessage(summarySystemPrompt(input.limited)),
+			openai.UserMessage(input.prompt()),
 		},
 	}
 	tune(&params, o.capableModel, o.capableEffort)

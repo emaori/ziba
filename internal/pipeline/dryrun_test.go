@@ -80,7 +80,7 @@ func TestDryRun(t *testing.T) {
 	fmt.Printf("  source        %s\n", article.SourceName)
 	fmt.Printf("  full text     %d characters; assessment receives %d (safety cap %d)\n",
 		len([]rune(article.FullText)), min(len([]rune(article.FullText)), maxArticleRunes), maxArticleRunes)
-	fmt.Println("  summary       same text; mismatched/unavailable bodies are excluded")
+	fmt.Println("  summary       neutral, filtered title and permitted text only")
 
 	fmt.Printf("  threshold     %d (below it, no second call is made at all)\n\n", interests.Threshold)
 
